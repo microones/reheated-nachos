@@ -226,7 +226,7 @@ Bun.serve({
       return new Response(Bun.file(new URL(`./public${path}`, import.meta.url)), { headers: { "content-type": type, "cache-control": "no-cache" } });
     }
     // images next to the page (only plain file names, no subfolders)
-    if (/^\/[\w-]+\.(webp|png)$/.test(path)) {
+    if (/^\/[\w-]+\.(webp|png|ico)$/.test(path)) {
       const img = Bun.file(new URL(`./public${path}`, import.meta.url));
       if (await img.exists()) return new Response(img, { headers: { "cache-control": "public, max-age=86400" } });
     }
