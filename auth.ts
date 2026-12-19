@@ -82,6 +82,10 @@ if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) =
 if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) => c.name === "pausedAt")) {
   db.exec("ALTER TABLE timer ADD COLUMN pausedAt INTEGER; ALTER TABLE timer ADD COLUMN pausedMs INTEGER NOT NULL DEFAULT 0");
 }
+// comment = private notes about a finished session, in Markdown (only its owner ever sees it)
+if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) => c.name === "comment")) {
+  db.exec("ALTER TABLE timer ADD COLUMN comment TEXT NOT NULL DEFAULT ''");
+}
 
 // ---- user management, shared by crea-usuari.ts and the admin panel ----
 

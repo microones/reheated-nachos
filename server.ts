@@ -11,6 +11,9 @@ const SECTIONS = ["estadistiques"];
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS timer_user_import ON timer (userId, importId) WHERE importId IS NOT NULL");
 
 type Timer = { id: number; label: string; startedAt: number; endedAt: number | null };
+// finished timers in the list also carry their private Markdown comment
+type Finished = Timer & { comment: string };
+const MAX_COMMENT = 20_000;
 // the running timer also carries its pause state
 type Running = Timer & { pausedAt: number | null; pausedMs: number };
 
@@ -20,8 +23,8 @@ const q = {
   all: db.query<{ label: string; startedAt: number; endedAt: number }, [string]>(
     "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   // LIMIT -1 = no limit in SQLite
-  recent: db.query<Timer, [string, number]>(
-    "SELECT id, label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt DESC LIMIT ?"),
+  recent: db.query<Finished, [string, number]>(
+    "SELECT id, label, startedAt, endedAt, comment FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt DESC LIMIT ?"),
   finished: db.query<{ n: number }, [string]>(
     "SELECT COUNT(*) AS n FROM timer WHERE userId = ? AND endedAt IS NOT NULL"),
   start: db.query<Timer, [string, string, string, number]>(
@@ -35,10 +38,12 @@ const q = {
     "UPDATE timer SET pausedAt = ? WHERE userId = ? AND endedAt IS NULL AND pausedAt IS NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
   resume: db.query<Running, [number, string]>(
     "UPDATE timer SET pausedMs = pausedMs + MAX(0, ?1 - pausedAt), pausedAt = NULL WHERE userId = ?2 AND endedAt IS NULL AND pausedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
-  edit: db.query<Timer, [string, number, number, number, string]>(
-    "UPDATE timer SET label = ?, startedAt = ?, endedAt = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt"),
-  exportAll: db.query<{ label: string; food: string; startedAt: number; endedAt: number }, [string]>(
-    "SELECT label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
+  edit: db.query<Finished, [string, number, number, number, string]>(
+    "UPDATE timer SET label = ?, startedAt = ?, endedAt = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, comment"),
+  comment: db.query<Finished, [string, number, string]>(
+    "UPDATE timer SET comment = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, comment"),
+  exportAll: db.query<{ label: string; food: string; startedAt: number; endedAt: number; comment: string }, [string]>(
+    "SELECT label, food, startedAt, endedAt, comment FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   remove: db.query<{ id: number }, [number, string]>(
     "DELETE FROM timer WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id"),
   relabel: db.query<Running, [string, string]>(
@@ -189,8 +194,8 @@ async function timersApi(req: Request, path: string): Promise<Response> {
       return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
     };
     const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-    const rows = q.exportAll.all(userId).map((t) => [iso(t.startedAt), iso(t.endedAt), t.label, t.food, hms(t.endedAt - t.startedAt), Math.round((t.endedAt - t.startedAt) / 1000)]);
-    const csv = [["inici", "fi", "etiqueta", "plat", "durada", "durada_segons"], ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+    const rows = q.exportAll.all(userId).map((t) => [iso(t.startedAt), iso(t.endedAt), t.label, t.food, hms(t.endedAt - t.startedAt), Math.round((t.endedAt - t.startedAt) / 1000), t.comment]);
+    const csv = [["inici", "fi", "etiqueta", "plat", "durada", "durada_segons", "comentari"], ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
     const name = `reheated-nachos-${new Date().toISOString().slice(0, 10)}.csv`;
     return new Response(csv, { headers: {
       "content-type": "text/csv; charset=utf-8",
@@ -199,10 +204,17 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     } });
   }
 
-  // edit or delete a finished timer: /api/timers/<id>/edit, /api/timers/<id>/delete
-  const m = path.match(/^\/api\/timers\/(\d+)\/(edit|delete)$/);
+  // edit, comment or delete a finished timer: /api/timers/<id>/edit, .../comment, .../delete
+  const m = path.match(/^\/api\/timers\/(\d+)\/(edit|comment|delete)$/);
   if (req.method === "POST" && m) {
     const id = Number(m[1]);
+    if (m[2] === "comment") {
+      const { comment } = await readBody(req);
+      if (typeof comment !== "string") return json({ error: "Falta el comentari" }, 400);
+      if (comment.length > MAX_COMMENT) return json({ error: `El comentari no pot passar de ${MAX_COMMENT} caràcters` }, 400);
+      const t = q.comment.get(comment.replace(/\s+$/, ""), id, userId);
+      return t ? json(t) : json({ error: "No s'ha trobat el cronòmetre" }, 404);
+    }
     if (m[2] === "delete") {
       return q.remove.get(id, userId) ? json({ ok: true }) : json({ error: "No s'ha trobat el cronòmetre" }, 404);
     }
