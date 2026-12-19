@@ -18,6 +18,9 @@ Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses un
 
 Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www.better-auth.com). Sense framework ni compilació: `server.ts` serveix l'API i `public/index.html`.
 
+### Valoració
+A "darrers plats", l'estrella buida de cada sessió desplega cinc estrelles per valorar-la d'1 a 5; la creu la treu. Un cop valorada, a l'ordinador s'hi veuen les cinc estrelles (les triades, plenes) i al mòbil, per estalviar espai, el número i una estrella plena ("4★").
+
 ### Comentaris
 A "darrers plats", la icona de bafarada (al costat del llapis) obre sota la sessió un quadre per escriure'n un comentari en markdown; a sota s'hi veu el text ja formatat mentre escrius (títols, **negreta**, *cursiva*, ~~ratllat~~, llistes, tasques `- [ ]`, cites, `codi`, blocs de codi i enllaços). Desa amb "desa" o Cmd/Ctrl+Enter. Els comentaris són privats: només els veu qui els ha escrit (tampoc l'admin). Al compte demo, com la resta de dades, són compartits per tothom qui prova la demo.
 
@@ -27,9 +30,9 @@ Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (
 | ruta | què hi ha |
 | --- | --- |
 | `/app/` | el microones, el selector de plats, el comptador i els botons; a baix, les caixetes dels apartats |
-| `/app/estadistiques` | estadístiques per setmana, mes i any (total i per etiqueta) i els darrers plats, que es poden comentar, editar o esborrar |
+| `/app/estadistiques` | estadístiques per setmana, mes i any (total i per etiqueta) i els darrers plats, que es poden valorar (1 a 5 estrelles), comentar, editar o esborrar |
 | `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
-| `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss), `durada_segons` i `comentari` (el markdown tal qual) |
+| `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss), `durada_segons`, `valoracio` (1-5, buida si no se n'ha fet) i `comentari` (el markdown tal qual) |
 
 Els apartats fan servir la mateixa pàgina (`public/index.html`), que mostra la vista que toca segons la ruta. Per afegir-ne un: el nom a `SECTIONS` de `server.ts`, i una entrada a `APARTATS` i un `<section id="vista-<nom>">` a `index.html`.
 

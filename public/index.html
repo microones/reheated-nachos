@@ -205,6 +205,26 @@
 			.markdown input { width: auto; margin: 0 0.3em 0 0; }
 			.markdown li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.2em; }
 			.botons-comentari { margin: 0.4em 0 0; text-align: right; }
+			/* valoració: botó a la fila i, en clicar-lo, les cinc estrelles desplegades a sota */
+			td.accions { position: relative; }
+			button.boto-valoracio { font-size: 0.85em; font-variant-numeric: tabular-nums; }
+			button.boto-valoracio span { display: inline-flex; align-items: center; gap: 1px; }
+			button.boto-valoracio span.curt { display: none; }
+			@media (max-width: 600px) { button.boto-valoracio span.curt { display: inline-flex; } button.boto-valoracio span.llarg { display: none; } }
+			button.boto-valoracio span svg { width: 12px; height: 12px; }
+			.tria-estrelles {
+				position: absolute;
+				z-index: 2;
+				right: 0;
+				top: 100%;
+				display: flex;
+				gap: 0.15em;
+				padding: 0.35em 0.45em;
+				background: #fff;
+				border: 1px solid #000;
+			}
+			.tria-estrelles button.icona svg { width: 20px; height: 20px; }
+			.tria-estrelles button.plena svg path { fill: #000; }
 		</style>
 	</head>
 	<body>
@@ -549,6 +569,9 @@
 			// bafarada buida (sense comentari) o amb ratlles (en té)
 			const COMENTARI = svg('<path d="M2.5 3h11v8H7.5l-3 2.5V11h-2z"/>');
 			const COMENTARI_PLE = svg('<path d="M2.5 3h11v8H7.5l-3 2.5V11h-2z"/><path d="M5 5.8h6M5 8.2h4"/>');
+			const ESTRELLA_D = '<path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/>';
+			const ESTRELLA = svg(ESTRELLA_D);
+			const ESTRELLA_PLENA = svg(ESTRELLA_D.replace("<path", '<path fill="#000"'));
 			const LLAPIS = svg('<path d="M11 2.5l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.5 4l2.5 2.5"/>');
 			const PLAY = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="#000"/></svg>';
 			const PAUSA = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2" width="3.2" height="10" fill="#000"/><rect x="8.3" y="2" width="3.2" height="10" fill="#000"/></svg>';
@@ -561,6 +584,11 @@
 			const td = (cls, ...fills) => el("td", cls ? { className: cls } : {}, ...fills);
 			const boto = (text, onclick) => el("button", { type: "button", className: "enllac", textContent: text, onclick });
 			const icona = (html, title, onclick) => el("button", { type: "button", className: "icona", innerHTML: html, title, ariaLabel: title, onclick });
+			const botoValoracio = (fila, t) => {
+				const b = icona(contingutValoracio(t.rating), t.rating ? "valoració: " + t.rating + " de 5" : "valora", () => obreEstrelles(b, fila, t));
+				b.classList.add("boto-valoracio");
+				return b;
+			};
 
 			// datetime-local vol l'hora local en format AAAA-MM-DDTHH:MM
 			const perInput = (ms) => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
@@ -669,6 +697,47 @@
 				fila.after(filaComentari(t));
 			}
 
+			// ---- valoració (1 a 5 estrelles) ----
+			// sense valorar: estrella buida. Valorat: "4★" al mòbil i les cinc estrelles a l'ordinador
+			function contingutValoracio(n) {
+				if (!n) return ESTRELLA;
+				return '<span class="curt">' + n + ESTRELLA_PLENA + '</span><span class="llarg">' +
+					[1, 2, 3, 4, 5].map((i) => i <= n ? ESTRELLA_PLENA : ESTRELLA).join("") + "</span>";
+			}
+			function tancaEstrelles() { for (const d of document.querySelectorAll(".tria-estrelles")) d.remove(); }
+			// desplega les cinc estrelles sota el botó; en passar-hi per sobre s'omplen fins a aquella
+			function obreEstrelles(boto, fila, t) {
+				const jaObert = boto.parentElement.querySelector(".tria-estrelles");
+				tancaEstrelles();
+				if (jaObert) return;
+				const caixa = el("div", { className: "tria-estrelles", role: "group", ariaLabel: "valoració" });
+				const estrelles = [1, 2, 3, 4, 5].map((n) => {
+					const b = el("button", { type: "button", className: "icona", innerHTML: ESTRELLA, title: n + (n === 1 ? " estrella" : " estrelles"), ariaLabel: n + (n === 1 ? " estrella" : " estrelles") });
+					b.onclick = () => valora(fila, t, n);
+					b.onmouseenter = b.onfocus = () => marca(n);
+					return b;
+				});
+				// només canvia una classe (el CSS omple l'estrella): substituir l'SVG enmig d'un clic el perdria
+				const marca = (n) => estrelles.forEach((b, i) => b.classList.toggle("plena", i < n));
+				caixa.onmouseleave = () => marca(t.rating || 0);
+				caixa.append(...estrelles);
+				if (t.rating) caixa.append(icona(NO, "treu la valoració", () => valora(fila, t, null)));
+				marca(t.rating || 0);
+				boto.after(caixa);
+				(estrelles[(t.rating || 1) - 1]).focus();
+			}
+			async function valora(fila, t, n) {
+				error();
+				tancaEstrelles();
+				try {
+					const nou = await api("api/timers/" + t.id + "/rating", { rating: n });
+					t.rating = nou.rating;
+					fila.replaceWith(filaNormal(t));
+				} catch (err) { error(err.message); }
+			}
+			document.addEventListener("click", (e) => { if (!e.target.closest(".tria-estrelles, .boto-valoracio")) tancaEstrelles(); });
+			document.addEventListener("keydown", (e) => { if (e.key === "Escape") tancaEstrelles(); });
+
 			function filaNormal(t) {
 				const tr = el("tr", { className: "plat" });
 				tr.append(
@@ -676,6 +745,7 @@
 					td(t.label ? "" : "gris", t.label || "—"),
 					td("temps", el("span", { className: "llarg" }, duracio(t.endedAt - t.startedAt)), el("span", { className: "curt" }, curta(t.endedAt - t.startedAt))),
 					td("accions",
+						botoValoracio(tr, t),
 						icona(t.comment ? COMENTARI_PLE : COMENTARI, t.comment ? "comentari" : "afegeix un comentari", () => commutaComentari(tr, t)),
 						icona(LLAPIS, "edita", () => tr.replaceWith(filaEdicio(t))),
 						icona(BROSSA, "esborra", () => tr.replaceWith(filaEsborra(t)))),

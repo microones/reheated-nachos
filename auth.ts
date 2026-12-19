@@ -86,6 +86,10 @@ if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) =
 if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) => c.name === "comment")) {
   db.exec("ALTER TABLE timer ADD COLUMN comment TEXT NOT NULL DEFAULT ''");
 }
+// rating = how the session went, 1 to 5 stars (NULL = not rated)
+if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) => c.name === "rating")) {
+  db.exec("ALTER TABLE timer ADD COLUMN rating INTEGER");
+}
 
 // ---- user management, shared by crea-usuari.ts and the admin panel ----
 
