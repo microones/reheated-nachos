@@ -14,7 +14,7 @@ Reheating nachos is internet-speak for producing creative work—such as a song,
 A més, literalment es poden reescalfar natxos! 
 
 ## L'app (v1.0)
-Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses una etiqueta i el poses a escalfar (▶) fins que l'atures (■). Entremig el pots posar en pausa (❚❚) i reprendre'l (▶): el temps en pausa no compta. L'estat de la pausa es desa al servidor, així que es manté entre dispositius. A baix hi ha una caixeta per a cada apartat de l'app.
+Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses una etiqueta i el poses a escalfar (▶) fins que l'atures (■). Entremig el pots posar en pausa (❚❚) i reprendre'l (▶): el temps en pausa no compta. L'estat de la pausa es desa al servidor, així que es manté entre dispositius. A baix hi ha una caixeta per a cada apartat de l'app. També hi ha la caixeta "exporta les dades", que descarrega tots els plats en un fitxer CSV.
 
 Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www.better-auth.com). Sense framework ni compilació: `server.ts` serveix l'API i `public/index.html`.
 
@@ -26,6 +26,7 @@ Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (
 | `/app/` | el microones, el selector de plats, el comptador i els botons; a baix, les caixetes dels apartats |
 | `/app/estadistiques` | estadístiques per setmana, mes i any (total i per etiqueta) i els darrers plats, que es poden editar o esborrar |
 | `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
+| `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss) i `durada_segons` |
 
 Els apartats fan servir la mateixa pàgina (`public/index.html`), que mostra la vista que toca segons la ruta. Per afegir-ne un: el nom a `SECTIONS` de `server.ts`, i una entrada a `APARTATS` i un `<section id="vista-<nom>">` a `index.html`.
 

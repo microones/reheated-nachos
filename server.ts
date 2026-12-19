@@ -7,6 +7,7 @@ const FOODS = ["natxos"];
 // sections of the app, each at /app/<name>: same page, the browser shows the matching view.
 // To add one: put its name here, and a <section id="vista-<name>"> plus an entry in APARTATS in index.html
 const SECTIONS = ["estadistiques"];
+// (importId and its unique index stay: they belong to the timers imported earlier from focus-backup files)
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS timer_user_import ON timer (userId, importId) WHERE importId IS NOT NULL");
 
 type Timer = { id: number; label: string; startedAt: number; endedAt: number | null };
@@ -34,8 +35,8 @@ const q = {
     "UPDATE timer SET pausedMs = pausedMs + MAX(0, ?1 - pausedAt), pausedAt = NULL WHERE userId = ?2 AND endedAt IS NULL AND pausedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
   edit: db.query<Timer, [string, number, number, number, string]>(
     "UPDATE timer SET label = ?, startedAt = ?, endedAt = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt"),
-  importOne: db.query<{ id: number }, [string, string, number, number, string]>(
-    "INSERT OR IGNORE INTO timer (userId, label, startedAt, endedAt, importId) VALUES (?, ?, ?, ?, ?) RETURNING id"),
+  exportAll: db.query<{ label: string; food: string; startedAt: number; endedAt: number }, [string]>(
+    "SELECT label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   remove: db.query<{ id: number }, [number, string]>(
     "DELETE FROM timer WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id"),
   relabel: db.query<Running, [string, string]>(
@@ -169,30 +170,22 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     return t ? json(t) : json({ error: "No hi ha cap cronòmetre en marxa" }, 409);
   }
 
-  // import a "focus-backup" JSON file (version 1): each session becomes a finished timer
-  // labelled with its tag's name and lasting its focusedMs
-  if (req.method === "POST" && path === "/api/timers/import") {
-    const backup = await readBody(req);
-    if (backup.format !== "focus-backup" || backup.version !== 1 || !Array.isArray(backup.sessions)) {
-      return json({ error: "Aquest fitxer no és una còpia de seguretat compatible (format focus-backup, versió 1)" }, 400);
-    }
-    const tags = new Map<string, string>();
-    for (const t of Array.isArray(backup.tags) ? backup.tags : []) {
-      if (t && typeof t.id === "string") tags.set(t.id, cleanLabel(t.name));
-    }
-    const int = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
-    let added = 0, repeated = 0, skipped = 0;
-    db.transaction(() => {
-      for (const s of backup.sessions as any[]) {
-        if (!s || typeof s.id !== "string" || !int(s.startedAt)) { skipped++; continue; }
-        const ms = int(s.focusedMs) ? s.focusedMs : int(s.endedAt) && s.endedAt > s.startedAt ? s.endedAt - s.startedAt : 0;
-        if (!ms) { skipped++; continue; }
-        const label = (typeof s.tagId === "string" && tags.get(s.tagId)) || "";
-        if (q.importOne.get(userId, label, s.startedAt, s.startedAt + ms, s.id.slice(0, 100))) added++;
-        else repeated++;
-      }
-    })();
-    return json({ added, repeated, skipped });
+  // every finished timer as a standard CSV file (RFC 4180), to use in other apps
+  if (req.method === "GET" && path === "/api/timers/export") {
+    const cell = (v: string | number) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+    const hms = (ms: number) => {
+      const t = Math.round(ms / 1000);
+      return `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+    };
+    const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+    const rows = q.exportAll.all(userId).map((t) => [iso(t.startedAt), iso(t.endedAt), t.label, t.food, hms(t.endedAt - t.startedAt), Math.round((t.endedAt - t.startedAt) / 1000)]);
+    const csv = [["inici", "fi", "etiqueta", "plat", "durada", "durada_segons"], ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+    const name = `reheated-nachos-${new Date().toISOString().slice(0, 10)}.csv`;
+    return new Response(csv, { headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="${name}"`,
+      "cache-control": "no-store",
+    } });
   }
 
   // edit or delete a finished timer: /api/timers/<id>/edit, /api/timers/<id>/delete

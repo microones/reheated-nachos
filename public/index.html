@@ -168,7 +168,7 @@
 			tr.a-esborrar button.icona:first-child svg { stroke: #fb2d2e; }
 			#qui { margin-top: 3em; }
 			#qui p { margin: 0.3em 0; }
-			#importa-estat:empty, #admin-estat:empty { display: none; }
+			#admin-estat:empty { display: none; }
 			#vista-admin h3 { margin: 1.6em 0 0.3em; font-size: 1em; }
 			#admin-estat { border: 1px solid #000; padding: 0.4em 0.6em; }
 			#admin-estat code { font-size: 1.1em; user-select: all; }
@@ -238,6 +238,11 @@
 					</div>
 				<!-- caixetes cap a cada apartat (mateix estil que el selector de plats); es generen a partir d'APARTATS -->
 				<nav id="apartats" aria-label="apartats"></nav>
+				<!-- descarrega tots els plats en CSV (mateix estil que les caixetes dels apartats) -->
+				<a class="caixa" id="exporta" href="api/timers/export" download>
+					<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+					<span>exporta les dades</span><span class="fletxa gris"><small>csv</small></span>
+				</a>
 				</div>
 			</form>
 		</section>
@@ -273,11 +278,6 @@
 		</section>
 
 		<div id="qui" hidden>
-			<p>
-				<button type="button" class="enllac" id="importa">importa d'un fitxer</button>
-				<input type="file" id="fitxer" accept=".json,application/json" hidden>
-			</p>
-			<p id="importa-estat" class="gris"></p>
 			<p><span class="gris" id="correu"></span><button type="button" class="enllac gris" id="correu-admin" title="panell d'admin" hidden></button> · <button class="enllac" id="sortir">surt</button></p>
 		</div>
 
@@ -357,13 +357,11 @@
 						// compte creat amb crea-usuari.ts: primer cal triar una contrasenya nova
 						$("camp-actual").hidden = !!contrasenyaLogin;
 						$("form-contrasenya").actual.required = !contrasenyaLogin;
-						$("importa").parentElement.hidden = true;
 						mostraVista("contrasenya");
 						atura();
 						return;
 					}
 					contrasenyaLogin = null;   // ja no cal: no la guardem més del necessari
-					$("importa").parentElement.hidden = false;
 					mostraVista(apartat || "app");
 					await carrega();
 				} else {
@@ -452,24 +450,6 @@
 					f.reset();
 					await inicia();
 				} catch (err) { error(err.message); }
-			};
-
-			// importa una còpia de seguretat JSON (format focus-backup)
-			$("importa").onclick = () => $("fitxer").click();
-			$("fitxer").onchange = async () => {
-				const f = $("fitxer").files[0];
-				$("fitxer").value = "";
-				if (!f) return;
-				const estat = $("importa-estat");
-				estat.textContent = "s'està important...";
-				try {
-					let dades;
-					try { dades = JSON.parse(await f.text()); } catch { throw new Error("El fitxer no és un JSON vàlid."); }
-					const r = await api("api/timers/import", dades);
-					estat.textContent = "s'han importat " + r.added + " cronòmetres" +
-						(r.repeated ? " (" + r.repeated + " ja hi eren)" : "") + (r.skipped ? " · " + r.skipped + " sense temps, omesos" : "") + ".";
-					await carrega();
-				} catch (err) { estat.textContent = err.message; }
 			};
 
 			$("sortir").onclick = async () => {
