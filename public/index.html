@@ -305,6 +305,7 @@
 			<p id="estad-buit" class="gris" hidden>quan escalfis menjar, en veuràs aquí el temps.</p>
 			<div id="estadistiques" hidden>
 				<p class="pestanyes">
+					<button type="button" class="enllac" data-vista="dia">per dia</button> ·
 					<button type="button" class="enllac" data-vista="setmana">per setmana</button> ·
 					<button type="button" class="enllac" data-vista="mes">per mes</button> ·
 					<button type="button" class="enllac" data-vista="any">per any</button>
@@ -829,6 +830,12 @@
 			// [inici, fi) i nom del període triat, en l'hora local de qui mira
 			function periode() {
 				const avui = new Date();
+				if (vista === "dia") {
+					const ini = new Date(avui.getFullYear(), avui.getMonth(), avui.getDate() + despl);
+					const nom = (despl === 0 ? "avui, " : despl === -1 ? "ahir, " : "") +
+						ini.toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+					return [ini, new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + 1), nom];
+				}
 				if (vista === "setmana") {
 					const ini = dilluns(avui); ini.setDate(ini.getDate() + 7 * despl);
 					const fi = new Date(ini); fi.setDate(fi.getDate() + 7);

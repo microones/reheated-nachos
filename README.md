@@ -30,7 +30,7 @@ Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (
 | ruta | què hi ha |
 | --- | --- |
 | `/app/` | el microones, el selector de plats, el comptador i els botons; a baix, les caixetes dels apartats |
-| `/app/estadistiques` | estadístiques per setmana, mes i any (total i per etiqueta) i els darrers plats, que es poden valorar (1 a 5 estrelles), comentar, editar o esborrar |
+| `/app/estadistiques` | estadístiques per dia, setmana, mes i any (total i per etiqueta) i els darrers plats, que es poden valorar (1 a 5 estrelles), comentar, editar o esborrar |
 | `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
 | `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss), `durada_segons`, `valoracio` (1-5, buida si no se n'ha fet) i `comentari` (el markdown tal qual) |
 
