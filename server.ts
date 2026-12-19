@@ -4,6 +4,9 @@ import { auth, db, BASE, PORT, createUserWithTempPassword, resetPassword } from 
 const OLD_BASE = "/demo";
 
 const FOODS = ["natxos"];
+// sections of the app, each at /app/<name>: same page, the browser shows the matching view.
+// To add one: put its name here, and a <section id="vista-<name>"> plus an entry in APARTATS in index.html
+const SECTIONS = ["estadistiques"];
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS timer_user_import ON timer (userId, importId) WHERE importId IS NOT NULL");
 
 type Timer = { id: number; label: string; startedAt: number; endedAt: number | null };
@@ -234,6 +237,13 @@ Bun.serve({
     if (path === "/api/account/password") return passwordApi(req);
     // no-cache: the browser always checks for a newer page (otherwise phones keep showing old versions)
     if (path === "/") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+    const section = path.match(/^\/([\w-]+)\/?$/)?.[1];
+    if (section && SECTIONS.includes(section)) {
+      // sections need a session: without one, go to the main page, which shows the sign-in form
+      if (!(await auth.api.getSession({ headers: req.headers }))) return Response.redirect(`${BASE}/`, 302);
+      if (path.endsWith("/")) return Response.redirect(`${BASE}/${section}`, 301);
+      return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+    }
     // installable web app (PWA): manifest and service worker, never cached so updates show up at once
     if (path === "/manifest.webmanifest" || path === "/sw.js") {
       const type = path === "/sw.js" ? "text/javascript; charset=utf-8" : "application/manifest+json";

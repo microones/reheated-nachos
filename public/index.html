@@ -45,7 +45,7 @@
 			button.quadrat { padding: 0 0.55em; display: inline-flex; align-items: center; }
 			.controls { width: fit-content; max-width: 100%; margin: 0 auto; }
 			.desplegable { position: relative; margin: 0.5em 0; text-align: left; }
-			#menjar, #menjars li {
+			#menjar, #menjars li, .caixa {
 				display: flex;
 				align-items: center;
 				gap: 0.5em;
@@ -54,10 +54,13 @@
 				padding: 0.15em 0.5em;
 			}
 			#menjar { background: #fff; }
-			#menjar:hover:not(:disabled) { background: #f2f2f2; }
+			#menjar:hover:not(:disabled), .caixa:hover { background: #f2f2f2; }
 			#menjar:disabled { cursor: default; color: #888; border-color: #bbb; }
-			#menjar .fletxa { margin-left: auto; }
-			#menjar img, #menjars img { width: 24px; height: 24px; }
+			#menjar .fletxa, .caixa .fletxa { margin-left: auto; }
+			#menjar img, #menjars img, .caixa svg { width: 24px; height: 24px; }
+			/* les caixetes dels apartats: com el botó del selector de plats, però són enllaços */
+			.caixa { border: 1px solid #000; color: inherit; text-decoration: none; text-align: left; margin: 0.5em 0; }
+			#apartats { margin-top: 2.5em; }
 			#menjars {
 				position: absolute;
 				z-index: 1;
@@ -71,9 +74,10 @@
 			#menjars li { cursor: pointer; }
 			#menjars li:hover, #menjars li[aria-selected="true"] { background: #f2f2f2; }
 			button.quadrat svg { width: 14px; height: 14px; display: block; }
-			#vista-app h2 {
+			#vista-estadistiques h2 {
 				margin: 3.2em 0 0.2em;
 			}
+			#vista-estadistiques h2:first-of-type { margin-top: 1em; }
 			#buit, #estad-buit { margin-top: 0; }
 			.pestanyes { margin: 0 0 0.3em; }
 			.pestanyes button.enllac[aria-pressed="true"] { text-decoration: none; font-weight: bold; }
@@ -227,9 +231,14 @@
 						</button>
 						<ul id="menjars" role="listbox" hidden></ul>
 					</div>
+				<!-- caixetes cap a cada apartat (mateix estil que el selector de plats); es generen a partir d'APARTATS -->
+				<nav id="apartats" aria-label="apartats"></nav>
 				</div>
 			</form>
+		</section>
 
+		<section id="vista-estadistiques" hidden>
+			<p style="text-align: left"><a href="./">← torna a l'app</a></p>
 			<h2>estadístiques</h2>
 			<p id="estad-buit" class="gris" hidden>quan escalfis menjar, en veuràs aquí el temps.</p>
 			<div id="estadistiques" hidden>
@@ -312,12 +321,21 @@
 				return d.getDate() + "/" + dos(d.getMonth() + 1) + any + " " + dos(d.getHours()) + ":" + dos(d.getMinutes());
 			};
 
+			// ---- apartats: cadascun és a /app/<ruta> (el servidor serveix aquesta mateixa pàgina) ----
+			// per afegir-ne un: una entrada aquí, un <section id="vista-<ruta>"> i la ruta a SECTIONS de server.ts
+			const APARTATS = [
+				{ ruta: "estadistiques", nom: "estadístiques",
+					icona: '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M3 21h18M6 21v-7M11 21V8M16 21v-10M21 21V4"/></svg>' },
+			];
+			// apartat que s'està mirant ("" = la pàgina principal)
+			const apartat = APARTATS.find((a) => location.pathname.replace(/\/$/, "").endsWith("/" + a.ruta))?.ruta || "";
+
 			// ---- sessió ----
 			// contrasenya amb què s'acaba d'entrar: així no cal tornar-la a escriure per canviar-la
 			let contrasenyaLogin = null;
 
 			function mostraVista(nom) {
-				for (const v of ["login", "contrasenya", "app", "admin"]) $("vista-" + v).hidden = v !== nom;
+				for (const v of ["login", "contrasenya", "app", "admin", ...APARTATS.map((a) => a.ruta)]) $("vista-" + v).hidden = v !== nom;
 			}
 
 			async function inicia() {
@@ -340,7 +358,7 @@
 					}
 					contrasenyaLogin = null;   // ja no cal: no la guardem més del necessari
 					$("importa").parentElement.hidden = false;
-					mostraVista("app");
+					mostraVista(apartat || "app");
 					await carrega();
 				} else {
 					$("qui").hidden = true;
@@ -696,6 +714,12 @@
 			};
 
 			triaMenjar(menjar);
+			// caixetes de navegació cap als apartats, a baix de la pàgina principal
+			$("apartats").replaceChildren(...APARTATS.map((a) => {
+				const c = el("a", { className: "caixa", href: a.ruta, innerHTML: a.icona });
+				c.append(el("span", {}, a.nom), el("span", { className: "fletxa" }, "›"));
+				return c;
+			}));
 			inicia();
 			// permet instal·lar-la com a app (PWA)
 			if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
