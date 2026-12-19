@@ -14,7 +14,7 @@ Reheating nachos is internet-speak for producing creative work—such as a song,
 A més, literalment es poden reescalfar natxos! 
 
 ## L'app (v1.0)
-Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses una etiqueta i el poses a escalfar (▶) fins que l'atures (■). Entremig el pots posar en pausa (❚❚) i reprendre'l (▶): el temps en pausa no compta. L'estat de la pausa es desa al servidor, així que es manté entre dispositius. A baix hi ha una caixeta per a cada apartat de l'app. També hi ha la caixeta "exporta les dades", que descarrega tots els plats en un fitxer CSV.
+Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses una etiqueta i el poses a escalfar (▶) fins que l'atures (■). Entremig el pots posar en pausa (❚❚) i reprendre'l (▶): el temps en pausa no compta. Si l'atures abans de 10 segons de temps efectiu (sense comptar les pauses), el plat no es desa. L'estat de la pausa es desa al servidor, així que es manté entre dispositius. A baix hi ha una caixeta per a cada apartat de l'app. També hi ha la caixeta "exporta les dades", que descarrega tots els plats en un fitxer CSV.
 
 Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www.better-auth.com). Sense framework ni compilació: `server.ts` serveix l'API i `public/index.html`.
 

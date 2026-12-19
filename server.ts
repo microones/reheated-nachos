@@ -29,6 +29,8 @@ const q = {
   // a paused timer ends when it was paused; time spent paused never counts
   stop: db.query<Timer, [number, string, string]>(
     "UPDATE timer SET endedAt = COALESCE(pausedAt, ?) - pausedMs, pausedAt = NULL, pausedMs = 0, label = ? WHERE userId = ? AND endedAt IS NULL RETURNING id, label, startedAt, endedAt"),
+  discard: db.query<{ id: number }, [number, string]>(
+    "DELETE FROM timer WHERE id = ? AND userId = ? AND endedAt IS NULL RETURNING id"),
   pause: db.query<Running, [number, string]>(
     "UPDATE timer SET pausedAt = ? WHERE userId = ? AND endedAt IS NULL AND pausedAt IS NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
   resume: db.query<Running, [number, string]>(
@@ -42,6 +44,9 @@ const q = {
   relabel: db.query<Running, [string, string]>(
     "UPDATE timer SET label = ? WHERE userId = ? AND endedAt IS NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
 };
+
+// timers stopped before this much time worked are thrown away instead of saved
+const MIN_MS = 10_000;
 
 const cleanLabel = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 100) : "");
 const json = (data: unknown, status = 200) => Response.json(data, { status });
@@ -154,6 +159,12 @@ async function timersApi(req: Request, path: string): Promise<Response> {
   }
   if (req.method === "POST" && path === "/api/timers/stop") {
     const { label } = await readBody(req);
+    // under MIN_MS of time worked (pauses don't count), the timer isn't kept
+    const r = q.running.get(userId);
+    if (r && (r.pausedAt ?? Date.now()) - r.pausedMs - r.startedAt < MIN_MS) {
+      q.discard.get(r.id, userId);
+      return json({ discarded: true });
+    }
     const t = q.stop.get(Date.now(), cleanLabel(label), userId);
     return t ? json(t) : json({ error: "No hi ha cap cronòmetre en marxa" }, 409);
   }

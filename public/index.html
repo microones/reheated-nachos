@@ -132,7 +132,8 @@
 			@media (prefers-reduced-motion: reduce) { #rellotge.en-pausa { animation: none; } }
 			button.quadrat:disabled { cursor: default; border-color: #bbb; background: #fff; }
 			button.quadrat:disabled svg { opacity: 0.3; }
-			#error { color: #fb2d2e; min-height: 1.7em; margin: 0.3em 0; }
+			#error:not(.gris) { color: #fb2d2e; }
+			#error { min-height: 1.7em; margin: 0.3em 0; }
 			.peu-login { margin-top: 1.6em; line-height: 1.5; }
 			#avis-demo { margin: -0.6em 0 0; }
 			#avis-demo small { border: 1px solid #bbb; padding: 0.1em 0.6em; }
@@ -295,7 +296,9 @@
 				PASSWORD_TOO_LONG: "La contrasenya és massa llarga.",
 			};
 
-			function error(msg) { $("error").textContent = msg || ""; }
+			function error(msg) { $("error").textContent = msg || ""; $("error").classList.remove("gris"); }
+			// missatge informatiu (en gris) al mateix lloc que els errors
+			function avis(msg) { error(msg); $("error").classList.add("gris"); }
 
 			async function api(path, body) {
 				const res = await fetch(path, body === undefined
@@ -681,7 +684,10 @@
 				const label = $("etiqueta").value;
 				if (enMarxa && e.submitter !== $("boto-crono")) { $("etiqueta").blur(); return; }   // Enter: només desa l'etiqueta (onchange)
 				try {
-					if (enMarxa) await api("api/timers/stop", { label });
+					if (enMarxa) {
+						const r = await api("api/timers/stop", { label });
+						if (r.discarded) avis("menys de 10 segons: aquest plat no s'ha desat.");
+					}
 					else await api("api/timers/start", { label, food: menjar });
 					await carrega();
 				} catch (err) { error(err.message); await carrega().catch(() => {}); }
