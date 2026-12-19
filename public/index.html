@@ -121,6 +121,13 @@
 				letter-spacing: 1px;
 			}
 			#rellotge.en-marxa { color: #fb2d2e; }
+			/* en pausa: els natxos es queden al microones però en blanc i negre, i el rellotge gris parpelleja */
+			#microones.en-pausa { filter: grayscale(1); }
+			#rellotge.en-pausa { color: #888; animation: parpelleja 1.6s ease-in-out infinite; }
+			@keyframes parpelleja { 50% { opacity: 0.3; } }
+			@media (prefers-reduced-motion: reduce) { #rellotge.en-pausa { animation: none; } }
+			button.quadrat:disabled { cursor: default; border-color: #bbb; background: #fff; }
+			button.quadrat:disabled svg { opacity: 0.3; }
 			#error { color: #fb2d2e; min-height: 1.7em; margin: 0.3em 0; }
 			table {
 				width: 100%;
@@ -212,6 +219,7 @@
 					<p class="control">
 						<input id="etiqueta" placeholder="etiqueta (opcional)" maxlength="100">
 						<button id="boto-crono" class="quadrat" title="comença" aria-label="comença"></button>
+						<button type="button" id="boto-pausa" class="quadrat" title="pausa" aria-label="pausa" disabled></button>
 					</p>
 					<div class="desplegable">
 						<button type="button" id="menjar" aria-haspopup="listbox" aria-expanded="false" aria-label="menjar">
@@ -261,7 +269,7 @@
 
 		<script>
 			const $ = (id) => document.getElementById(id);
-			let enMarxa = null;     // cronòmetre actiu {id, label, startedAt}
+			let enMarxa = null;     // cronòmetre actiu {id, label, startedAt, pausedAt, pausedMs}
 			let tic = null;
 
 			const missatges = {
@@ -470,13 +478,21 @@
 
 			// ---- cronòmetre ----
 			function pinta() {
-				$("rellotge").textContent = duracio(enMarxa ? Date.now() - enMarxa.startedAt : 0);
+				// el temps en pausa no compta; si està en pausa, el rellotge es queda on era
+				$("rellotge").textContent = duracio(enMarxa ? (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs : 0);
 			}
 			function atura() { clearInterval(tic); tic = null; }
 
 			function mostraEstat() {
 				atura();
-				$("rellotge").classList.toggle("en-marxa", !!enMarxa);
+				const pausa = !!(enMarxa && enMarxa.pausedAt);
+				$("rellotge").classList.toggle("en-marxa", !!enMarxa && !pausa);
+				$("rellotge").classList.toggle("en-pausa", pausa);
+				$("microones").classList.toggle("en-pausa", pausa);
+				// en pausa, el botó de pausa passa a ser el play que reprèn
+				$("boto-pausa").innerHTML = pausa ? PLAY : PAUSA;
+				$("boto-pausa").title = $("boto-pausa").ariaLabel = pausa ? "continua" : "pausa";
+				$("boto-pausa").disabled = !enMarxa;
 				$("boto-crono").innerHTML = enMarxa ? STOP : PLAY;
 				$("boto-crono").title = $("boto-crono").ariaLabel = enMarxa ? "atura" : "comença";
 				$("microones").src = enMarxa ? "microones-reheating-nachos-a-ma-bw-1.webp?v=2" : "microones-a-ma-bw-1.webp?v=2";
@@ -484,7 +500,8 @@
 				// mentre escalfa, no es pot canviar el menjar
 				$("menjar").disabled = !!enMarxa;
 				if (enMarxa) tancaMenjars();
-				if (enMarxa) { $("etiqueta").value = enMarxa.label; tic = setInterval(pinta, 250); }
+				if (enMarxa) $("etiqueta").value = enMarxa.label;
+				if (enMarxa && !pausa) tic = setInterval(pinta, 250);
 				pinta();
 			}
 
@@ -492,6 +509,7 @@
 			const svg = (d) => '<svg viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="square" aria-hidden="true">' + d + '</svg>';
 			const LLAPIS = svg('<path d="M11 2.5l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.5 4l2.5 2.5"/>');
 			const PLAY = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="#000"/></svg>';
+			const PAUSA = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2" width="3.2" height="10" fill="#000"/><rect x="8.3" y="2" width="3.2" height="10" fill="#000"/></svg>';
 			const STOP = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" fill="#000"/></svg>';
 			const SI = svg('<path d="M2.5 8.5l3.5 3.5 7.5-8"/>');
 			const NO = svg('<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>');
@@ -662,6 +680,14 @@
 					else await api("api/timers/start", { label, food: menjar });
 					await carrega();
 				} catch (err) { error(err.message); await carrega().catch(() => {}); }
+			};
+
+			$("boto-pausa").onclick = async () => {
+				if (!enMarxa) return;
+				error();
+				try { await api(enMarxa.pausedAt ? "api/timers/resume" : "api/timers/pause", {}); }
+				catch (err) { error(err.message); }
+				await carrega().catch((err) => error(err.message));
 			};
 
 			// desa l'etiqueta si es canvia mentre el cronòmetre corre

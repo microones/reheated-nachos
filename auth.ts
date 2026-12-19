@@ -50,6 +50,11 @@ if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) =
 if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) => c.name === "food")) {
   db.exec("ALTER TABLE timer ADD COLUMN food TEXT NOT NULL DEFAULT 'natxos'");
 }
+// pause: pausedAt = when the running timer was paused (NULL if it isn't), pausedMs = time it
+// has spent paused so far. Stopping subtracts it, so endedAt - startedAt is always time worked.
+if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) => c.name === "pausedAt")) {
+  db.exec("ALTER TABLE timer ADD COLUMN pausedAt INTEGER; ALTER TABLE timer ADD COLUMN pausedMs INTEGER NOT NULL DEFAULT 0");
+}
 
 // ---- user management, shared by crea-usuari.ts and the admin panel ----
 

@@ -7,10 +7,12 @@ const FOODS = ["natxos"];
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS timer_user_import ON timer (userId, importId) WHERE importId IS NOT NULL");
 
 type Timer = { id: number; label: string; startedAt: number; endedAt: number | null };
+// the running timer also carries its pause state
+type Running = Timer & { pausedAt: number | null; pausedMs: number };
 
 const q = {
-  running: db.query<Timer, [string]>(
-    "SELECT id, label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+  running: db.query<Running, [string]>(
+    "SELECT id, label, startedAt, endedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   all: db.query<{ label: string; startedAt: number; endedAt: number }, [string]>(
     "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   // LIMIT -1 = no limit in SQLite
@@ -20,16 +22,21 @@ const q = {
     "SELECT COUNT(*) AS n FROM timer WHERE userId = ? AND endedAt IS NOT NULL"),
   start: db.query<Timer, [string, string, string, number]>(
     "INSERT INTO timer (userId, label, food, startedAt) VALUES (?, ?, ?, ?) RETURNING id, label, startedAt, endedAt"),
+  // a paused timer ends when it was paused; time spent paused never counts
   stop: db.query<Timer, [number, string, string]>(
-    "UPDATE timer SET endedAt = ?, label = ? WHERE userId = ? AND endedAt IS NULL RETURNING id, label, startedAt, endedAt"),
+    "UPDATE timer SET endedAt = COALESCE(pausedAt, ?) - pausedMs, pausedAt = NULL, pausedMs = 0, label = ? WHERE userId = ? AND endedAt IS NULL RETURNING id, label, startedAt, endedAt"),
+  pause: db.query<Running, [number, string]>(
+    "UPDATE timer SET pausedAt = ? WHERE userId = ? AND endedAt IS NULL AND pausedAt IS NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
+  resume: db.query<Running, [number, string]>(
+    "UPDATE timer SET pausedMs = pausedMs + MAX(0, ?1 - pausedAt), pausedAt = NULL WHERE userId = ?2 AND endedAt IS NULL AND pausedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
   edit: db.query<Timer, [string, number, number, number, string]>(
     "UPDATE timer SET label = ?, startedAt = ?, endedAt = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt"),
   importOne: db.query<{ id: number }, [string, string, number, number, string]>(
     "INSERT OR IGNORE INTO timer (userId, label, startedAt, endedAt, importId) VALUES (?, ?, ?, ?, ?) RETURNING id"),
   remove: db.query<{ id: number }, [number, string]>(
     "DELETE FROM timer WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id"),
-  relabel: db.query<Timer, [string, string]>(
-    "UPDATE timer SET label = ? WHERE userId = ? AND endedAt IS NULL RETURNING id, label, startedAt, endedAt"),
+  relabel: db.query<Running, [string, string]>(
+    "UPDATE timer SET label = ? WHERE userId = ? AND endedAt IS NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
 };
 
 const cleanLabel = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 100) : "");
@@ -142,6 +149,13 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const { label } = await readBody(req);
     const t = q.stop.get(Date.now(), cleanLabel(label), userId);
     return t ? json(t) : json({ error: "No hi ha cap cronòmetre en marxa" }, 409);
+  }
+  if (req.method === "POST" && (path === "/api/timers/pause" || path === "/api/timers/resume")) {
+    const t = (path.endsWith("pause") ? q.pause : q.resume).get(Date.now(), userId);
+    if (t) return json(t);
+    return q.running.get(userId)
+      ? json({ error: path.endsWith("pause") ? "Ja està en pausa" : "No està en pausa" }, 409)
+      : json({ error: "No hi ha cap cronòmetre en marxa" }, 409);
   }
   if (req.method === "POST" && path === "/api/timers/label") {
     const { label } = await readBody(req);
