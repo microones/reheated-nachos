@@ -1,4 +1,4 @@
-import { auth, db, BASE, PORT, createUserWithTempPassword, resetPassword } from "./auth";
+import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
@@ -55,7 +55,7 @@ const listUsers = db.query<AdminUser, []>(`
   SELECT u.id, u.email, u.name, u.createdAt, u.isAdmin, u.mustChangePassword,
          (SELECT COUNT(*) FROM timer t WHERE t.userId = u.id) AS plats
   FROM user u ORDER BY u.createdAt`);
-const userExists = db.query<{ id: string }, [string]>("SELECT id FROM user WHERE id = ?");
+const findUser = db.query<{ id: string; email: string }, [string]>("SELECT id, email FROM user WHERE id = ?");
 
 async function adminApi(req: Request, path: string): Promise<Response> {
   const session = await auth.api.getSession({ headers: req.headers });
@@ -78,8 +78,10 @@ async function adminApi(req: Request, path: string): Promise<Response> {
   const m = path.match(/^\/api\/admin\/users\/([\w-]+)\/(reset|delete)$/);
   if (req.method === "POST" && m) {
     const [, id, action] = m as unknown as [string, string, string];
-    if (!userExists.get(id)) return json({ error: "Aquest usuari no existeix" }, 404);
+    const target = findUser.get(id);
+    if (!target) return json({ error: "Aquest usuari no existeix" }, 404);
     if (id === me.id) return json({ error: "No ho pots fer amb el teu propi compte" }, 400);
+    if (target.email === DEMO_EMAIL) return json({ error: "El compte demo està protegit" }, 403);
     if (action === "reset") return json({ password: await resetPassword(id) });
     // deletes the user; sessions, accounts and timers go with it (ON DELETE CASCADE)
     const ctx = await auth.$context;
@@ -95,6 +97,7 @@ async function passwordApi(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return json({ error: "No has iniciat sessió" }, 401);
+  if (session.user.email === DEMO_EMAIL) return json({ error: "Al compte demo no es pot canviar la contrasenya" }, 403);
   const { currentPassword, newPassword } = await readBody(req);
   if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
     return json({ error: "Falten contrasenyes" }, 400);
@@ -220,6 +223,40 @@ function withClientIp(req: Request): Request {
   return new Request(req, { headers });
 }
 
+// ---- public demo ----
+// Better Auth endpoints that would change or delete the account: refused for the demo user
+const ACCOUNT_CHANGES = /^\/api\/auth\/(change-password|set-password|change-email|update-user|delete-user|unlink-account)\/?$/;
+
+const isDemo = async (req: Request) => (await auth.api.getSession({ headers: req.headers }))?.user.email === DEMO_EMAIL;
+
+// each visit to /app/demo creates a session: at most DEMO_LIMIT per IP and minute
+const DEMO_LIMIT = 10;
+const demoVisits = new Map<string, { n: number; until: number }>();
+function demoAllowed(req: Request): boolean {
+  const ip = withClientIp(req).headers.get("x-forwarded-for") ?? "local";
+  const now = Date.now();
+  for (const [k, v] of demoVisits) if (v.until < now) demoVisits.delete(k);
+  const v = demoVisits.get(ip) ?? { n: 0, until: now + 60_000 };
+  v.n++;
+  demoVisits.set(ip, v);
+  return v.n <= DEMO_LIMIT;
+}
+
+// signs in as the demo user and goes to the app. Someone already signed in keeps their own session.
+async function demoSignIn(req: Request): Promise<Response> {
+  const home = new Response(null, { status: 302, headers: { location: `${BASE}/`, "cache-control": "no-store" } });
+  if (await auth.api.getSession({ headers: req.headers })) return home;
+  if (!demoAllowed(req)) return new Response("Massa intents seguits. Espera una mica i torna-ho a provar.", { status: 429 });
+  try {
+    const { headers } = await auth.api.demoSignIn({ headers: req.headers, returnHeaders: true });
+    for (const c of headers.getSetCookie()) home.headers.append("set-cookie", c);
+    return home;
+  } catch (e) {
+    console.error("demo:", (e as Error).message);
+    return new Response("La demo no està disponible ara mateix.", { status: 503 });
+  }
+}
+
 const page = Bun.file(new URL("./public/index.html", import.meta.url));
 
 Bun.serve({
@@ -231,7 +268,11 @@ Bun.serve({
     if (full === BASE) return Response.redirect(`${BASE}/`, 301);
     if (!full.startsWith(`${BASE}/`)) return new Response("No trobat", { status: 404 });
     const path = full.slice(BASE.length);
-    if (path.startsWith("/api/auth/")) return auth.handler(withClientIp(req));
+    if (path.startsWith("/api/auth/")) {
+      if (ACCOUNT_CHANGES.test(path) && (await isDemo(req))) return json({ error: "El compte demo no es pot modificar" }, 403);
+      return auth.handler(withClientIp(req));
+    }
+    if (path === "/demo" || path === "/demo/") return demoSignIn(req);
     if (path.startsWith("/api/admin/")) return adminApi(req, path);
     if (path.startsWith("/api/timers")) return timersApi(req, path);
     if (path === "/api/account/password") return passwordApi(req);

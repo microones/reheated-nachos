@@ -133,6 +133,9 @@
 			button.quadrat:disabled { cursor: default; border-color: #bbb; background: #fff; }
 			button.quadrat:disabled svg { opacity: 0.3; }
 			#error { color: #fb2d2e; min-height: 1.7em; margin: 0.3em 0; }
+			.peu-login { margin-top: 1.6em; line-height: 1.5; }
+			#avis-demo { margin: -0.6em 0 0; }
+			#avis-demo small { border: 1px solid #bbb; padding: 0.1em 0.6em; }
 			table {
 				width: 100%;
 				border-collapse: collapse;
@@ -174,6 +177,7 @@
 	</head>
 	<body>
 		<h1><span class="fum">reheated<img src="fum.svg" alt="" width="164" height="127"></span> <span class="titol-natxos">nachos<img src="natxo.svg" alt="" width="290" height="267"></span></h1>
+		<p id="avis-demo" class="gris" hidden><small>mode demo · les dades són compartides amb tothom qui prova la demo</small></p>
 		<p id="error" role="alert"></p>
 
 		<section id="vista-login" hidden>
@@ -182,6 +186,7 @@
 				<p><input name="password" type="password" placeholder="contrasenya" autocomplete="current-password" minlength="8" required></p>
 				<p><button id="boto-login">entra</button></p>
 			</form>
+			<p class="gris peu-login"><small>No tens usuari? <a href="demo">Prova la demo</a>. Si vols un usuari, sol·licita'l a <a href="mailto:yeraizalaya@gmail.com">yeraizalaya@gmail.com</a>.</small></p>
 		</section>
 
 		<section id="vista-contrasenya" hidden>
@@ -343,6 +348,7 @@
 				if (s && s.user) {
 					// l'admin pot clicar el seu correu per obrir el panell
 					soc = s.user;
+					$("avis-demo").hidden = s.user.email !== "demo@microones.cat";
 					$("correu").textContent = s.user.isAdmin ? "" : s.user.email;
 					$("correu-admin").textContent = s.user.email;
 					$("correu-admin").hidden = !s.user.isAdmin || !!s.user.mustChangePassword;
@@ -362,6 +368,7 @@
 					await carrega();
 				} else {
 					$("qui").hidden = true;
+					$("avis-demo").hidden = true;
 					mostraVista("login");
 					atura();
 				}

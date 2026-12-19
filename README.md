@@ -19,12 +19,13 @@ Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses un
 Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www.better-auth.com). Sense framework ni compilació: `server.ts` serveix l'API i `public/index.html`.
 
 ### Rutes
-Totes requereixen sessió iniciada; sense sessió, mostren (o porten a) el formulari d'entrada.
+Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (o porten a) el formulari d'entrada.
 
 | ruta | què hi ha |
 | --- | --- |
 | `/app/` | el microones, el selector de plats, el comptador i els botons; a baix, les caixetes dels apartats |
 | `/app/estadistiques` | estadístiques per setmana, mes i any (total i per etiqueta) i els darrers plats, que es poden editar o esborrar |
+| `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
 
 Els apartats fan servir la mateixa pàgina (`public/index.html`), que mostra la vista que toca segons la ruta. Per afegir-ne un: el nom a `SECTIONS` de `server.ts`, i una entrada a `APARTATS` i un `<section id="vista-<nom>">` a `index.html`.
 
@@ -47,3 +48,11 @@ bun run crea-usuari.ts [--admin] correu@exemple.cat "Nom"
 ```
 
 Cada compte nou rep una contrasenya aleatòria que s'ha de canviar en entrar per primer cop.
+
+### Demo pública
+Qualsevol pot provar l'app des de l'enllaç "Prova la demo" del login (`/app/demo`), que entra amb el compte `demo@microones.cat` sense escriure cap contrasenya: el servidor crea la sessió directament (endpoint intern de Better Auth, no accessible per HTTP). No cal cap variable d'entorn.
+
+- El compte s'ha de crear un cop al servidor: `bun run crea-usuari.ts demo@microones.cat "Demo"`. La contrasenya provisional no cal guardar-la ni canviar-la: la demo no la fa servir.
+- El compte està protegit: no se'n pot canviar la contrasenya, el correu ni el nom, ni esborrar-lo o canviar-li la contrasenya des del panell d'admin.
+- Dins l'app es mostra l'avís "mode demo". Les dades són compartides per tothom qui prova la demo.
+- Cada IP pot entrar a la demo com a molt 10 cops per minut.

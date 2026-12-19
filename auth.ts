@@ -1,5 +1,7 @@
 import { Database } from "bun:sqlite";
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
+import { APIError, createAuthEndpoint } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
 import { getMigrations } from "better-auth/db/migration";
 
 // shared by the web server (server.ts) and the command-line scripts (crea-usuari.ts)
@@ -8,6 +10,30 @@ export const PORT = Number(process.env.PORT ?? 3002);
 export const BASE = (process.env.BASE_PATH ?? "/app").replace(/\/$/, "");
 export const db = new Database(process.env.DB_PATH ?? new URL("./reheated-nachos.db", import.meta.url).pathname, { create: true });
 db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+
+// public demo account: /app/demo signs visitors in as this user without any password.
+// It is protected in server.ts: its password, email and name can't be changed and it can't be deleted.
+export const DEMO_EMAIL = "demo@microones.cat";
+
+// auth.api.demoSignIn: creates a session for the demo user and sets the signed session cookie,
+// the same way signing in does. SERVER_ONLY: it is not reachable over HTTP, only from server.ts
+const demo = {
+  id: "demo",
+  endpoints: {
+    demoSignIn: createAuthEndpoint("/demo-sign-in", { method: "POST", metadata: { SERVER_ONLY: true } }, async (ctx) => {
+      const found = await ctx.context.internalAdapter.findUserByEmail(DEMO_EMAIL);
+      if (!found) throw new APIError("NOT_FOUND", { message: "No hi ha cap compte demo" });
+      let user = found.user;
+      // nobody could ever change it, so never ask for it
+      if ((user as { mustChangePassword?: boolean }).mustChangePassword) {
+        user = await ctx.context.internalAdapter.updateUser(user.id, { mustChangePassword: false });
+      }
+      const session = await ctx.context.internalAdapter.createSession(user.id);
+      await setSessionCookie(ctx, { session, user });
+      return ctx.json({ ok: true });
+    }),
+  },
+} satisfies BetterAuthPlugin;
 
 export const auth = betterAuth({
   database: db,
@@ -18,6 +44,7 @@ export const auth = betterAuth({
   // limit requests per IP (Better Auth only does it by default when NODE_ENV=production);
   // sign-in gets a stricter built-in limit. nginx passes the visitor's IP in X-Forwarded-For.
   rateLimit: { enabled: true },
+  plugins: [demo],
   user: {
     additionalFields: {
       // set by crea-usuari.ts: the user must pick a new password after the first sign-in
