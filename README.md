@@ -18,6 +18,15 @@ Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses un
 
 Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www.better-auth.com). Sense framework ni compilació: `server.ts` serveix l'API i `public/index.html`.
 
+### Gràfiques d'estadístiques
+A `/app/estadistiques`, dibuixades en SVG sense cap llibreria:
+
+- **El període triat comparat amb l'anterior**: barres vermelles del període (hores del dia, dies de la setmana o del mes, mesos de l'any) amb les del període anterior en gris al darrere. Passant-hi per sobre (o amb el tabulador) es veu el detall; "dades de la gràfica" ho mostra en una taula.
+- **Resum**: total del període i diferència amb l'anterior (↑/↓, temps i %). Si el període encara no s'ha acabat, es compara amb l'anterior fins al mateix moment.
+- **Dies d'estudi**: mapa de calor de l'any del període triat, un quadret per dia (gris si no hi ha res; quatre vermells: < 1 h, 1–2 h, 2–4 h, 4 h o més).
+
+Com la taula, cada sessió compta al dia on comença, excepte a la vista per dia, on es reparteix entre les hores que ocupa.
+
 ### Valoració
 A "darrers plats", l'estrella buida de cada sessió desplega cinc estrelles per valorar-la d'1 a 5; la creu la treu. Un cop valorada, a l'ordinador s'hi veuen les cinc estrelles (les triades, plenes) i al mòbil, per estalviar espai, el número i una estrella plena ("4★").
 
