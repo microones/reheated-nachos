@@ -183,6 +183,14 @@
 			#tots-amics summary { cursor: pointer; margin: 1.6em 0 0.3em; font-weight: bold; }
 			#cerca-amic { width: 100%; margin: 0.2em 0 0.4em; }
 			.viu { color: #f0302a; font-variant-numeric: tabular-nums; }
+			#entre-tots strong, #resum-admin strong { white-space: nowrap; }
+			/* al mòbil, a la llista d'amics l'estat (o el temps de la setmana) va sota el nom */
+			@media (max-width: 600px) {
+				#llista-amics tr { display: block; padding: 0.35em 0; }
+				#llista-amics tr + tr { border-top: 1px solid #eee; }
+				#llista-amics td { display: block; border: 0; padding: 0 0.2em; }
+				#llista-amics td.temps { text-align: left; white-space: normal; }
+			}
 			/* fotos de perfil: en un quadret amb la mateixa vora que els botons */
 			.foto { display: inline-block; vertical-align: middle; border: 1px solid #000; object-fit: cover; background: #fff; box-sizing: border-box; }
 			.persona { display: inline-flex; align-items: center; gap: 0.5em; }
@@ -228,6 +236,11 @@
 			tr.fila-comentari td { padding: 0.3em 0.4em 0.9em; }
 			tr + tr.fila-comentari td { border-top: 0; }
 			#comentari-actiu .editor-comentari { margin: 0.2em 0 0.8em; text-align: left; }
+			/* comentari ja escrit: es llegeix formatat, dins d'una caixa, amb el llapis a la dreta */
+			.lectura-comentari { display: flex; align-items: flex-start; gap: 0.6em; border: 1px solid #000; padding: 0.5em 0.4em 0.5em 0.8em; text-align: left; }
+			.lectura-comentari .markdown { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
+			.lectura-comentari .markdown > :last-child { margin-bottom: 0; }
+			.lectura-comentari button.icona { flex: none; }
 			.editor-comentari textarea {
 				display: block;
 				width: 100%;
@@ -920,15 +933,16 @@
 				return html.join("");
 			}
 
-			// quadre gran per escriure el comentari d'un plat i, a sota, el text ja formatat.
+			// comentari d'un plat. Si encara no en té, s'obre directament el quadre per escriure'l (amb el text
+			// ja formatat a sota); si ja en té, es mostra formatat per llegir-lo, amb un llapis per editar-lo.
 			// enDesar(nou) es crida quan s'ha desat; enTancar() en tancar-lo sense desar
 			function editorComentari(t, enDesar, enTancar) {
-				const text = el("textarea", { value: t.comment || "", maxLength: 20000, placeholder: "comentari de la sessió (markdown: **negreta**, *cursiva*, # títol, - llista, [enllaç](https://...), `codi`)" });
-				const vista = el("div", { className: "markdown" });
-				const pinta = () => { vista.innerHTML = markdown(text.value); vista.hidden = !text.value.trim(); };
 				const caixa = el("div", { className: "editor-comentari" });
 				caixa.dataset.id = t.id;
+				let text = null;   // el quadre d'escriure, només mentre s'edita
+				caixa.canvis = () => !!text && text.value !== (t.comment || "");
 				caixa.desa = async () => {
+					if (!text) return;
 					error();
 					try {
 						const nou = await api("api/timers/" + t.id + "/comment", { comment: text.value });
@@ -936,13 +950,30 @@
 						enDesar(nou);
 					} catch (err) { error(err.message); }
 				};
-				caixa.canvis = () => text.value !== (t.comment || "");
-				caixa.enfoca = () => text.focus();
-				text.oninput = pinta;
-				text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) caixa.desa(); };
-				caixa.append(text, vista, el("p", { className: "botons-comentari" }, boto("desa", caixa.desa), " | ", boto("tanca sense desar", enTancar)));
-				pinta();
-				setTimeout(() => text.focus());
+
+				function llegeix() {
+					text = null;
+					const llapis = icona(LLAPIS, "edita el comentari", edita);
+					caixa.enfoca = () => llapis.focus();
+					caixa.replaceChildren(el("div", { className: "lectura-comentari" },
+						el("div", { className: "markdown", innerHTML: markdown(t.comment) }), llapis));
+				}
+
+				function edita() {
+					text = el("textarea", { value: t.comment || "", maxLength: 20000, placeholder: "comentari de la sessió (markdown: **negreta**, *cursiva*, # títol, - llista, [enllaç](https://...), `codi`)" });
+					const vista = el("div", { className: "markdown" });
+					const pinta = () => { vista.innerHTML = markdown(text.value); vista.hidden = !text.value.trim(); };
+					text.oninput = pinta;
+					text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) caixa.desa(); };
+					caixa.enfoca = () => text.focus();
+					// si ja tenia comentari, cancel·lar torna a la lectura; si no, tanca el quadre
+					const surt = t.comment ? boto("cancel·la", llegeix) : boto("tanca sense desar", enTancar);
+					caixa.replaceChildren(text, vista, el("p", { className: "botons-comentari" }, boto("desa", caixa.desa), " | ", surt));
+					pinta();
+					setTimeout(() => text.focus());
+				}
+
+				if (t.comment && t.comment.trim()) llegeix(); else edita();
 				return caixa;
 			}
 
