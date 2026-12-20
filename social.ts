@@ -26,6 +26,13 @@ db.exec(`
     PRIMARY KEY (userA, userB)
   );
   CREATE INDEX IF NOT EXISTS friendship_b ON friendship (userB);
+  -- profile photo: a small square image (the browser crops and shrinks it before sending)
+  CREATE TABLE IF NOT EXISTS avatar (
+    userId    TEXT    PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    image     BLOB    NOT NULL,
+    type      TEXT    NOT NULL,
+    updatedAt INTEGER NOT NULL
+  );
   -- what each user shares with their friends; no row = the defaults
   CREATE TABLE IF NOT EXISTS settings (
     userId      TEXT    PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
@@ -37,11 +44,19 @@ db.exec(`
 
 // at most this many friend requests sent per user in 24 hours
 const MAX_REQUESTS_PER_DAY = 30;
+// profile photos: the browser sends 256x256; anything bigger than this is refused
+const MAX_AVATAR_BYTES = 300_000;
 
 type Settings = { shareStats: boolean; shareLabels: boolean; shareLive: boolean };
 type Me = { id: string; email: string; name: string };
 
 const q = {
+  avatarAt: db.query<{ updatedAt: number }, [string]>("SELECT updatedAt FROM avatar WHERE userId = ?"),
+  avatar: db.query<{ image: Uint8Array; type: string; updatedAt: number }, [string]>("SELECT image, type, updatedAt FROM avatar WHERE userId = ?"),
+  saveAvatar: db.query<null, [string, Uint8Array, string, number]>(
+    `INSERT INTO avatar (userId, image, type, updatedAt) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT (userId) DO UPDATE SET image = ?2, type = ?3, updatedAt = ?4`),
+  deleteAvatar: db.query<null, [string]>("DELETE FROM avatar WHERE userId = ?"),
   settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number }, [string]>(
     "SELECT shareStats, shareLabels, shareLive FROM settings WHERE userId = ?"),
   saveSettings: db.query<null, [string, number, number, number]>(
@@ -108,11 +123,55 @@ function liveOf(userId: string, s: Settings) {
   return { startedAt: r.startedAt, pausedAt: r.pausedAt, pausedMs: r.pausedMs, food: r.food, label: s.shareLabels ? r.label : null };
 }
 
+// version of someone's photo (when it changed), or null if they have none: the browser asks for
+// api/avatar/<id>?v=<version>, so a new photo is never hidden by the cache
+const avatarOf = (userId: string) => q.avatarAt.get(userId)?.updatedAt ?? null;
+
+// only these formats, checked by their first bytes (not by what the browser says)
+function imageType(b: Uint8Array): string | null {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  const txt = (i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n));
+  if (txt(0, 4) === "RIFF" && txt(8, 4) === "WEBP") return "image/webp";
+  return null;
+}
+
+// ---- /api/account/avatar: put (POST, the image bytes as the body) or remove (DELETE) my photo ----
+export async function avatarApi(req: Request): Promise<Response> {
+  const u = await me(req);
+  if (u instanceof Response) return u;
+  if (req.method === "DELETE") { q.deleteAvatar.run(u.id); return json({ avatar: null }); }
+  if (req.method !== "POST") return json({ error: "No trobat" }, 404);
+  if (Number(req.headers.get("content-length") || 0) > MAX_AVATAR_BYTES) return json({ error: "La foto és massa gran" }, 413);
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (bytes.length > MAX_AVATAR_BYTES) return json({ error: "La foto és massa gran" }, 413);
+  const type = imageType(bytes);
+  if (!type) return json({ error: "La foto ha de ser JPEG, PNG o WebP" }, 400);
+  const now = Date.now();
+  q.saveAvatar.run(u.id, bytes, type, now);
+  return json({ avatar: now });
+}
+
+// ---- /api/avatar/<id>: a photo, only for its owner and their friends ----
+export async function avatarImage(req: Request, id: string): Promise<Response> {
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) return json({ error: "No has iniciat sessió" }, 401);
+  const a = id === session.user.id || areFriends(session.user.id, id) ? q.avatar.get(id) : null;
+  if (!a) return json({ error: "No trobat" }, 404);
+  return new Response(a.image, { headers: {
+    "content-type": a.type,
+    "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'none'",
+    // the address changes (?v=) with each new photo; private: only this browser keeps it
+    "cache-control": "private, max-age=31536000, immutable",
+  } });
+}
+
 // ---- /api/account/settings: visible name and what is shared with friends ----
 export async function settingsApi(req: Request): Promise<Response> {
   const u = await me(req);
   if (u instanceof Response) return u;
-  if (req.method === "GET") return json({ name: u.name, email: u.email, ...settingsOf(u.id) });
+  if (req.method === "GET") return json({ name: u.name, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id) });
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
   const body = await readBody(req);
   if (body.name !== undefined) {
@@ -125,7 +184,7 @@ export async function settingsApi(req: Request): Promise<Response> {
     if (typeof body[k] === "boolean") s[k] = body[k] as boolean;
   }
   q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive);
-  return json({ name: q.userById.get(u.id)?.name ?? u.name, email: u.email, ...s });
+  return json({ name: q.userById.get(u.id)?.name ?? u.name, email: u.email, avatar: avatarOf(u.id), ...s });
 }
 
 // ---- /api/friends/* ----
@@ -140,12 +199,13 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     const friends = q.friends.all(u.id).map((f) => {
       const s = settingsOf(f.id);
       return {
-        id: f.id, name: f.name, email: f.email,
+        id: f.id, name: f.name, email: f.email, avatar: avatarOf(f.id),
         live: liveOf(f.id, s),
         weekMs: s.shareStats && Number.isSafeInteger(since) && since > 0 ? q.since.get(f.id, since)?.ms ?? 0 : null,
       };
     });
     return json({
+      avatar: avatarOf(u.id),
       friends,
       received: q.received.all(u.email).map(({ id, fromName, fromEmail }) => ({ id, name: fromName, email: fromEmail })),
       sent: q.sent.all(u.id).map(({ id, toEmail }) => ({ id, email: toEmail })),
@@ -201,7 +261,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     if (!f) return json({ error: "No és amic teu" }, 404);
     const s = settingsOf(f.id);
     return json({
-      id: f.id, name: f.name, email: f.email,
+      id: f.id, name: f.name, email: f.email, avatar: avatarOf(f.id),
       shareStats: s.shareStats, shareLabels: s.shareLabels,
       live: liveOf(f.id, s),
       timers: s.shareStats ? q.timers.all(f.id).map((t) => ({ ...t, label: s.shareLabels ? t.label : "" })) : null,

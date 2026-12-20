@@ -180,6 +180,21 @@
 			#tots-amics summary { cursor: pointer; margin: 1.6em 0 0.3em; font-weight: bold; }
 			#cerca-amic { width: 100%; margin: 0.2em 0 0.4em; }
 			.viu { color: #f0302a; font-variant-numeric: tabular-nums; }
+			/* fotos de perfil: en un quadret amb la mateixa vora que els botons */
+			.foto { display: inline-block; vertical-align: middle; border: 1px solid #000; object-fit: cover; background: #fff; box-sizing: border-box; }
+			.persona { display: inline-flex; align-items: center; gap: 0.5em; }
+			.amb-foto { position: relative; display: inline-block; line-height: 0; }
+			td .amb-foto { margin-top: 0.9em; }   /* lloc per al fum dins de la fila */
+			/* qui escalfa un plat ara mateix porta el fum del logo a sobre (o al costat, si no té foto) */
+			.fum-viu { height: 0.9em; width: auto; vertical-align: baseline; animation: fumeja 2.4s ease-in-out infinite; }
+			.amb-foto .fum-viu { position: absolute; left: 50%; bottom: 88%; height: 60%; translate: -50% 0; }
+			@keyframes fumeja { 0%, 100% { opacity: 1; transform: translateY(0); } 50% { opacity: 0.55; transform: translateY(-12%); } }
+			@media (prefers-reduced-motion: reduce) { .fum-viu { animation: none; } }
+			#foto-perfil { margin: 0.6em 0 0.2em; }
+			#foto-meva .foto { margin-right: 0.4em; }
+			#foto-config { display: flex; align-items: center; justify-content: center; gap: 1em; }
+			#foto-config .buida { display: inline-flex; align-items: center; justify-content: center; }
+			#foto-config .buida svg { width: 55%; height: 55%; }
 			.viu.en-pausa { color: #888; }
 			.insignia { display: inline-block; min-width: 1.4em; line-height: 1.4em; border-radius: 0.7em; background: #f0302a; color: #fff; font-size: 0.8em; text-align: center; }
 			.opcions { text-align: left; width: fit-content; margin: 0 auto; }
@@ -439,7 +454,6 @@
 			<div id="llistat-amics">
 				<p style="text-align: left"><a href="./">← torna a l'app</a></p>
 				<h2>amics</h2>
-				<form id="form-amic"><p class="en-linia"><input name="email" type="email" placeholder="correu d'un amic" required><button>afegeix</button></p></form>
 				<div id="rebudes" hidden>
 					<h3>sol·licituds</h3>
 					<table><tbody id="llista-rebudes"></tbody></table>
@@ -459,9 +473,13 @@
 					<h3 class="gris">pendents</h3>
 					<table><tbody id="llista-enviades"></tbody></table>
 				</div>
+				<!-- afegir un amic, a baix de tot -->
+				<h3>afegeix un amic</h3>
+				<form id="form-amic"><p class="en-linia"><input name="email" type="email" placeholder="correu d'un amic" required><button>afegeix</button></p></form>
 			</div>
 			<div id="perfil-amic" hidden>
 				<p style="text-align: left"><a href="amics" id="torna-amics">← amics</a></p>
+				<div id="foto-perfil"></div>
 				<h2 id="nom-amic"></h2>
 				<p class="gris" id="correu-amic"></p>
 				<p id="estat-amic"></p>
@@ -475,6 +493,9 @@
 		<section id="vista-configuracio" hidden>
 			<p style="text-align: left"><a href="./">← torna a l'app</a></p>
 			<h2>configuració</h2>
+			<h3>foto</h3>
+			<div id="foto-config"></div>
+			<input type="file" id="tria-foto" accept="image/*" hidden>
 			<h3>nom</h3>
 			<form id="form-nom"><p class="en-linia"><input name="nom" maxlength="100" required aria-label="nom"><button>desa</button></p></form>
 			<h3>què veuen els teus amics</h3>
@@ -493,7 +514,7 @@
 		</section>
 
 		<div id="qui" hidden>
-			<p><span class="gris" id="correu"></span><button type="button" class="enllac gris" id="correu-admin" title="panell d'admin" hidden></button> | <button class="enllac" id="sortir">surt</button></p>
+			<p><span id="foto-meva"></span><span class="gris" id="correu"></span><button type="button" class="enllac gris" id="correu-admin" title="panell d'admin" hidden></button> | <button class="enllac" id="sortir">surt</button></p>
 		</div>
 
 		<script>
@@ -1417,14 +1438,25 @@
 
 			async function carregaAmics() {
 				amics = await api("api/friends?since=" + dilluns(new Date()).getTime());
+				mostraFotoMeva(amics.avatar);
 				insignia(amics.received.length);
 				if (apartat === "amics") pintaAmics();
 			}
 
-			const enllacAmic = (f) => {
+			// la foto d'algú (si en té) en un quadret de `mida` px; amb `viu`, el fum del logo a sobre
+			function foto(id, versio, mida, viu) {
+				const fum = () => el("img", { src: "fum.svg", alt: "", className: "fum-viu" });
+				if (!versio) return viu ? fum() : null;
+				const img = el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(id) + "?v=" + versio, alt: "", width: mida, height: mida });
+				return viu ? el("span", { className: "amb-foto" }, img, fum()) : img;
+			}
+
+			// nom de l'amic (enllaç al seu perfil), amb la foto i el fum si escalfa ara mateix
+			const enllacAmic = (f, mida = 28) => {
 				const a = el("a", { href: "amics?amic=" + encodeURIComponent(f.id) }, f.name);
 				a.onclick = (e) => { e.preventDefault(); history.pushState(null, "", a.href); pintaAmics(); };
-				return a;
+				const imatge = foto(f.id, f.avatar, mida, !!f.live);
+				return imatge ? el("span", { className: "persona" }, imatge, a) : a;
 			};
 
 			function pintaAmics() {
@@ -1502,6 +1534,7 @@
 				if (!f) { history.replaceState(null, "", "amics"); return pintaAmics(); }
 				if (!obert || obert.id !== id) {
 					$("nom-amic").textContent = f.name;
+					$("foto-perfil").replaceChildren();
 					$("correu-amic").textContent = f.email;
 					$("estat-amic").replaceChildren();
 					$("junts").hidden = true;
@@ -1522,6 +1555,10 @@
 				// l'estat en directe surt del llistat, que es refresca sol
 				obert.live = f.live;
 				$("estat-amic").replaceChildren(...(f.live ? [estatViu(f.live)] : []));
+				// foto gran, amb el fum si escalfa ara mateix (sense foto, el fum va al costat de l'estat)
+				const gran = f.avatar && foto(f.id, f.avatar, 88, !!f.live);
+				$("foto-perfil").replaceChildren(...(gran ? [gran] : []));
+				if (f.live && !f.avatar) $("estat-amic").prepend(foto(f.id, null, 0, true), " ");
 				$("deixa-amic").replaceChildren(boto("deixa de ser amics", () => $("deixa-amic").replaceChildren(
 					"deixar de ser amic de " + f.name + "? ",
 					boto("sí", async () => {
@@ -1559,8 +1596,50 @@
 			}
 
 			// ---- configuració ----
+			// la teva foto, petita, al peu de la pàgina
+			function mostraFotoMeva(versio) {
+				$("foto-meva").replaceChildren(...(versio ? [foto(soc.id, versio, 22)] : []));
+			}
+
+			// la foto a la configuració: el quadret (buit si no n'hi ha) i els botons
+			function pintaFotoConfig(versio) {
+				const quadret = versio ? foto(soc.id, versio, 96)
+					: el("span", { className: "foto buida", style: "width:96px;height:96px", innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="#bbb" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>' });
+				$("foto-config").replaceChildren(quadret, el("span", {},
+					boto(versio ? "canvia-la" : "tria una foto", () => $("tria-foto").click()),
+					...(versio ? [" | ", boto("treu-la", async () => {
+						error();
+						try { const r = await fetch("api/account/avatar", { method: "DELETE", credentials: "same-origin" }); if (!r.ok) throw new Error((await r.json()).error); pintaFotoConfig(null); mostraFotoMeva(null); }
+						catch (err) { error(err.message); }
+					})] : [])));
+			}
+
+			// retalla el centre de la imatge en quadrat, la redueix a 256x256 i la puja
+			$("tria-foto").onchange = async () => {
+				const fitxer = $("tria-foto").files[0];
+				$("tria-foto").value = "";
+				if (!fitxer) return;
+				error();
+				try {
+					const bmp = await createImageBitmap(fitxer);
+					const c = Math.min(bmp.width, bmp.height);
+					const canvas = el("canvas", { width: 256, height: 256 });
+					const ctx = canvas.getContext("2d");
+					ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 256, 256);
+					ctx.drawImage(bmp, (bmp.width - c) / 2, (bmp.height - c) / 2, c, c, 0, 0, 256, 256);
+					let blob = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.85));
+					if (!blob || blob.type !== "image/webp") blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+					const res = await fetch("api/account/avatar", { method: "POST", credentials: "same-origin", headers: { "content-type": blob.type }, body: blob });
+					const d = await res.json();
+					if (!res.ok) throw new Error(d.error);
+					pintaFotoConfig(d.avatar);
+					mostraFotoMeva(d.avatar);
+				} catch (err) { error(err.message && !/decode|source/i.test(err.message) ? err.message : "No s'ha pogut llegir aquesta imatge."); }
+			};
+
 			async function carregaConfiguracio() {
 				const c = await api("api/account/settings");
+				pintaFotoConfig(c.avatar);
 				$("form-nom").nom.value = c.name;
 				$("comparteix-estad").checked = c.shareStats;
 				$("comparteix-etiquetes").checked = c.shareLabels;

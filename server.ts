@@ -1,5 +1,5 @@
 import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
-import { friendsApi, settingsApi } from "./social";
+import { avatarApi, avatarImage, friendsApi, settingsApi } from "./social";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
@@ -308,6 +308,9 @@ Bun.serve({
     if (path.startsWith("/api/timers")) return timersApi(req, path);
     if (path === "/api/account/password") return passwordApi(req);
     if (path === "/api/account/settings") return settingsApi(req);
+    if (path === "/api/account/avatar") return avatarApi(req);
+    const avatar = path.match(/^\/api\/avatar\/([\w-]+)$/);
+    if (avatar && req.method === "GET") return avatarImage(req, avatar[1]!);
     if (path === "/api/friends" || path.startsWith("/api/friends/")) return friendsApi(req, path);
     // no-cache: the browser always checks for a newer page (otherwise phones keep showing old versions)
     if (path === "/") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });

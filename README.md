@@ -38,14 +38,17 @@ Mentre el plat s'escalfa, la icona de bafarada que hi ha al costat de l'etiqueta
 ### Amics
 A `/app/amics` (no hi és al compte demo, que és compartit):
 
-- **Sol·licituds**: s'envien escrivint el correu de l'altra persona. La resposta és sempre "sol·licitud enviada", tant si el correu té compte com si no: així no es pot esbrinar qui fa servir l'app. Si aquella persona es dona d'alta més endavant, la veurà. Si dues persones se l'envien l'una a l'altra, ja són amigues. Les rebudes es poden acceptar o rebutjar, i les enviades, cancel·lar. A la caixeta "amics" de la pàgina principal surt quantes en tens per respondre. Com a molt 30 sol·licituds al dia per usuari.
+- **Sol·licituds**: s'envien escrivint el correu a "afegeix un amic", a baix de tot de l'altra persona. La resposta és sempre "sol·licitud enviada", tant si el correu té compte com si no: així no es pot esbrinar qui fa servir l'app. Si aquella persona es dona d'alta més endavant, la veurà. Si dues persones se l'envien l'una a l'altra, ja són amigues. Les rebudes surten a dalt de tot (si no n'hi ha, no surt res) i es poden acceptar o rebutjar, i les enviades, cancel·lar. A la caixeta "amics" de la pàgina principal surt quantes en tens per respondre. Com a molt 30 sol·licituds al dia per usuari.
 - **Llistat**: "amics: N" desplega tots els amics, amb un cercador. A sobre, "ara mateix", qui està escalfant un plat (en directe: el rellotge corre i es refresca cada 20 segons) i, en col·lectiu, quant heu escalfat entre tots aquesta setmana.
 - **Perfil d'un amic** (`/app/amics?amic=<id>`): les mateixes gràfiques que les teves estadístiques, amb els seus plats, i el que heu fet junts en positiu (dies que tots dos heu escalfat plats aquesta setmana, ratxa conjunta). No hi ha rànquings ni classificacions. També s'hi pot deixar de ser amics.
+- **Foto de perfil**: es tria a la configuració. El navegador en retalla el centre en quadrat i la redueix a 256×256 abans de pujar-la (JPEG, PNG o WebP, comprovat pels primers bytes; com a molt 300 KB). Es desa a la DB (taula `avatar`) i només la poden veure tu i els teus amics. Surt en un quadret amb la vora dels botons: al llistat d'amics, al perfil (gran) i al peu de la pàgina (la teva).
+- **En directe**: qui escalfa un plat ara mateix porta el fum del logo a sobre de la foto (o al costat del nom, si no en té), que puja i baixa suaument (quiet si el sistema demana menys animacions).
 - **Privacitat**: un amic només veu el que tu comparteixes a la configuració. Els comentaris i les valoracions no es comparteixen mai.
 
 ### Configuració
 A `/app/configuracio` (tampoc al compte demo):
 
+- **Foto**: tria-la, canvia-la o treu-la.
 - **Nom**: el que veuen els teus amics.
 - **Què veuen els teus amics**: les teves estadístiques (activat per defecte), les etiquetes dels plats (desactivat per defecte) i el plat que escalfes ara mateix (activat per defecte).
 - **Contrasenya**: per canviar-la en qualsevol moment (tanca la sessió als altres dispositius).
