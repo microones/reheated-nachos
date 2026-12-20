@@ -1,5 +1,79 @@
-// Service worker mínim perquè l'app es pugui instal·lar.
+// Service worker: perquè l'app es pugui instal·lar i per a la notificació del plat en marxa.
 // No desa res: totes les peticions van a la xarxa com sempre, així mai no es veuen dades velles.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", () => {});
+
+// ---- notificació del plat que s'està escalfant ----
+// La pàgina hi envia l'estat del cronòmetre ({ tipus: "crono", crono, nomesSiHiEs }); aquí es construeix la
+// notificació, que en té una de sola (etiqueta "crono") i es va substituint sense fer soroll.
+// Els botons (Chrome; Firefox i Safari no en tenen) pausen, continuen o aturen el plat sense obrir l'app.
+const ETIQUETA = "crono";
+const url = (ruta) => new URL(ruta, self.registration.scope).href;
+const NOMS = { natxos: "natxos" };
+const dos = (n) => String(n).padStart(2, "0");
+const hora = (ms) => { const d = new Date(ms); return dos(d.getHours()) + ":" + dos(d.getMinutes()); };
+// "42 min", "1 h 05 min"
+const temps = (ms) => { const m = Math.floor(ms / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + dos(m % 60) + " min"; };
+
+async function mostra(crono, nomesSiHiEs) {
+	const obertes = await self.registration.getNotifications({ tag: ETIQUETA });
+	if (!crono) { for (const n of obertes) n.close(); return; }
+	// si qui la mirava l'ha tancada, només torna a sortir quan el plat canvia d'estat (pausa, continua...)
+	if (nomesSiHiEs && !obertes.length) return;
+	const pausat = !!crono.pausedAt;
+	const fet = (crono.pausedAt ?? Date.now()) - crono.startedAt - crono.pausedMs;
+	const plat = NOMS[crono.food] || crono.food || "natxos";
+	await self.registration.showNotification((pausat ? "en pausa: " : "escalfant ") + plat + (crono.label ? " | " + crono.label : ""), {
+		tag: ETIQUETA,
+		body: pausat ? temps(fet) + " escalfat" : "des de les " + hora(crono.startedAt) + " | " + temps(fet),
+		icon: url("icona-192.png"),
+		badge: url("insignia-96.png"),
+		timestamp: crono.startedAt,
+		renotify: false,
+		silent: true,
+		requireInteraction: true,   // a l'ordinador no se'n va sola
+		data: { crono },
+		actions: [
+			pausat ? { action: "continua", title: "continua" } : { action: "pausa", title: "pausa" },
+			{ action: "atura", title: "atura" },
+		],
+	});
+}
+
+self.addEventListener("message", (e) => {
+	if (e.data && e.data.tipus === "crono") e.waitUntil(mostra(e.data.crono, e.data.nomesSiHiEs));
+});
+
+// avisa les pàgines obertes perquè es tornin a carregar l'estat
+async function avisaPagines() {
+	for (const c of await self.clients.matchAll({ type: "window" })) c.postMessage({ tipus: "crono-canviat" });
+}
+
+self.addEventListener("notificationclick", (e) => {
+	const n = e.notification;
+	e.waitUntil((async () => {
+		const ruta = { pausa: "api/timers/pause", continua: "api/timers/resume", atura: "api/timers/stop" }[e.action];
+		if (!ruta) {
+			// tocar la notificació obre l'app (o la porta al davant si ja és oberta)
+			n.close();
+			const finestres = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+			const app = finestres.find((c) => c.url.startsWith(self.registration.scope));
+			return app ? app.focus() : self.clients.openWindow(self.registration.scope);
+		}
+		try {
+			// en aturar, l'etiqueta es manté tal com és ara al servidor (es pot haver canviat des de la pàgina)
+			let cos = {};
+			if (e.action === "atura") {
+				const ara = await (await fetch(url("api/timers?limit=1"), { credentials: "same-origin" })).json();
+				cos = { label: (ara.running && ara.running.label) || "" };
+			}
+			await fetch(url(ruta), { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(cos) });
+			const estat = await (await fetch(url("api/timers?limit=1"), { credentials: "same-origin" })).json();
+			await mostra(estat.running || null, false);
+		} catch {
+			n.close();
+		}
+		await avisaPagines();
+	})());
+});

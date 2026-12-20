@@ -53,6 +53,13 @@ A `/app/configuracio` (tampoc al compte demo):
 - **Què veuen els teus amics**: les teves estadístiques (activat per defecte), les etiquetes dels plats (desactivat per defecte) i el plat que escalfes ara mateix (activat per defecte).
 - **Contrasenya**: per canviar-la en qualsevol moment (tanca la sessió als altres dispositius).
 
+### Notificacions
+A la configuració, "el plat en marxa, en una notificació" (per dispositiu: es desa al navegador i demana permís). Mentre hi ha un plat escalfant-se surt una notificació amb el plat, l'etiqueta i des de quina hora s'escalfa; canvia en fer pausa o continuar, el temps s'actualitza cada minut mentre la pàgina és oberta (fins i tot en segon pla) i desapareix en aturar. La fa el service worker (`public/sw.js`), sense servidor de push: només surt al dispositiu on s'ha engegat.
+
+- **Botons**: "pausa"/"continua" i "atura" (Chrome i navegadors basats en Chromium; Firefox i Safari no en tenen: tocar la notificació obre l'app). Funcionen amb la pestanya tancada si el navegador és obert.
+- **Icones**: `icona-192.png` a dins i `insignia-96.png` (blanca i transparent) a la barra d'estat d'Android. Amb l'app instal·lada a Chrome d'Android, la notificació surt com d'una app pròpia; sense instal·lar, o a Firefox, surt com del navegador.
+- El rellotge no corre dins de la notificació (les webs no poden fer-ho) i a Android es pot treure lliscant; si es treu, no torna a sortir fins que el plat canvia d'estat.
+
 ### Pendent: temporitzadors conjunts
 Un microones compartit per escalfar plats amb amics alhora. Està tot descrit a [docs/temporitzadors-conjunts.md](docs/temporitzadors-conjunts.md).
 

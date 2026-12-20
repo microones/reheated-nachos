@@ -543,6 +543,11 @@
 				<p><label><input type="checkbox" id="comparteix-etiquetes">les etiquetes dels plats</label></p>
 				<p><label><input type="checkbox" id="comparteix-viu">el plat que escalfes ara mateix</label></p>
 			</div>
+			<h3>notificacions</h3>
+			<div class="opcions">
+				<p><label><input type="checkbox" id="notificacions">el plat en marxa, en una notificació</label></p>
+				<p id="sense-notificacions" class="gris" hidden>aquest navegador no en permet.</p>
+			</div>
 			<h3>contrasenya</h3>
 			<form id="form-canvia">
 				<p><input name="actual" type="password" placeholder="contrasenya actual" autocomplete="current-password" required></p>
@@ -783,6 +788,8 @@
 
 			$("sortir").onclick = async () => {
 				contrasenyaLogin = null;
+				// sense sessió, la notificació ja no té sentit
+				if (potNotificar()) navigator.serviceWorker.ready.then((reg) => reg.active && reg.active.postMessage({ tipus: "crono", crono: null })).catch(() => {});
 				await api("api/auth/sign-out", {}).catch(() => {});
 				await inicia();
 			};
@@ -1144,7 +1151,36 @@
 				mostraLlista(recent, total);
 				totsElsCronos = tots;
 				mostraEstadistiques();
+				actualitzaNotificacio();
 			}
+
+			// ---- notificació del plat en marxa (per dispositiu: s'activa a la configuració) ----
+			// la construeix el service worker (sw.js), que també fa funcionar els botons de pausa i atura
+			const potNotificar = () => "Notification" in window && "serviceWorker" in navigator;
+			const notificacionsActives = () => potNotificar() && localStorage.getItem("notificacions") === "1" && Notification.permission === "granted";
+			let estatNotificat = null;   // id del plat i si està en pausa, tal com es va enviar l'últim cop
+			async function enviaNotificacio(nomesSiHiEs) {
+				if (!potNotificar()) return;
+				const reg = await navigator.serviceWorker.ready;
+				if (reg.active) reg.active.postMessage({ tipus: "crono", crono: notificacionsActives() ? enMarxa : null, nomesSiHiEs });
+			}
+			// surt (o canvia) quan el plat comença, es pausa o continua; desapareix quan s'atura.
+			// En obrir la pàgina només es refresca si ja hi era (si l'havies tancat, no torna a sortir)
+			function actualitzaNotificacio() {
+				const clau = enMarxa ? enMarxa.id + (enMarxa.pausedAt ? "p" : "r") : "";
+				const primer = estatNotificat === null;
+				if (!primer && clau === estatNotificat) return;
+				estatNotificat = clau;
+				enviaNotificacio(primer && !!enMarxa).catch(() => {});
+			}
+			// el temps escalfat de la notificació s'actualitza cada minut mentre la pàgina és oberta
+			setInterval(() => { if (enMarxa && !enMarxa.pausedAt && notificacionsActives()) enviaNotificacio(true).catch(() => {}); }, 60000);
+			if ("serviceWorker" in navigator) {
+				// s'ha fet servir un botó de la notificació: es torna a carregar l'estat
+				navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.tipus === "crono-canviat" && soc) carrega().catch(() => {}); });
+			}
+			// en tornar a la pàgina, l'estat pot haver canviat des d'un altre lloc
+			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && soc && !$("vista-app").hidden) carrega().catch(() => {}); });
 
 			// ---- estadístiques ----
 			let totsElsCronos = [];
@@ -1511,7 +1547,9 @@
 
 			// desa l'etiqueta si es canvia mentre el cronòmetre corre
 			$("etiqueta").onchange = () => {
-				if (enMarxa) api("api/timers/label", { label: $("etiqueta").value }).catch((err) => error(err.message));
+				if (enMarxa) api("api/timers/label", { label: $("etiqueta").value })
+					.then(() => { if (enMarxa) { enMarxa.label = $("etiqueta").value.trim(); enviaNotificacio(true).catch(() => {}); } })
+					.catch((err) => error(err.message));
 			};
 
 
@@ -1744,7 +1782,24 @@
 				} catch (err) { error(err.message && !/decode|source/i.test(err.message) ? err.message : "No s'ha pogut llegir aquesta imatge."); }
 			};
 
+			$("notificacions").onchange = async () => {
+				error();
+				if ($("notificacions").checked) {
+					const permis = await Notification.requestPermission();
+					if (permis !== "granted") {
+						$("notificacions").checked = false;
+						return error(permis === "denied" ? "El navegador té les notificacions bloquejades per a aquesta web. Les pots permetre a la configuració del navegador." : "Cal permetre les notificacions.");
+					}
+					localStorage.setItem("notificacions", "1");
+				} else localStorage.removeItem("notificacions");
+				await enviaNotificacio(false).catch(() => {});
+				avis("desat.");
+			};
+
 			async function carregaConfiguracio() {
+				$("notificacions").checked = notificacionsActives();
+				$("notificacions").disabled = !potNotificar();
+				$("sense-notificacions").hidden = potNotificar();
 				const c = await api("api/account/settings");
 				pintaFotoConfig(c.avatar);
 				$("form-nom").nom.value = c.name;
