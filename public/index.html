@@ -684,7 +684,7 @@
 			};
 
 			// ---- menjar (desplegable amb icones; de moment només natxos) ----
-			const MENJARS = [{ id: "natxos", nom: "natxos originals", icona: "natxos.png" }];
+			const MENJARS = [{ id: "natxos", nom: "natxos", icona: "natxos.png" }];
 			let menjar = MENJARS[0].id;
 			function triaMenjar(id) {
 				menjar = id;
@@ -1397,7 +1397,7 @@
 			// temps que porta escalfant (sense les pauses)
 			const tempsViu = (l) => (l.pausedAt ?? Date.now()) - l.startedAt - l.pausedMs;
 			const nomMenjar = (id) => (MENJARS.find((m) => m.id === id) || { nom: id }).nom;
-			// "escalfant natxos originals | física | 00:12:03": es refresca cada segon
+			// "escalfant natxos | física | 00:12:03": es refresca cada segon
 			function estatViu(l) {
 				const p = el("span", { className: "viu" + (l.pausedAt ? " en-pausa" : "") });
 				p.viu = l;
