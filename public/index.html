@@ -81,13 +81,16 @@
 			}
 			#vista-estadistiques h2:first-of-type, #vista-amics h2, #vista-configuracio h2 { margin-top: 1em; }
 			#buit, #estad-buit { margin-top: 0; }
-			.pestanyes { margin: 0 0 0.3em; }
-			.pestanyes button.enllac[aria-pressed="true"] { text-decoration: none; font-weight: bold; }
+			/* període: quatre caixes enganxades, com un sol control; la triada, en negre */
+			.pestanyes { display: flex; margin: 0 0 0.6em; }
+			.pestanyes button { flex: 1; padding: 0.3em 0.4em; }
+			.pestanyes button + button { border-left: 0; }
+			.pestanyes button[aria-pressed="true"] { background: #000; color: #fff; }
 			tr.total td { font-weight: bold; }
-			.navega { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8em; margin: 0.2em 0; }
-			.navega button { white-space: nowrap; }
-			@media (max-width: 600px) { .navega .paraula { display: none; } }
-			.navega button.enllac:disabled { color: #bbb; text-decoration: none; cursor: default; }
+			.navega { display: flex; justify-content: space-between; align-items: stretch; gap: 0.8em; margin: 0 0 0.6em; }
+			.navega #periode { align-self: center; }
+			.navega button.quadrat { padding: 0 0.8em; min-height: 2.1em; }
+			.navega button:disabled { color: #bbb; border-color: #bbb; background: #fff; cursor: default; }
 			h1 { margin-top: 1.4em; }
 			/* el fum dels natxos, en vermell, sobre la paraula "reheated" */
 			.fum { position: relative; }
@@ -274,7 +277,10 @@
 			.tria-estrelles button.icona svg { width: 20px; height: 20px; }
 			.tria-estrelles button.plena svg path { fill: #000; }
 			/* ---- gràfiques ---- */
-			.grafica { margin: 0.6em 0 1.2em; }
+			/* cada gràfica, dins d'una caixa amb la vora dels botons */
+			.grafica { margin: 0 0 1em; border: 1px solid #000; padding: 0.7em 0.9em 0.5em; }
+			@media (max-width: 600px) { .grafica { padding: 0.6em 0.6em 0.4em; } }
+			table.caixa-taula { border: 1px solid #000; }
 			.grafica-caixa { position: relative; }
 			#grafica-periode svg, #calor svg { display: block; overflow: visible; }
 			#calor { overflow-x: auto; padding-bottom: 0.3em; }
@@ -283,14 +289,14 @@
 			svg rect[tabindex]:focus-visible { outline: 1px solid #000; }
 			.llegenda { display: flex; flex-wrap: wrap; gap: 0.3em 1em; justify-content: flex-start; margin: 0 0 0.3em; font-size: 0.85em; color: #666; }
 			.llegenda .clau { display: inline-flex; align-items: center; gap: 0.35em; }
-			.llegenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
-			.llegenda i.ratlla { width: 12px; height: 2px; border-radius: 1px; }
+			.llegenda i { display: inline-block; width: 10px; height: 10px; }
+			.llegenda i.ratlla { width: 12px; height: 2px; }
 			/* les files de la taula d'etiquetes trien què es veu a les gràfiques */
 			tr.triable { cursor: pointer; }
 			tr.triable:hover td { background: #f6f6f6; }
 			tr.triable:focus { outline: none; }
 			tr.triable:focus-visible td { outline: 1px solid #000; outline-offset: -1px; }
-			tr.triable[aria-pressed="true"] td { background: #fdecea; }
+			tr.triable[aria-pressed="true"] td { background: #f2f2f2; }
 			tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 #f0302a; }
 			#resum-periode { margin: 0.4em 0 0; text-align: left; }
 			.dades-grafica { text-align: left; font-size: 0.9em; margin-top: 0.3em; }
@@ -431,15 +437,12 @@
 			<p id="estad-buit" class="gris" hidden>quan escalfis menjar, en veuràs aquí el temps.</p>
 			<div id="estadistiques" hidden>
 				<p class="pestanyes">
-					<button type="button" class="enllac" data-vista="dia">per dia</button> |
-					<button type="button" class="enllac" data-vista="setmana">per setmana</button> |
-					<button type="button" class="enllac" data-vista="mes">per mes</button> |
-					<button type="button" class="enllac" data-vista="any">per any</button>
+					<button type="button" data-vista="dia">dia</button><button type="button" data-vista="setmana">setmana</button><button type="button" data-vista="mes">mes</button><button type="button" data-vista="any">any</button>
 				</p>
 				<p class="navega">
-					<button type="button" class="enllac" id="anterior" aria-label="anterior">&lt;<span class="paraula"> anterior</span></button>
+					<button type="button" class="quadrat" id="anterior" aria-label="anterior" title="anterior">&lt;</button>
 					<span id="periode"></span>
-					<button type="button" class="enllac" id="seguent" aria-label="següent"><span class="paraula">següent </span>&gt;</button>
+					<button type="button" class="quadrat" id="seguent" aria-label="següent" title="següent">&gt;</button>
 				</p>
 				<!-- (1) el període triat comparat amb l'anterior, i (3) el resum de la diferència -->
 				<div class="grafica">
@@ -448,13 +451,15 @@
 					<p id="resum-periode"></p>
 					<details class="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
 				</div>
-				<table id="taula-etiquetes"><tbody id="estad-taula"></tbody></table>
+				<table id="taula-etiquetes" class="caixa-taula"><tbody id="estad-taula"></tbody></table>
 
 				<!-- cada dia de l'any, com més fosc més hores -->
 				<h2>plats escalfats <span class="gris" id="any-calor"></span></h2>
-				<div class="grafica-caixa"><div id="calor"></div></div>
-				<p class="llegenda" id="llegenda-calor"></p>
-				<p class="gris" id="resum-calor"></p>
+				<div class="grafica">
+					<div class="grafica-caixa"><div id="calor"></div></div>
+					<p class="llegenda" id="llegenda-calor"></p>
+					<p class="gris" id="resum-calor"></p>
+				</div>
 			</div>
 			</div></div>
 
@@ -1259,11 +1264,8 @@
 				for (const p of [5, 10, 15, 30, 60, 120, 180, 240, 360, 600, 1200, 1800, 3000, 6000, 12000, 30000]) if (max / p <= linies) return p;
 				return Math.ceil(max / linies);
 			}
-			// barra amb la punta arrodonida (4px) i la base recta
-			function barra(x, y, w, h, color) {
-				const r = Math.min(4, w / 2, h);
-				return sv("path", { fill: color, d: `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z` });
-			}
+			// barra rectangular, sense arrodonir, com la resta de l'app
+			const barra = (x, y, w, h, color) => sv("rect", { x, y, width: w, height: h, fill: color });
 
 			// bafarada compartida per les gràfiques; el text sempre amb textContent
 			function mostraBafarada(caixa, x, y, linies) {
@@ -1312,7 +1314,8 @@
 						if (yBase - yTop > 0.5) svg.append(barra(x, yTop, wb, yBase - yTop, COLOR_RESTA));
 					}
 					if (sel > 0) svg.append(barra(x, yDe(sel), wb, dalt + H - yDe(sel), COLOR_ACTUAL));
-					const lx = etiquetaX(a, i);
+					// si no hi caben tots els mesos (mòbil), un de cada dos
+					const lx = vista === "any" && sw < 30 && i % 2 ? "" : etiquetaX(a, i);
 					if (lx) { const t = sv("text", { x: cx, y: dalt + H + 16, "text-anchor": "middle", class: "eix" }); t.textContent = lx; svg.append(t); }
 				});
 				// ratlletes del període anterior, per sobre de les barres
@@ -1404,7 +1407,7 @@
 					if (d.getDate() === 1) { const t = sv("text", { x: esq + col * espai, y: 10, class: "eix" }); t.textContent = MESOS[d.getMonth()]; svg.append(t); }
 					const min = minuts.get(clauDia(d)) || 0;
 					if (min > 0) { diesAmb++; totalMin += min; if (!millor || min > millor[1]) millor = [d, min]; }
-					const q = sv("rect", { x: esq + col * espai, y: dalt + fila * espai, width: c, height: c, rx: 2, fill: CALOR[nivellCalor(min)] });
+					const q = sv("rect", { x: esq + col * espai, y: dalt + fila * espai, width: c, height: c, fill: CALOR[nivellCalor(min)] });
 					q.dataset.text = d.toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long" });
 					q.dataset.min = min;
 					svg.append(q);
