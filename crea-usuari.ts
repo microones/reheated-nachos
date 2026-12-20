@@ -8,7 +8,7 @@ const [email = "", ...nameParts] = isAdmin ? args.slice(1) : args;
 
 try {
   const { user, password } = await createUserWithTempPassword(email, nameParts.join(" "), isAdmin);
-  console.log(`Usuari creat: ${user.email} (${user.name})${isAdmin ? " · admin" : ""}`);
+  console.log(`Usuari creat: ${user.email} (${user.name})${isAdmin ? " | admin" : ""}`);
   console.log(`Contrasenya provisional: ${password}`);
   console.log("Haurà de triar-ne una de nova en entrar per primer cop. Aquesta contrasenya no es tornarà a mostrar.");
 } catch (e) {

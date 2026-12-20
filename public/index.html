@@ -313,7 +313,7 @@
 	</head>
 	<body>
 		<h1><span class="fum">reheated<img src="fum.svg" alt="" width="164" height="127"></span> <span class="titol-natxos">nachos<img src="natxo.svg" alt="" width="290" height="267"></span></h1>
-		<p id="avis-demo" class="gris" hidden><small>mode demo · les dades són compartides amb tothom qui prova la demo</small></p>
+		<p id="avis-demo" class="gris" hidden><small>mode demo | les dades són compartides amb tothom qui prova la demo</small></p>
 		<p id="error" role="alert"></p>
 
 		<section id="vista-login" hidden>
@@ -396,9 +396,9 @@
 			<p id="estad-buit" class="gris" hidden>quan escalfis menjar, en veuràs aquí el temps.</p>
 			<div id="estadistiques" hidden>
 				<p class="pestanyes">
-					<button type="button" class="enllac" data-vista="dia">per dia</button> ·
-					<button type="button" class="enllac" data-vista="setmana">per setmana</button> ·
-					<button type="button" class="enllac" data-vista="mes">per mes</button> ·
+					<button type="button" class="enllac" data-vista="dia">per dia</button> |
+					<button type="button" class="enllac" data-vista="setmana">per setmana</button> |
+					<button type="button" class="enllac" data-vista="mes">per mes</button> |
 					<button type="button" class="enllac" data-vista="any">per any</button>
 				</p>
 				<p class="navega">
@@ -430,7 +430,7 @@
 				<tbody id="llista"></tbody>
 			</table>
 			<p id="mes-plats" hidden>
-				<button type="button" class="enllac" id="mostra-mes">mostra'n 10 més</button> ·
+				<button type="button" class="enllac" id="mostra-mes">mostra'n 10 més</button> |
 				<button type="button" class="enllac" id="mostra-tots">mostra'ls tots</button>
 			</p>
 		</section>
@@ -493,7 +493,7 @@
 		</section>
 
 		<div id="qui" hidden>
-			<p><span class="gris" id="correu"></span><button type="button" class="enllac gris" id="correu-admin" title="panell d'admin" hidden></button> · <button class="enllac" id="sortir">surt</button></p>
+			<p><span class="gris" id="correu"></span><button type="button" class="enllac gris" id="correu-admin" title="panell d'admin" hidden></button> | <button class="enllac" id="sortir">surt</button></p>
 		</div>
 
 		<script>
@@ -628,7 +628,7 @@
 								try { mostraContrasenya("nova contrasenya per a", u.email, (await api("api/admin/users/" + u.id + "/reset", {})).password); await carregaUsuaris(); }
 								catch (err) { error(err.message); }
 							})),
-							" · ",
+							" | ",
 							boto("esborra", () => confirma("esborrar-lo amb tots els seus plats?", async () => {
 								try { await api("api/admin/users/" + u.id + "/delete", {}); $("admin-estat").textContent = "s'ha esborrat " + u.email + "."; await carregaUsuaris(); }
 								catch (err) { error(err.message); }
@@ -850,7 +850,7 @@
 				caixa.enfoca = () => text.focus();
 				text.oninput = pinta;
 				text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) caixa.desa(); };
-				caixa.append(text, vista, el("p", { className: "botons-comentari" }, boto("desa", caixa.desa), " · ", boto("tanca sense desar", enTancar)));
+				caixa.append(text, vista, el("p", { className: "botons-comentari" }, boto("desa", caixa.desa), " | ", boto("tanca sense desar", enTancar)));
 				pinta();
 				setTimeout(() => text.focus());
 				return caixa;
@@ -1287,7 +1287,7 @@
 					dif = Math.round(Math.abs(d) / 60000) === 0 ? "igual que " + ref
 						: (d > 0 ? "↑ " : "↓ ") + hmCurt(Math.abs(d) / 60000) + (d > 0 ? " més" : " menys") + " que " + ref + " (" + (pct > 0 ? "+" : "−") + Math.abs(pct) + " %)";
 				}
-				$("resum-periode").replaceChildren(...(nomTriada ? [nomTriada + ": "] : []), el("strong", {}, hm(total)), el("span", { className: "gris" }, " · " + dif));
+				$("resum-periode").replaceChildren(...(nomTriada ? [nomTriada + ": "] : []), el("strong", {}, hm(total)), el("span", { className: "gris" }, " | " + dif));
 			}
 
 			// mapa de calor de l'any del període triat (de l'etiqueta triada, si n'hi ha):
@@ -1336,9 +1336,9 @@
 				caixa.replaceChildren(svg);
 				// l'any en curs: es veu el final (els dies més recents)
 				if (any === new Date().getFullYear()) caixa.scrollLeft = caixa.scrollWidth;
-				$("any-calor").textContent = String(any) + (nomTriada ? " · " + nomTriada : "");
+				$("any-calor").textContent = String(any) + (nomTriada ? " | " + nomTriada : "");
 				$("resum-calor").textContent = diesAmb
-					? diesAmb + (diesAmb === 1 ? " dia" : " dies") + " amb plats escalfats · " + hm(totalMin * 60000) + " en total · el dia que més, " +
+					? diesAmb + (diesAmb === 1 ? " dia" : " dies") + " amb plats escalfats | " + hm(totalMin * 60000) + " en total | el dia que més, " +
 						millor[0].toLocaleDateString("ca", { day: "numeric", month: "long" }) + " (" + hmCurt(millor[1]) + ")"
 					: "cap plat escalfat aquest any.";
 				$("llegenda-calor").replaceChildren(...["0", "< 1 h", "1–2 h", "2–4 h", "4 h o més"].map((n, i) => clau(CALOR[i], n)));
@@ -1397,7 +1397,7 @@
 			// temps que porta escalfant (sense les pauses)
 			const tempsViu = (l) => (l.pausedAt ?? Date.now()) - l.startedAt - l.pausedMs;
 			const nomMenjar = (id) => (MENJARS.find((m) => m.id === id) || { nom: id }).nom;
-			// "escalfant natxos originals · física · 00:12:03": es refresca cada segon
+			// "escalfant natxos originals | física | 00:12:03": es refresca cada segon
 			function estatViu(l) {
 				const p = el("span", { className: "viu" + (l.pausedAt ? " en-pausa" : "") });
 				p.viu = l;
@@ -1406,7 +1406,7 @@
 			function refrescaVius() {
 				for (const p of document.querySelectorAll(".viu")) {
 					const l = p.viu;
-					p.textContent = (l.pausedAt ? "en pausa · " : "escalfant ") + nomMenjar(l.food) + (l.label ? " · " + l.label : "") + " · " + duracio(tempsViu(l));
+					p.textContent = (l.pausedAt ? "en pausa | " : "escalfant ") + nomMenjar(l.food) + (l.label ? " | " + l.label : "") + " | " + duracio(tempsViu(l));
 				}
 			}
 
@@ -1444,7 +1444,7 @@
 						catch (err) { error(err.message); }
 					};
 					return el("tr", {}, td("", r.name, " ", el("span", { className: "gris" }, r.email)),
-						td("accions", boto("accepta", resol("accept")), " · ", boto("rebutja", resol("reject"))));
+						td("accions", boto("accepta", resol("accept")), " | ", boto("rebutja", resol("reject"))));
 				}));
 
 				// entre tots, aquesta setmana (tu i els amics que comparteixen les estadístiques)
@@ -1554,7 +1554,7 @@
 				const parts = [];
 				if (setmana) parts.push("aquesta setmana, tots dos heu escalfat plats " + (setmana === 1 ? "1 dia" : setmana + " dies"));
 				if (ratxa >= 2) parts.push("ratxa conjunta: " + ratxa + " dies seguits");
-				$("junts").textContent = parts.join(" · ");
+				$("junts").textContent = parts.join(" | ");
 				$("junts").hidden = parts.length === 0;
 			}
 
