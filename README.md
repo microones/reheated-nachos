@@ -93,6 +93,8 @@ bun run crea-usuari.ts [--admin] correu@exemple.cat "Nom"
 
 Cada compte nou rep una contrasenya aleatòria que s'ha de canviar en entrar per primer cop.
 
+El panell d'admin mostra un resum (usuaris, actius en 7 dies, temps de tots en 7 dies, qui escalfa ara) i, per a cada usuari, el temps dels últims 7 dies i el total, el darrer plat, quants plats i amics té, quan es va donar d'alta i quan va entrar per últim cop. Hi ha un cercador per correu o nom, i els que escalfen ara surten primer. Mai hi surten comentaris, valoracions ni etiquetes. La contrasenya provisional es pot copiar amb un botó. Al mòbil, cada usuari és una targeta.
+
 ### Demo pública
 Qualsevol pot provar l'app des de l'enllaç "Prova la demo" del login (`/app/demo`), que entra amb el compte `demo@microones.cat` sense escriure cap contrasenya: el servidor crea la sessió directament (endpoint intern de Better Auth, no accessible per HTTP). No cal cap variable d'entorn.
 

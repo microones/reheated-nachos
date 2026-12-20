@@ -203,6 +203,24 @@
 			#admin-estat { border: 1px solid #000; padding: 0.4em 0.6em; }
 			#admin-estat code { font-size: 1.1em; user-select: all; }
 			#usuaris td.accions { font-size: 0.9em; }
+			#cerca-usuari { width: 100%; margin: 0 0 0.4em; }
+			#resum-admin { margin: 0 0 0.6em; }
+			#usuaris .nom-usuari { display: block; }
+			#usuaris .correu-usuari { display: block; color: #888; font-size: 0.9em; overflow-wrap: anywhere; }
+			.marca { display: inline-block; border: 1px solid #bbb; color: #888; font-size: 0.75em; line-height: 1.4; padding: 0 0.4em; margin-left: 0.4em; vertical-align: middle; }
+			.marca.vermella { border-color: #f0302a; color: #f0302a; }
+			#admin-estat:empty { display: none; }
+			#admin-estat .copia { margin-left: 0.5em; }
+			/* al mòbil, cada usuari és una targeta: nom i correu, les xifres en una fila i els botons a sota */
+			@media (max-width: 600px) {
+				#taula-usuaris thead { display: none; }
+				#usuaris tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1em; padding: 0.6em 0; border-top: 1px solid #eee; }
+				#usuaris td { border: 0; padding: 0; }
+				#usuaris td.usuari { flex: 1 0 100%; }
+				#usuaris td.temps { text-align: left; }
+				#usuaris td.temps::before { content: attr(data-etiqueta) " "; color: #888; font-size: 0.85em; }
+				#usuaris td.accions { flex: 1 0 100%; text-align: left; white-space: normal; margin-top: 0.2em; }
+			}
 			/* comentaris: quadre gran per escriure i, a sota, el markdown ja formatat */
 			tr.fila-comentari td { padding: 0.3em 0.4em 0.9em; }
 			tr + tr.fila-comentari td { border-top: 0; }
@@ -364,11 +382,13 @@
 			<p id="admin-estat"></p>
 
 			<h3>usuaris</h3>
-			<table>
-				<thead><tr><th>correu</th><th>nom</th><th class="temps">plats</th><th></th></tr></thead>
+			<p id="resum-admin"></p>
+			<input id="cerca-usuari" type="search" placeholder="busca per correu o nom" aria-label="busca un usuari">
+			<table id="taula-usuaris">
+				<thead><tr><th>usuari</th><th class="temps">7 dies</th><th class="temps">total</th><th class="temps">darrer plat</th><th></th></tr></thead>
 				<tbody id="usuaris"></tbody>
 			</table>
-			<p><small class="gris">* encara ha de canviar la contrasenya provisional.</small></p>
+			<p id="cap-usuari" class="gris" hidden>cap usuari amb aquest correu o nom.</p>
 		</section>
 
 		<section id="vista-app" hidden>
@@ -632,34 +652,78 @@
 
 			// mostra una contrasenya provisional perquè es pugui copiar i passar
 			function mostraContrasenya(text, email, password) {
-				$("admin-estat").replaceChildren(text + " " + email + ". contrasenya provisional: ", el("code", {}, password),
+				const copia = boto("copia-la", async () => { try { await navigator.clipboard.writeText(password); copia.textContent = "copiada"; } catch { copia.textContent = "no s'ha pogut copiar"; } });
+				copia.classList.add("copia");
+				$("admin-estat").replaceChildren(text + " " + email + ". contrasenya provisional: ", el("code", {}, password), copia,
 					el("br"), el("small", { className: "gris" }, "no es tornarà a mostrar. l'haurà de canviar en entrar."));
 			}
 
+			// "avui", "ahir", "fa 3 dies", o la data si fa més d'un mes
+			function faTemps(ms) {
+				if (!ms) return "—";
+				const avui = new Date(); avui.setHours(0, 0, 0, 0);
+				const dies = Math.ceil((avui - ms) / 86400000);
+				if (dies <= 0) return "avui";
+				if (dies === 1) return "ahir";
+				if (dies < 31) return "fa " + dies + " dies";
+				return new Date(ms).toLocaleDateString("ca", { day: "numeric", month: "short", year: "numeric" });
+			}
+
+			let usuaris = [];
 			async function carregaUsuaris() {
-				const usuaris = await api("api/admin/users");
-				$("usuaris").replaceChildren(...usuaris.map((u) => {
+				usuaris = await api("api/admin/users");
+				// els que escalfen ara, primer; després, per darrer plat
+				usuaris.sort((a, b) => b.running - a.running || (b.lastAt || 0) - (a.lastAt || 0));
+				const actius = usuaris.filter((u) => u.weekMs > 0).length;
+				const escalfant = usuaris.filter((u) => u.running).length;
+				const setmana = usuaris.reduce((s, u) => s + u.weekMs, 0);
+				$("resum-admin").replaceChildren(
+					el("strong", {}, String(usuaris.length)), " usuaris | ",
+					el("strong", {}, String(actius)), " actius en 7 dies | ",
+					el("strong", {}, hm(setmana)), " en 7 dies",
+					...(escalfant ? [" | ", el("span", { className: "viu" }, escalfant + " escalfant ara")] : []));
+				pintaUsuaris();
+			}
+
+			function pintaUsuaris() {
+				const filtre = $("cerca-usuari").value.trim().toLowerCase();
+				const trobats = usuaris.filter((u) => !filtre || u.email.includes(filtre) || u.name.toLowerCase().includes(filtre));
+				$("cap-usuari").hidden = trobats.length > 0 || !filtre;
+				$("usuaris").replaceChildren(...trobats.map((u) => {
 					const tr = el("tr");
 					const accions = td("accions");
 					const confirma = (pregunta, fes) => accions.replaceChildren(pregunta + " ", boto("sí", fes), " / ", boto("no", omple));
 					function omple() {
 						if (u.id === soc.id) return accions.replaceChildren(el("span", { className: "gris" }, "tu"));
+						if (u.email === "demo@microones.cat") return accions.replaceChildren(el("span", { className: "gris" }, "protegit"));
 						accions.replaceChildren(
-							boto("nova contrasenya", () => confirma("nova contrasenya?", async () => {
+							boto("nova contrasenya", () => confirma("nova contrasenya per a " + u.email + "?", async () => {
 								try { mostraContrasenya("nova contrasenya per a", u.email, (await api("api/admin/users/" + u.id + "/reset", {})).password); await carregaUsuaris(); }
 								catch (err) { error(err.message); }
 							})),
 							" | ",
-							boto("esborra", () => confirma("esborrar-lo amb tots els seus plats?", async () => {
+							boto("esborra", () => confirma("esborrar " + u.email + " amb tots els seus plats?", async () => {
 								try { await api("api/admin/users/" + u.id + "/delete", {}); $("admin-estat").textContent = "s'ha esborrat " + u.email + "."; await carregaUsuaris(); }
 								catch (err) { error(err.message); }
 							})));
 					}
 					omple();
-					tr.append(td("", u.email + (u.mustChangePassword ? " *" : "") + (u.isAdmin ? " (admin)" : "")), td("", u.name), td("temps", String(u.plats)), accions);
+					const marques = [];
+					if (u.isAdmin) marques.push(el("span", { className: "marca" }, "admin"));
+					if (u.email === "demo@microones.cat") marques.push(el("span", { className: "marca" }, "demo"));
+					if (u.mustChangePassword) marques.push(el("span", { className: "marca vermella", title: "encara ha de canviar la contrasenya provisional" }, "provisional"));
+					const usuari = td("usuari",
+						el("span", { className: "nom-usuari" }, u.name || u.email, ...marques),
+						el("span", { className: "correu-usuari" }, u.email + " | " + u.plats + (u.plats === 1 ? " plat" : " plats") + " | " +
+							(u.amics === 1 ? "1 amic" : u.amics + " amics") + " | alta " + faTemps(new Date(u.createdAt).getTime()) +
+							(u.lastSeen ? " | entrada " + faTemps(new Date(u.lastSeen).getTime()) : "")));
+					const darrer = u.running ? el("span", { className: "viu" }, "escalfant ara") : faTemps(u.lastAt);
+					const xifra = (etiqueta, text, cls = "temps") => { const c = td(cls, text); c.dataset.etiqueta = etiqueta; return c; };
+					tr.append(usuari, xifra("7 dies:", u.weekMs ? hm(u.weekMs) : "—"), xifra("total:", u.totalMs ? hm(u.totalMs) : "—"), xifra("darrer plat:", darrer), accions);
 					return tr;
 				}));
 			}
+			$("cerca-usuari").oninput = pintaUsuaris;
 
 			$("form-nou-usuari").onsubmit = async (e) => {
 				e.preventDefault();

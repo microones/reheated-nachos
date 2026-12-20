@@ -67,11 +67,23 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 }
 
 // ---- admin panel API: only for users with isAdmin ----
-type AdminUser = { id: string; email: string; name: string; createdAt: number; isAdmin: number; mustChangePassword: number; plats: number };
-const listUsers = db.query<AdminUser, []>(`
+// per user: finished dishes and their time (total and last 7 days), last dish, whether they are heating one
+// now, friends, and when they last used the app. Never comments, ratings or labels
+type AdminUser = {
+  id: string; email: string; name: string; createdAt: string; isAdmin: number; mustChangePassword: number;
+  plats: number; totalMs: number; weekMs: number; lastAt: number | null; running: number; amics: number; lastSeen: string | null;
+};
+const listUsers = db.query<AdminUser, [number]>(`
   SELECT u.id, u.email, u.name, u.createdAt, u.isAdmin, u.mustChangePassword,
-         (SELECT COUNT(*) FROM timer t WHERE t.userId = u.id) AS plats
-  FROM user u ORDER BY u.createdAt`);
+         COUNT(t.id) AS plats,
+         COALESCE(SUM(t.endedAt - t.startedAt), 0) AS totalMs,
+         COALESCE(SUM(CASE WHEN t.startedAt >= ?1 THEN t.endedAt - t.startedAt END), 0) AS weekMs,
+         MAX(t.startedAt) AS lastAt,
+         (SELECT COUNT(*) FROM timer r WHERE r.userId = u.id AND r.endedAt IS NULL) AS running,
+         (SELECT COUNT(*) FROM friendship f WHERE f.userA = u.id OR f.userB = u.id) AS amics,
+         (SELECT MAX(s.updatedAt) FROM session s WHERE s.userId = u.id) AS lastSeen
+  FROM user u LEFT JOIN timer t ON t.userId = u.id AND t.endedAt IS NOT NULL
+  GROUP BY u.id ORDER BY u.createdAt`);
 const findUser = db.query<{ id: string; email: string }, [string]>("SELECT id, email FROM user WHERE id = ?");
 
 async function adminApi(req: Request, path: string): Promise<Response> {
@@ -81,7 +93,7 @@ async function adminApi(req: Request, path: string): Promise<Response> {
   if (!me.isAdmin) return json({ error: "No tens permís" }, 403);
   if (me.mustChangePassword) return json({ error: "Abans has de canviar la contrasenya" }, 403);
 
-  if (req.method === "GET" && path === "/api/admin/users") return json(listUsers.all());
+  if (req.method === "GET" && path === "/api/admin/users") return json(listUsers.all(Date.now() - 7 * 86_400_000));
   if (req.method === "POST" && path === "/api/admin/users") {
     const { email, name } = await readBody(req);
     if (typeof email !== "string") return json({ error: "Falta el correu" }, 400);
