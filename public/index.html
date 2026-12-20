@@ -239,6 +239,15 @@
 			.llegenda { display: flex; flex-wrap: wrap; gap: 0.3em 1em; justify-content: flex-start; margin: 0 0 0.3em; font-size: 0.85em; color: #666; }
 			.llegenda .clau { display: inline-flex; align-items: center; gap: 0.35em; }
 			.llegenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+			.llegenda i.ratlla { width: 12px; height: 2px; border-radius: 1px; }
+			/* les files de la taula d'etiquetes trien què es veu a les gràfiques */
+			tr.triable { cursor: pointer; }
+			tr.triable:hover td { background: #f6f6f6; }
+			tr.triable:focus { outline: none; }
+			tr.triable:focus-visible td { outline: 1px solid #000; outline-offset: -1px; }
+			tr.triable[aria-pressed="true"] td { background: #fdecea; }
+			tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 #f0302a; }
+			#pista-etiquetes { font-size: 0.85em; text-align: left; margin: 0.2em 0 0; }
 			#resum-periode { margin: 0.4em 0 0; text-align: left; }
 			.dades-grafica { text-align: left; font-size: 0.9em; margin-top: 0.3em; }
 			.dades-grafica summary { cursor: pointer; }
@@ -392,6 +401,7 @@
 					<details class="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
 				</div>
 				<table><tbody id="estad-taula"></tbody></table>
+				<p class="gris" id="pista-etiquetes">toca una etiqueta per veure-la sola a les gràfiques; TOTAL les torna a mostrar totes.</p>
 
 				<!-- (10) cada dia de l'any, com més fosc més hores -->
 				<h2>dies d'estudi <span class="gris" id="any-calor"></span></h2>
@@ -970,6 +980,11 @@
 				return [ini, new Date(ini.getFullYear() + 1, 0, 1), String(ini.getFullYear())];
 			}
 
+			// etiqueta triada a la taula (clau en minúscules; "" = sense etiqueta). null = TOTAL, totes
+			let triada = null;
+			const clauEtiqueta = (t) => t.label.trim().toLowerCase();
+			const compta = (t) => triada === null || clauEtiqueta(t) === triada;
+
 			function mostraEstadistiques() {
 				const hiHa = totsElsCronos.length > 0;
 				$("estadistiques").hidden = !hiHa;
@@ -988,26 +1003,41 @@
 				for (const t of totsElsCronos) {
 					if (t.startedAt < ini.getTime() || t.startedAt >= fi.getTime()) continue;
 					const ms = t.endedAt - t.startedAt;
-					const k = t.label.trim().toLowerCase();
+					const k = clauEtiqueta(t);
 					const e = per.get(k) || { nom: t.label.trim() || "sense etiqueta", ms: 0 };
 					e.ms += ms; total += ms;
 					per.set(k, e);
 				}
-				const fila = (cls, nom, ms, nomCls) => el("tr", cls ? { className: cls } : {},
-					td(nomCls || "", nom),
-					td("temps" + (ms ? "" : " gris"), ms ? hm(ms) : "—"));
+				// l'etiqueta triada surt a la taula encara que en aquest període no tingui temps
+				if (triada !== null && !per.has(triada)) {
+					const t = totsElsCronos.find((x) => clauEtiqueta(x) === triada);
+					if (t) per.set(triada, { nom: t.label.trim() || "sense etiqueta", ms: 0 });
+					else triada = null;
+				}
+				// cada fila és un botó: tria l'etiqueta que es veu a les gràfiques (TOTAL = totes)
+				const fila = (clau, cls, nom, ms, nomCls) => {
+					const tr = el("tr", { className: "triable" + (cls ? " " + cls : ""), tabIndex: 0, role: "button" });
+					tr.ariaPressed = String(clau === triada);
+					tr.append(td(nomCls || "", nom), td("temps" + (ms ? "" : " gris"), ms ? hm(ms) : "—"));
+					const tria = () => { triada = clau; mostraEstadistiques(); };
+					tr.onclick = tria;
+					tr.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tria(); } };
+					return tr;
+				};
 				const files = [...per.entries()].sort((a, b) => b[1].ms - a[1].ms)
-					.map(([k, e]) => fila("", e.nom, e.ms, k === "" ? "gris" : ""));
-				$("estad-taula").replaceChildren(fila("total", "TOTAL", total), ...files);
-				pintaComparacio(ini, fi, nom);
-				pintaResum(ini, fi, total);
-				pintaCalor(ini.getFullYear());
+					.map(([k, e]) => fila(k, "", e.nom, e.ms, k === "" ? "gris" : ""));
+				$("estad-taula").replaceChildren(fila(null, "total", "TOTAL", total), ...files);
+				const nomTriada = triada === null ? null : per.get(triada).nom;
+				pintaComparacio(ini, fi, nom, nomTriada);
+				pintaResum(ini, fi, nomTriada);
+				pintaCalor(ini.getFullYear(), nomTriada);
 			}
 
 			// ---- gràfiques d'estadístiques (SVG fet a mà) ----
 			const SVGNS = "http://www.w3.org/2000/svg";
 			const sv = (tag, attrs = {}) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
-			const COLOR_ACTUAL = "#f0302a", COLOR_ANTERIOR = "#d4d4d4", COLOR_GRAELLA = "#e8e8e8";
+			// vermell = el que es mira; gris clar = la resta; ratlleta negra = el període anterior
+			const COLOR_ACTUAL = "#f0302a", COLOR_RESTA = "#d9d9d9", COLOR_ANTERIOR = "#000", COLOR_GRAELLA = "#e8e8e8";
 			// mapa de calor: buit i quatre vermells, del més clar al més fosc (validats: un sol to, esglaons visibles)
 			const CALOR = ["#ebebeb", "#f2918c", "#f0302a", "#a91d18", "#5e0d0a"];
 			const LLINDARS = [60, 120, 240];   // minuts: < 1 h, 1-2 h, 2-4 h, 4 h o més
@@ -1026,29 +1056,33 @@
 				else for (let x = new Date(ini); x < fi; x = new Date(x.getFullYear(), x.getMonth(), x.getDate() + 1)) r.push([x, new Date(x.getFullYear(), x.getMonth(), x.getDate() + 1)]);
 				return r;
 			}
-			// minuts de cada franja. Per hores, cada sessió es reparteix entre les hores que ocupa;
-			// per dies i mesos compta on comença, com la taula
+			// minuts de cada franja: [totes les etiquetes, només la triada]. Per hores, cada sessió es
+			// reparteix entre les hores que ocupa; per dies i mesos compta on comença, com la taula
 			function minutsPerFranja(fr) {
 				return fr.map(([a, b]) => {
-					let ms = 0;
+					let tot = 0, sel = 0;
 					for (const t of totsElsCronos) {
-						if (vista === "dia") ms += Math.max(0, Math.min(t.endedAt, b.getTime()) - Math.max(t.startedAt, a.getTime()));
-						else if (t.startedAt >= a.getTime() && t.startedAt < b.getTime()) ms += t.endedAt - t.startedAt;
+						const ms = vista === "dia"
+							? Math.max(0, Math.min(t.endedAt, b.getTime()) - Math.max(t.startedAt, a.getTime()))
+							: t.startedAt >= a.getTime() && t.startedAt < b.getTime() ? t.endedAt - t.startedAt : 0;
+						tot += ms;
+						if (compta(t)) sel += ms;
 					}
-					return ms / 60000;
+					return [tot / 60000, sel / 60000];
 				});
 			}
-			const msEntre = (a, b) => totsElsCronos.reduce((s, t) => s + (t.startedAt >= a && t.startedAt < b ? t.endedAt - t.startedAt : 0), 0);
+			const msEntre = (a, b) => totsElsCronos.reduce((s, t) => s + (compta(t) && t.startedAt >= a && t.startedAt < b ? t.endedAt - t.startedAt : 0), 0);
 			function nomFranja(a) {
 				if (vista === "dia") return String(a.getHours()).padStart(2, "0") + ":00–" + String(a.getHours() + 1).padStart(2, "0") + ":00";
 				if (vista === "any") return a.toLocaleDateString("ca", { month: "long", year: "numeric" });
 				return a.toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "short" });
 			}
+			const MESOS = ["gen", "feb", "març", "abr", "maig", "juny", "jul", "ag", "set", "oct", "nov", "des"];
 			function etiquetaX(a, i) {
 				if (vista === "dia") return i % 6 === 0 ? String(i) + " h" : "";
 				if (vista === "setmana") return ["dl", "dt", "dc", "dj", "dv", "ds", "dg"][i];
 				if (vista === "mes") return [0, 7, 14, 21, 28].includes(i) ? String(i + 1) : "";
-				return ["gen", "feb", "març", "abr", "maig", "juny", "jul", "ag", "set", "oct", "nov", "des"][i];
+				return MESOS[i];
 			}
 			// pas "rodó" de l'eix: com a molt 4 línies
 			function pasEix(max) {
@@ -1072,45 +1106,61 @@
 				b.style.top = Math.max(0, y - b.offsetHeight - 8) + "px";
 			}
 			const amagaBafarada = (caixa) => { const b = caixa.querySelector(".bafarada"); if (b) b.hidden = true; };
+			const clau = (color, text, ratlla) => el("span", { className: "clau" }, el("i", { className: ratlla ? "ratlla" : "", style: "background:" + color }), text);
 
-			// (1) barres del període triat, amb les del període anterior en gris al darrere
-			function pintaComparacio(ini, fi, nom) {
+			// el període triat: una barra per franja. Amb una etiqueta triada, la seva part en vermell
+			// a baix i la resta en gris a sobre; el període anterior, una ratlleta negra a la seva altura
+			function pintaComparacio(ini, fi, nom, nomTriada) {
 				// "aquesta setmana" només si és l'actual; si no, el nom del període ("2025", "novembre del 2025"...)
 				const nomActual = despl === 0 ? NOMS_ACTUAL[vista] : nom;
 				const [iniAnt, fiAnt] = periode(despl - 1);
 				const fr = franges(ini, fi), frAnt = franges(iniAnt, fiAnt);
-				const act = minutsPerFranja(fr), ant = minutsPerFranja(frAnt);
+				const act = minutsPerFranja(fr), ant = minutsPerFranja(frAnt).map((x) => x[1]);
 				const n = fr.length;
 				const caixa = $("grafica-periode");
 				const W = Math.max(260, caixa.clientWidth || 600), H = 150, esq = 46, dalt = 8, baixEix = 22;
 				const pw = W - esq, sw = pw / n;
-				const max = Math.max(...act, ...ant.slice(0, n), 1);
+				const max = Math.max(...act.map((x) => x[0]), ...ant.slice(0, n), 1);
 				const pas = pasEix(max), sostre = Math.ceil(max / pas) * pas;
 				const yDe = (min) => dalt + H - (min / sostre) * H;
-				const svg = sv("svg", { width: W, height: dalt + H + baixEix, role: "img", "aria-label": "temps d'estudi de " + nomActual + " comparat amb " + NOMS_ANTERIOR[vista] });
+				const qui = nomTriada ? nomTriada + ", " : "";
+				const svg = sv("svg", { width: W, height: dalt + H + baixEix, role: "img", "aria-label": "temps d'estudi (" + qui + nomActual + ") comparat amb " + NOMS_ANTERIOR[vista] });
 				for (let v = 0; v <= sostre; v += pas) {
 					svg.append(sv("line", { x1: esq, x2: W, y1: yDe(v), y2: yDe(v), stroke: COLOR_GRAELLA, "stroke-width": 1 }));
 					const t = sv("text", { x: esq - 6, y: yDe(v) + 4, "text-anchor": "end", class: "eix" }); t.textContent = v ? hmCurt(v) : "0"; svg.append(t);
 				}
 				const fons = sv("rect", { y: dalt, height: H, fill: "#f4f4f4", visibility: "hidden" });
 				svg.append(fons);
+				const wb = Math.max(3, Math.min(sw * 0.62, 24));
 				fr.forEach(([a], i) => {
-					const cx = esq + sw * i + sw / 2;
-					const wAnt = Math.min(sw * 0.84, 24), wAct = Math.min(sw * 0.5, 14);
-					if (ant[i] > 0) svg.append(barra(cx - wAnt / 2, yDe(ant[i]), wAnt, dalt + H - yDe(ant[i]), COLOR_ANTERIOR));
-					if (act[i] > 0) svg.append(barra(cx - wAct / 2, yDe(act[i]), wAct, dalt + H - yDe(act[i]), COLOR_ACTUAL));
+					const cx = esq + sw * i + sw / 2, x = cx - wb / 2;
+					const [tot, sel] = act[i];
+					// la resta (gris) a sobre de la part triada (vermell), amb 2px de blanc entremig
+					if (tot - sel > 0) {
+						const yTop = yDe(tot), yBase = sel > 0 ? yDe(sel) - 2 : dalt + H;
+						if (yBase - yTop > 0.5) svg.append(barra(x, yTop, wb, yBase - yTop, COLOR_RESTA));
+					}
+					if (sel > 0) svg.append(barra(x, yDe(sel), wb, dalt + H - yDe(sel), COLOR_ACTUAL));
 					const lx = etiquetaX(a, i);
 					if (lx) { const t = sv("text", { x: cx, y: dalt + H + 16, "text-anchor": "middle", class: "eix" }); t.textContent = lx; svg.append(t); }
 				});
+				// ratlletes del període anterior, per sobre de les barres
+				fr.forEach((_, i) => {
+					if (!frAnt[i] || !(ant[i] > 0)) return;
+					const cx = esq + sw * i + sw / 2, w = Math.min(wb + 8, sw - 1);
+					svg.append(sv("line", { x1: cx - w / 2, x2: cx + w / 2, y1: yDe(ant[i]), y2: yDe(ant[i]), stroke: COLOR_ANTERIOR, "stroke-width": 2, "stroke-linecap": "round" }));
+				});
 				// zona sensible: tota la franja, no només la barra; també amb el teclat
 				fr.forEach(([a], i) => {
+					const [tot, sel] = act[i];
 					const hit = sv("rect", { x: esq + sw * i, y: dalt, width: sw, height: H, fill: "transparent", tabindex: 0,
-						"aria-label": nomFranja(a) + ": " + hmCurt(act[i]) + "; " + NOMS_ANTERIOR[vista] + ": " + hmCurt(ant[i] || 0) });
+						"aria-label": nomFranja(a) + ": " + hmCurt(sel) + (nomTriada ? " de " + nomTriada + " (" + hmCurt(tot) + " en total)" : "") + "; " + NOMS_ANTERIOR[vista] + ": " + hmCurt(ant[i] || 0) });
 					const mostra = () => {
 						fons.setAttribute("x", esq + sw * i); fons.setAttribute("width", sw); fons.setAttribute("visibility", "visible");
-						const linies = [[hmCurt(act[i]), "valor"], [nomFranja(a), "gris"]];
+						const linies = [[hmCurt(sel) + (nomTriada ? " de " + nomTriada : ""), "valor"], [nomFranja(a), "gris"]];
+						if (nomTriada) linies.push(["total: " + hmCurt(tot), "gris"]);
 						if (frAnt[i]) linies.push([NOMS_ANTERIOR[vista] + " (" + nomFranja(frAnt[i][0]) + "): " + hmCurt(ant[i]), "gris"]);
-						mostraBafarada(caixa, esq + sw * i + sw / 2, yDe(Math.max(act[i], ant[i] || 0)), linies);
+						mostraBafarada(caixa, esq + sw * i + sw / 2, yDe(Math.max(tot, ant[i] || 0)), linies);
 					};
 					const amaga = () => { fons.setAttribute("visibility", "hidden"); amagaBafarada(caixa); };
 					hit.addEventListener("pointerenter", mostra); hit.addEventListener("focus", mostra);
@@ -1119,20 +1169,27 @@
 				});
 				caixa.replaceChildren(svg);
 				$("llegenda-periode").replaceChildren(
-					el("span", { className: "clau" }, el("i", { style: "background:" + COLOR_ACTUAL }), nomActual),
-					el("span", { className: "clau" }, el("i", { style: "background:" + COLOR_ANTERIOR }), NOMS_ANTERIOR[vista]));
+					clau(COLOR_ACTUAL, nomTriada || nomActual),
+					...(nomTriada ? [clau(COLOR_RESTA, "la resta")] : []),
+					clau(COLOR_ANTERIOR, NOMS_ANTERIOR[vista], true));
 				// la mateixa informació en una taula, per a qui no pot llegir la gràfica
 				$("dades-periode").replaceChildren(
-					el("thead", {}, el("tr", {}, el("th", {}, ""), el("th", { className: "temps" }, nomActual), el("th", { className: "temps" }, NOMS_ANTERIOR[vista]))),
-					el("tbody", {}, ...fr.map(([a], i) => el("tr", {}, td("", nomFranja(a)), td("temps", hmCurt(act[i])), td("temps gris", frAnt[i] ? hmCurt(ant[i]) : "—")))));
+					el("thead", {}, el("tr", {}, el("th", {}, ""),
+						el("th", { className: "temps" }, nomTriada || nomActual),
+						...(nomTriada ? [el("th", { className: "temps" }, "total")] : []),
+						el("th", { className: "temps" }, NOMS_ANTERIOR[vista]))),
+					el("tbody", {}, ...fr.map(([a], i) => el("tr", {}, td("", nomFranja(a)), td("temps", hmCurt(act[i][1])),
+						...(nomTriada ? [td("temps gris", hmCurt(act[i][0]))] : []),
+						td("temps gris", frAnt[i] ? hmCurt(ant[i]) : "—")))));
 			}
 
-			// (3) total del període i diferència amb l'anterior. Si el període encara corre,
-			// es compara amb l'anterior fins al mateix moment, perquè sigui just
-			function pintaResum(ini, fi, total) {
+			// total del període (de l'etiqueta triada, si n'hi ha) i diferència amb l'anterior. Si el període
+			// encara corre, es compara amb l'anterior fins al mateix moment, perquè sigui just
+			function pintaResum(ini, fi, nomTriada) {
 				const [iniAnt, fiAnt] = periode(despl - 1);
 				const enCurs = Date.now() < fi.getTime();
 				const limAnt = enCurs ? iniAnt.getTime() + (Date.now() - ini.getTime()) : fiAnt.getTime();
+				const total = msEntre(ini.getTime(), fi.getTime());
 				const ant = msEntre(iniAnt.getTime(), Math.min(limAnt, fiAnt.getTime()));
 				const ref = NOMS_ANTERIOR[vista] + (enCurs ? " fins al mateix moment" : "");
 				let dif;
@@ -1140,21 +1197,23 @@
 				else if (!ant) dif = ref + " no hi havia res";
 				else {
 					const d = total - ant, pct = Math.round((d / ant) * 100);
-					dif = d === 0 ? "igual que " + ref
+					// menys d'un minut de diferència ja és "igual"
+					dif = Math.round(Math.abs(d) / 60000) === 0 ? "igual que " + ref
 						: (d > 0 ? "↑ " : "↓ ") + hmCurt(Math.abs(d) / 60000) + (d > 0 ? " més" : " menys") + " que " + ref + " (" + (pct > 0 ? "+" : "−") + Math.abs(pct) + " %)";
 				}
-				$("resum-periode").replaceChildren(el("strong", {}, hm(total)), el("span", { className: "gris" }, " · " + dif));
+				$("resum-periode").replaceChildren(...(nomTriada ? [nomTriada + ": "] : []), el("strong", {}, hm(total)), el("span", { className: "gris" }, " · " + dif));
 			}
 
-			// (10) mapa de calor de l'any del període triat: un quadradet per dia, setmanes en columnes
-			function pintaCalor(any) {
+			// mapa de calor de l'any del període triat (de l'etiqueta triada, si n'hi ha):
+			// un quadradet per dia, setmanes en columnes
+			function pintaCalor(any, nomTriada) {
 				const caixa = $("calor");
 				const gener = new Date(any, 0, 1), desembre = new Date(any + 1, 0, 1);
 				const despGener = (gener.getDay() + 6) % 7;   // dilluns = 0
 				const minuts = new Map();
 				for (const t of totsElsCronos) {
 					const d = new Date(t.startedAt);
-					if (d.getFullYear() !== any) continue;
+					if (d.getFullYear() !== any || !compta(t)) continue;
 					minuts.set(clauDia(d), (minuts.get(clauDia(d)) || 0) + (t.endedAt - t.startedAt) / 60000);
 				}
 				const dies = Math.round((desembre - gener) / 86400000);
@@ -1163,7 +1222,7 @@
 				const espai = Math.max(10, Math.min(14, Math.floor(((caixa.clientWidth || 600) - esq) / columnes)));
 				const c = espai - 2;
 				const svg = sv("svg", { width: esq + columnes * espai, height: dalt + 7 * espai, role: "img",
-					"aria-label": "temps d'estudi de cada dia del " + any });
+					"aria-label": "temps d'estudi " + (nomTriada ? "de " + nomTriada + " " : "") + "de cada dia del " + any });
 				["dl", "", "dc", "", "dv", "", ""].forEach((n, i) => { if (n) { const t = sv("text", { x: 0, y: dalt + i * espai + c - 1, class: "eix" }); t.textContent = n; svg.append(t); } });
 				const avui = new Date(); avui.setHours(23, 59, 59);
 				let diesAmb = 0, totalMin = 0, millor = null;
@@ -1171,7 +1230,7 @@
 					const d = new Date(any, 0, 1 + i);
 					if (d > avui) break;
 					const col = Math.floor((i + despGener) / 7), fila = (i + despGener) % 7;
-					if (d.getDate() === 1) { const t = sv("text", { x: esq + col * espai, y: 10, class: "eix" }); t.textContent = etiquetaMes(d.getMonth()); svg.append(t); }
+					if (d.getDate() === 1) { const t = sv("text", { x: esq + col * espai, y: 10, class: "eix" }); t.textContent = MESOS[d.getMonth()]; svg.append(t); }
 					const min = minuts.get(clauDia(d)) || 0;
 					if (min > 0) { diesAmb++; totalMin += min; if (!millor || min > millor[1]) millor = [d, min]; }
 					const q = sv("rect", { x: esq + col * espai, y: dalt + fila * espai, width: c, height: c, rx: 2, fill: CALOR[nivellCalor(min)] });
@@ -1191,15 +1250,13 @@
 				caixa.replaceChildren(svg);
 				// l'any en curs: es veu el final (els dies més recents)
 				if (any === new Date().getFullYear()) caixa.scrollLeft = caixa.scrollWidth;
-				$("any-calor").textContent = String(any);
+				$("any-calor").textContent = String(any) + (nomTriada ? " · " + nomTriada : "");
 				$("resum-calor").textContent = diesAmb
 					? diesAmb + (diesAmb === 1 ? " dia" : " dies") + " amb estudi · " + hm(totalMin * 60000) + " en total · el dia que més, " +
 						millor[0].toLocaleDateString("ca", { day: "numeric", month: "long" }) + " (" + hmCurt(millor[1]) + ")"
 					: "cap dia amb estudi aquest any.";
-				$("llegenda-calor").replaceChildren(...["0", "< 1 h", "1–2 h", "2–4 h", "4 h o més"].map((n, i) =>
-					el("span", { className: "clau" }, el("i", { style: "background:" + CALOR[i] }), n)));
+				$("llegenda-calor").replaceChildren(...["0", "< 1 h", "1–2 h", "2–4 h", "4 h o més"].map((n, i) => clau(CALOR[i], n)));
 			}
-			const etiquetaMes = (m) => ["gen", "feb", "març", "abr", "maig", "juny", "jul", "ag", "set", "oct", "nov", "des"][m];
 
 			// en canviar l'amplada de la finestra, les gràfiques es tornen a dibuixar a la mida nova
 			let tempsRedibuixa = null;
