@@ -87,7 +87,7 @@
 			.pestanyes button + button { border-left: 0; }
 			.pestanyes button[aria-pressed="true"] { background: #000; color: #fff; }
 			tr.total td { font-weight: bold; }
-			.navega { display: flex; justify-content: space-between; align-items: stretch; gap: 0.8em; margin: 0 0 0.6em; }
+			.navega { display: flex; justify-content: space-between; align-items: center; gap: 0.8em; margin: 0 0 0.6em; }
 			.navega #periode { align-self: center; }
 			.navega button.quadrat { padding: 0 0.8em; min-height: 2.1em; }
 			.navega button:disabled { color: #bbb; border-color: #bbb; background: #fff; cursor: default; }
@@ -296,6 +296,7 @@
 			table.caixa-taula { border: 1px solid #000; }
 			.grafica-caixa { position: relative; }
 			#grafica-periode svg, #calor svg { display: block; overflow: visible; }
+			#grafica-periode svg.barres { max-width: 100%; height: auto; }
 			#calor { overflow-x: auto; padding-bottom: 0.3em; }
 			svg text.eix { font-size: 11px; fill: #666; font-variant-numeric: tabular-nums; }
 			svg rect[tabindex]:focus { outline: none; }
@@ -1322,15 +1323,20 @@
 				const n = fr.length;
 				const caixa = $("grafica-periode");
 				// baixa a l'ordinador, perquè no ocupi mitja pantalla; una mica més alta al mòbil, que és estret
-				const W = Math.max(260, caixa.clientWidth || 600), H = W > 500 ? 72 : 110, esq = 46, dalt = 8, baixEix = 22;
-				const pw = W - esq, sw = pw / n;
+				// els marges creixen amb la lletra (al mòbil, amb la lletra del sistema més gran, els eixos també ho són);
+				// a la dreta se'n deixa una mica perquè l'última etiqueta no surti de la caixa
+				const esc = Math.max(1, (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16);
+				const W = Math.max(200, Math.floor(caixa.getBoundingClientRect().width) || 600), H = W > 500 ? 72 : 110;
+				const esq = Math.round(46 * esc), dret = Math.round(8 * esc), dalt = 8, baixEix = Math.round(22 * esc);
+				const pw = W - esq - dret, sw = pw / n;
 				const max = Math.max(...act.map((x) => x[0]), ...ant.slice(0, n), 1);
 				const pas = pasEix(max, H < 100 ? 2 : 3), sostre = Math.ceil(max / pas) * pas;
 				const yDe = (min) => dalt + H - (min / sostre) * H;
 				const qui = nomTriada ? nomTriada + ", " : "";
-				const svg = sv("svg", { width: W, height: dalt + H + baixEix, role: "img", "aria-label": "temps (" + qui + nomActual + ") comparat amb " + NOMS_ANTERIOR[vista] });
+				// viewBox: si mai fos més ample que la caixa, s'encongeix en lloc de sobresortir
+				const svg = sv("svg", { width: W, height: dalt + H + baixEix, viewBox: `0 0 ${W} ${dalt + H + baixEix}`, class: "barres", role: "img", "aria-label": "temps (" + qui + nomActual + ") comparat amb " + NOMS_ANTERIOR[vista] });
 				for (let v = 0; v <= sostre; v += pas) {
-					svg.append(sv("line", { x1: esq, x2: W, y1: yDe(v), y2: yDe(v), stroke: COLOR_GRAELLA, "stroke-width": 1 }));
+					svg.append(sv("line", { x1: esq, x2: W - dret, y1: yDe(v), y2: yDe(v), stroke: COLOR_GRAELLA, "stroke-width": 1 }));
 					const t = sv("text", { x: esq - 6, y: yDe(v) + 4, "text-anchor": "end", class: "eix" }); t.textContent = v ? hmCurt(v) : "0"; svg.append(t);
 				}
 				const fons = sv("rect", { y: dalt, height: H, fill: "#f4f4f4", visibility: "hidden" });
@@ -1347,7 +1353,7 @@
 					if (sel > 0) svg.append(barra(x, yDe(sel), wb, dalt + H - yDe(sel), COLOR_ACTUAL));
 					// si no hi caben tots els mesos (mòbil), un de cada dos
 					const lx = vista === "any" && sw < 30 && i % 2 ? "" : etiquetaX(a, i);
-					if (lx) { const t = sv("text", { x: cx, y: dalt + H + 16, "text-anchor": "middle", class: "eix" }); t.textContent = lx; svg.append(t); }
+					if (lx) { const t = sv("text", { x: cx, y: dalt + H + Math.round(16 * esc), "text-anchor": "middle", class: "eix" }); t.textContent = lx; svg.append(t); }
 				});
 				// ratlletes del període anterior, per sobre de les barres
 				fr.forEach((_, i) => {
@@ -1463,12 +1469,15 @@
 				$("llegenda-calor").replaceChildren(...["0", "< 1 h", "1–2 h", "2–4 h", "4 h o més"].map((n, i) => clau(CALOR[i], n)));
 			}
 
-			// en canviar l'amplada de la finestra, les gràfiques es tornen a dibuixar a la mida nova
-			let tempsRedibuixa = null;
-			addEventListener("resize", () => {
+			// quan la caixa de les gràfiques canvia d'amplada (finestra, barra de desplaçament, mida de la lletra...),
+			// es tornen a dibuixar a la mida nova
+			let tempsRedibuixa = null, ampleDibuixat = 0;
+			new ResizeObserver(() => {
+				const ample = Math.floor($("grafica-periode").getBoundingClientRect().width);
+				if (!ample || ample === ampleDibuixat) return;
 				clearTimeout(tempsRedibuixa);
-				tempsRedibuixa = setTimeout(() => { if ($("bloc-estad").offsetParent) mostraEstadistiques(); }, 150);
-			});
+				tempsRedibuixa = setTimeout(() => { ampleDibuixat = ample; if ($("bloc-estad").offsetParent) mostraEstadistiques(); }, 150);
+			}).observe($("grafica-periode"));
 
 
 			$("anterior").onclick = () => { despl--; mostraEstadistiques(); };
