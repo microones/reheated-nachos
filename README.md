@@ -23,7 +23,7 @@ A `/app/estadistiques`, dibuixades en SVG sense cap llibreria i amb la paleta de
 
 - **El període triat**: una barra vermella per franja (hores del dia, dies de la setmana o del mes, mesos de l'any). Una ratlleta negra marca a quina altura va arribar el període anterior. Passant-hi per sobre (o amb el tabulador) es veu el detall; "dades de la gràfica" ho mostra en una taula.
 - **Resum**: total del període i diferència amb l'anterior (↑/↓, temps i %). Si el període encara no s'ha acabat, es compara amb l'anterior fins al mateix moment.
-- **Dies d'estudi**: mapa de calor de l'any del període triat, un quadret per dia (gris si no hi ha res; quatre vermells: < 1 h, 1–2 h, 2–4 h, 4 h o més).
+- **Plats escalfats**: mapa de calor de l'any del període triat, un quadret per dia (gris si no hi ha res; quatre vermells: < 1 h, 1–2 h, 2–4 h, 4 h o més).
 
 **Per etiqueta**: la taula de TOTAL i etiquetes fa de selector. Tocant una etiqueta, a cada barra la seva part queda en vermell i la resta en gris, i la ratlleta, el resum i el mapa de calor passen a ser només d'aquella etiqueta. TOTAL ho torna a mostrar tot.
 

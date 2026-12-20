@@ -247,7 +247,6 @@
 			tr.triable:focus-visible td { outline: 1px solid #000; outline-offset: -1px; }
 			tr.triable[aria-pressed="true"] td { background: #fdecea; }
 			tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 #f0302a; }
-			#pista-etiquetes { font-size: 0.85em; text-align: left; margin: 0.2em 0 0; }
 			#resum-periode { margin: 0.4em 0 0; text-align: left; }
 			.dades-grafica { text-align: left; font-size: 0.9em; margin-top: 0.3em; }
 			.dades-grafica summary { cursor: pointer; }
@@ -401,10 +400,9 @@
 					<details class="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
 				</div>
 				<table><tbody id="estad-taula"></tbody></table>
-				<p class="gris" id="pista-etiquetes">toca una etiqueta per veure-la sola a les gràfiques; TOTAL les torna a mostrar totes.</p>
 
-				<!-- (10) cada dia de l'any, com més fosc més hores -->
-				<h2>dies d'estudi <span class="gris" id="any-calor"></span></h2>
+				<!-- cada dia de l'any, com més fosc més hores -->
+				<h2>plats escalfats <span class="gris" id="any-calor"></span></h2>
 				<div class="grafica-caixa"><div id="calor"></div></div>
 				<p class="llegenda" id="llegenda-calor"></p>
 				<p class="gris" id="resum-calor"></p>
@@ -1084,10 +1082,10 @@
 				if (vista === "mes") return [0, 7, 14, 21, 28].includes(i) ? String(i + 1) : "";
 				return MESOS[i];
 			}
-			// pas "rodó" de l'eix: com a molt 4 línies
-			function pasEix(max) {
-				for (const p of [5, 10, 15, 30, 60, 120, 180, 240, 360, 600, 1200, 1800, 3000, 6000, 12000, 30000]) if (max / p <= 4) return p;
-				return Math.ceil(max / 4);
+			// pas "rodó" de l'eix: com a molt `linies` línies
+			function pasEix(max, linies = 4) {
+				for (const p of [5, 10, 15, 30, 60, 120, 180, 240, 360, 600, 1200, 1800, 3000, 6000, 12000, 30000]) if (max / p <= linies) return p;
+				return Math.ceil(max / linies);
 			}
 			// barra amb la punta arrodonida (4px) i la base recta
 			function barra(x, y, w, h, color) {
@@ -1118,13 +1116,14 @@
 				const act = minutsPerFranja(fr), ant = minutsPerFranja(frAnt).map((x) => x[1]);
 				const n = fr.length;
 				const caixa = $("grafica-periode");
-				const W = Math.max(260, caixa.clientWidth || 600), H = 150, esq = 46, dalt = 8, baixEix = 22;
+				// baixa a l'ordinador, perquè no ocupi mitja pantalla; una mica més alta al mòbil, que és estret
+				const W = Math.max(260, caixa.clientWidth || 600), H = W > 500 ? 72 : 110, esq = 46, dalt = 8, baixEix = 22;
 				const pw = W - esq, sw = pw / n;
 				const max = Math.max(...act.map((x) => x[0]), ...ant.slice(0, n), 1);
-				const pas = pasEix(max), sostre = Math.ceil(max / pas) * pas;
+				const pas = pasEix(max, H < 100 ? 2 : 3), sostre = Math.ceil(max / pas) * pas;
 				const yDe = (min) => dalt + H - (min / sostre) * H;
 				const qui = nomTriada ? nomTriada + ", " : "";
-				const svg = sv("svg", { width: W, height: dalt + H + baixEix, role: "img", "aria-label": "temps d'estudi (" + qui + nomActual + ") comparat amb " + NOMS_ANTERIOR[vista] });
+				const svg = sv("svg", { width: W, height: dalt + H + baixEix, role: "img", "aria-label": "temps (" + qui + nomActual + ") comparat amb " + NOMS_ANTERIOR[vista] });
 				for (let v = 0; v <= sostre; v += pas) {
 					svg.append(sv("line", { x1: esq, x2: W, y1: yDe(v), y2: yDe(v), stroke: COLOR_GRAELLA, "stroke-width": 1 }));
 					const t = sv("text", { x: esq - 6, y: yDe(v) + 4, "text-anchor": "end", class: "eix" }); t.textContent = v ? hmCurt(v) : "0"; svg.append(t);
@@ -1222,7 +1221,7 @@
 				const espai = Math.max(10, Math.min(14, Math.floor(((caixa.clientWidth || 600) - esq) / columnes)));
 				const c = espai - 2;
 				const svg = sv("svg", { width: esq + columnes * espai, height: dalt + 7 * espai, role: "img",
-					"aria-label": "temps d'estudi " + (nomTriada ? "de " + nomTriada + " " : "") + "de cada dia del " + any });
+					"aria-label": "temps " + (nomTriada ? "de " + nomTriada + " " : "") + "de cada dia del " + any });
 				["dl", "", "dc", "", "dv", "", ""].forEach((n, i) => { if (n) { const t = sv("text", { x: 0, y: dalt + i * espai + c - 1, class: "eix" }); t.textContent = n; svg.append(t); } });
 				const avui = new Date(); avui.setHours(23, 59, 59);
 				let diesAmb = 0, totalMin = 0, millor = null;
@@ -1252,9 +1251,9 @@
 				if (any === new Date().getFullYear()) caixa.scrollLeft = caixa.scrollWidth;
 				$("any-calor").textContent = String(any) + (nomTriada ? " · " + nomTriada : "");
 				$("resum-calor").textContent = diesAmb
-					? diesAmb + (diesAmb === 1 ? " dia" : " dies") + " amb estudi · " + hm(totalMin * 60000) + " en total · el dia que més, " +
+					? diesAmb + (diesAmb === 1 ? " dia" : " dies") + " amb plats escalfats · " + hm(totalMin * 60000) + " en total · el dia que més, " +
 						millor[0].toLocaleDateString("ca", { day: "numeric", month: "long" }) + " (" + hmCurt(millor[1]) + ")"
-					: "cap dia amb estudi aquest any.";
+					: "cap plat escalfat aquest any.";
 				$("llegenda-calor").replaceChildren(...["0", "< 1 h", "1–2 h", "2–4 h", "4 h o més"].map((n, i) => clau(CALOR[i], n)));
 			}
 
