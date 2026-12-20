@@ -44,6 +44,8 @@
 			.control input { margin: 0; }
 			button.quadrat { padding: 0 0.55em; display: inline-flex; align-items: center; }
 			.controls { width: fit-content; max-width: 100%; margin: 0 auto; }
+			.botons-crono { display: contents; }
+			button.quadrat { justify-content: center; }
 			.desplegable { position: relative; margin: 0.5em 0; text-align: left; }
 			#menjar, #menjars li, .caixa {
 				display: flex;
@@ -136,7 +138,7 @@
 			#error { min-height: 1.7em; margin: 0.3em 0; }
 			.peu-login { margin-top: 1.6em; line-height: 1.5; }
 			#avis-demo { margin: -0.6em 0 0; }
-			#avis-demo small { border: 1px solid #bbb; padding: 0.1em 0.6em; }
+			#avis-demo small { display: inline-block; border: 1px solid #bbb; padding: 0.1em 0.6em; }
 			table {
 				width: 100%;
 				border-collapse: collapse;
@@ -147,7 +149,7 @@
 			td, th { padding: 0.25em 0.4em; }
 			tr + tr td { border-top: 1px solid #eee; }
 			td.temps { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-			th.temps { text-align: right; }
+			th.temps { text-align: right; white-space: nowrap; }
 			td.data { white-space: nowrap; }
 			/* a l'ordinador, data i temps complets; al mòbil, curts */
 			.curt { display: none; }
@@ -177,7 +179,8 @@
 			/* comentaris: quadre gran per escriure i, a sota, el markdown ja formatat */
 			tr.fila-comentari td { padding: 0.3em 0.4em 0.9em; }
 			tr + tr.fila-comentari td { border-top: 0; }
-			.fila-comentari textarea {
+			#comentari-actiu .editor-comentari { margin: 0.2em 0 0.8em; text-align: left; }
+			.editor-comentari textarea {
 				display: block;
 				width: 100%;
 				min-height: 12em;
@@ -225,6 +228,38 @@
 			}
 			.tria-estrelles button.icona svg { width: 20px; height: 20px; }
 			.tria-estrelles button.plena svg path { fill: #000; }
+			/* ---- mòbil ---- */
+			@media (max-width: 600px) {
+				/* pantalla d'inici: a dalt l'etiqueta i el comentari; a sota, play/stop i pausa ben grans */
+				.controls { width: 100%; }
+				.control { flex-wrap: wrap; }
+				.control input { flex: 1; width: auto; min-width: 0; }
+				.control > button.quadrat { padding: 0 0.8em; }
+				.botons-crono { display: flex; flex-basis: 100%; gap: 0.5em; }
+				.botons-crono button.quadrat { flex: 1; padding: 0.6em 0; }
+				.botons-crono button.quadrat svg { width: 18px; height: 18px; }
+				/* darrers plats: cada plat en dues línies (data i temps; etiqueta i icones) */
+				#taula, #taula tbody { display: block; }
+				#taula thead { display: none; }
+				#taula tr.plat, #taula tr.edicio {
+					display: grid;
+					grid-template-columns: minmax(0, 1fr) auto;
+					grid-template-areas: "data temps" "etiqueta accions";
+					align-items: center;
+					column-gap: 0.6em;
+					padding: 0.45em 0;
+					border-top: 1px solid #eee;
+				}
+				#taula tr.plat td, #taula tr.edicio td { padding: 0 0.2em; border: 0; }
+				#taula td.data { grid-area: data; color: #888; }
+				#taula td.etiqueta { grid-area: etiqueta; overflow-wrap: anywhere; }
+				#taula td.temps { grid-area: temps; }
+				#taula td.accions { grid-area: accions; width: auto; }
+				#taula td.accions button.icona { padding: 0.3em 0.35em; }
+				#taula tr.edicio td.data input { width: 100%; }
+				#taula tr.fila-comentari, #taula tr.fila-comentari td { display: block; }
+				#taula tr.fila-comentari td { padding: 0 0 0.8em; }
+			}
 		</style>
 	</head>
 	<body>
@@ -277,11 +312,16 @@
 			<div id="rellotge">00:00:00</div>
 			<form id="form-crono">
 				<div class="controls">
+					<!-- al mòbil, play/stop i pausa baixen a una fila pròpia -->
 					<p class="control">
 						<input id="etiqueta" placeholder="etiqueta (opcional)" maxlength="100">
-						<button id="boto-crono" class="quadrat" title="comença" aria-label="comença"></button>
-						<button type="button" id="boto-pausa" class="quadrat" title="pausa" aria-label="pausa" disabled></button>
+						<button type="button" id="boto-comentari" class="quadrat" title="afegeix un comentari" aria-label="afegeix un comentari" disabled></button>
+						<span class="botons-crono">
+							<button id="boto-crono" class="quadrat" title="comença" aria-label="comença"></button>
+							<button type="button" id="boto-pausa" class="quadrat" title="pausa" aria-label="pausa" disabled></button>
+						</span>
 					</p>
+					<div id="comentari-actiu"></div>
 					<div class="desplegable">
 						<button type="button" id="menjar" aria-haspopup="listbox" aria-expanded="false" aria-label="menjar">
 							<img alt="" width="24" height="24"><span></span><span class="fletxa">▾</span>
@@ -562,6 +602,7 @@
 				if (enMarxa) tancaMenjars();
 				if (enMarxa) $("etiqueta").value = enMarxa.label;
 				if (enMarxa && !pausa) tic = setInterval(pinta, 250);
+				mostraComentariActiu();
 				pinta();
 			}
 
@@ -659,33 +700,68 @@
 				return html.join("");
 			}
 
-			// fila sota un plat acabat: quadre gran per escriure el comentari i, a sota, el text ja formatat
-			function filaComentari(t) {
-				const text = el("textarea", { value: t.comment, maxLength: 20000, placeholder: "comentari de la sessió (markdown: **negreta**, *cursiva*, # títol, - llista, [enllaç](https://...), `codi`)" });
+			// quadre gran per escriure el comentari d'un plat i, a sota, el text ja formatat.
+			// enDesar(nou) es crida quan s'ha desat; enTancar() en tancar-lo sense desar
+			function editorComentari(t, enDesar, enTancar) {
+				const text = el("textarea", { value: t.comment || "", maxLength: 20000, placeholder: "comentari de la sessió (markdown: **negreta**, *cursiva*, # títol, - llista, [enllaç](https://...), `codi`)" });
 				const vista = el("div", { className: "markdown" });
 				const pinta = () => { vista.innerHTML = markdown(text.value); vista.hidden = !text.value.trim(); };
-				const tr = el("tr", { className: "fila-comentari" });
-				tr.dataset.id = t.id;
-				const desa = async () => {
+				const caixa = el("div", { className: "editor-comentari" });
+				caixa.dataset.id = t.id;
+				caixa.desa = async () => {
 					error();
 					try {
 						const nou = await api("api/timers/" + t.id + "/comment", { comment: text.value });
 						t.comment = nou.comment;
-						// actualitza la icona de la fila de dalt (si no s'està editant)
-						const dalt = tr.previousElementSibling;
-						if (dalt && dalt.classList.contains("plat")) dalt.replaceWith(filaNormal(t));
-						tr.remove();
+						enDesar(nou);
 					} catch (err) { error(err.message); }
 				};
+				caixa.canvis = () => text.value !== (t.comment || "");
+				caixa.enfoca = () => text.focus();
 				text.oninput = pinta;
-				text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) desa(); };
-				tr.canvis = () => text.value !== t.comment;
-				tr.enfoca = () => text.focus();
-				tr.append(el("td", { colSpan: 4 }, text, vista,
-					el("p", { className: "botons-comentari" }, boto("desa", desa), " · ", boto("tanca sense desar", () => tr.remove()))));
+				text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) caixa.desa(); };
+				caixa.append(text, vista, el("p", { className: "botons-comentari" }, boto("desa", caixa.desa), " · ", boto("tanca sense desar", enTancar)));
 				pinta();
 				setTimeout(() => text.focus());
+				return caixa;
+			}
+
+			// fila sota un plat acabat, amb l'editor de comentari
+			function filaComentari(t) {
+				const tr = el("tr", { className: "fila-comentari" });
+				tr.dataset.id = t.id;
+				const editor = editorComentari(t, () => {
+					// actualitza la icona de la fila de dalt (si no s'està editant)
+					const dalt = tr.previousElementSibling;
+					if (dalt && dalt.classList.contains("plat")) dalt.replaceWith(filaNormal(t));
+					tr.remove();
+				}, () => tr.remove());
+				tr.canvis = editor.canvis;
+				tr.enfoca = editor.enfoca;
+				tr.append(el("td", { colSpan: 4 }, editor));
 				return tr;
+			}
+
+			// comentari del plat que s'està escalfant, des de la pantalla d'inici
+			const editorActiu = () => $("comentari-actiu").firstChild;
+			function tancaComentariActiu() { $("comentari-actiu").replaceChildren(); }
+			$("boto-comentari").onclick = () => {
+				if (!enMarxa) return;
+				const obert = editorActiu();
+				if (obert) { if (obert.canvis()) obert.enfoca(); else tancaComentariActiu(); return; }
+				$("comentari-actiu").append(editorComentari({ ...enMarxa }, (nou) => {
+					if (enMarxa && enMarxa.id === nou.id) enMarxa.comment = nou.comment;
+					tancaComentariActiu();
+					mostraComentariActiu();
+				}, tancaComentariActiu));
+			};
+			function mostraComentariActiu() {
+				$("boto-comentari").disabled = !enMarxa;
+				$("boto-comentari").innerHTML = enMarxa && enMarxa.comment ? COMENTARI_PLE : COMENTARI;
+				$("boto-comentari").title = $("boto-comentari").ariaLabel = enMarxa && enMarxa.comment ? "comentari" : "afegeix un comentari";
+				// si ja no hi ha aquest plat al microones, el quadre es tanca
+				const obert = editorActiu();
+				if (obert && (!enMarxa || obert.dataset.id !== String(enMarxa.id))) tancaComentariActiu();
 			}
 
 			// la icona de comentari obre o tanca el quadre (si hi ha canvis sense desar, no el tanca)
@@ -743,7 +819,7 @@
 				const tr = el("tr", { className: "plat" });
 				tr.append(
 					td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
-					td(t.label ? "" : "gris", t.label || "—"),
+					td(t.label ? "etiqueta" : "etiqueta gris", t.label || "—"),
 					td("temps", el("span", { className: "llarg" }, duracio(t.endedAt - t.startedAt)), el("span", { className: "curt" }, curta(t.endedAt - t.startedAt))),
 					td("accions",
 						botoValoracio(tr, t),
@@ -775,7 +851,8 @@
 					} catch (err) { error(err.message); }
 				};
 				for (const i of [inici, etiqueta, durada]) i.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
-				tr.append(td("", inici), td("", etiqueta), td("temps", durada), td("accions", boto("desa", desa), " ", boto("cancel·la", cancel)));
+				tr.className = "edicio";
+				tr.append(td("data", inici), td("etiqueta", etiqueta), td("temps", durada), td("accions", boto("desa", desa), " ", boto("cancel·la", cancel)));
 				setTimeout(() => etiqueta.focus());
 				return tr;
 			}
@@ -893,6 +970,8 @@
 				if (enMarxa && e.submitter !== $("boto-crono")) { $("etiqueta").blur(); return; }   // Enter: només desa l'etiqueta (onchange)
 				try {
 					if (enMarxa) {
+						// un comentari a mig escriure es desa abans d'aturar
+						if (editorActiu() && editorActiu().canvis()) await editorActiu().desa();
 						const r = await api("api/timers/stop", { label });
 						if (r.discarded) avis("menys de 10 segons: aquest plat no s'ha desat.");
 					}

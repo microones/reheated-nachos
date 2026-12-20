@@ -15,11 +15,11 @@ type Timer = { id: number; label: string; startedAt: number; endedAt: number | n
 type Finished = Timer & { comment: string; rating: number | null };
 const MAX_COMMENT = 20_000;
 // the running timer also carries its pause state
-type Running = Timer & { pausedAt: number | null; pausedMs: number };
+type Running = Timer & { pausedAt: number | null; pausedMs: number; comment?: string };
 
 const q = {
   running: db.query<Running, [string]>(
-    "SELECT id, label, startedAt, endedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+    "SELECT id, label, startedAt, endedAt, pausedAt, pausedMs, comment FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   all: db.query<{ label: string; startedAt: number; endedAt: number }, [string]>(
     "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   // LIMIT -1 = no limit in SQLite
@@ -40,8 +40,9 @@ const q = {
     "UPDATE timer SET pausedMs = pausedMs + MAX(0, ?1 - pausedAt), pausedAt = NULL WHERE userId = ?2 AND endedAt IS NULL AND pausedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
   edit: db.query<Finished, [string, number, number, number, string]>(
     "UPDATE timer SET label = ?, startedAt = ?, endedAt = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, comment, rating"),
+  // also while the timer is running (it can be written from the main page)
   comment: db.query<Finished, [string, number, string]>(
-    "UPDATE timer SET comment = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, comment, rating"),
+    "UPDATE timer SET comment = ? WHERE id = ? AND userId = ? RETURNING id, label, startedAt, endedAt, comment, rating"),
   rate: db.query<Finished, [number | null, number, string]>(
     "UPDATE timer SET rating = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, comment, rating"),
   exportAll: db.query<{ label: string; food: string; startedAt: number; endedAt: number; comment: string; rating: number | null }, [string]>(

@@ -22,7 +22,10 @@ Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www
 A "darrers plats", l'estrella buida de cada sessió desplega cinc estrelles per valorar-la d'1 a 5; la creu la treu. Un cop valorada, a l'ordinador s'hi veuen les cinc estrelles (les triades, plenes) i al mòbil, per estalviar espai, el número i una estrella plena ("4★").
 
 ### Comentaris
-A "darrers plats", la icona de bafarada (al costat del llapis) obre sota la sessió un quadre per escriure'n un comentari en markdown; a sota s'hi veu el text ja formatat mentre escrius (títols, **negreta**, *cursiva*, ~~ratllat~~, llistes, tasques `- [ ]`, cites, `codi`, blocs de codi i enllaços). Desa amb "desa" o Cmd/Ctrl+Enter. Els comentaris són privats: només els veu qui els ha escrit (tampoc l'admin). Al compte demo, com la resta de dades, són compartits per tothom qui prova la demo.
+Mentre el plat s'escalfa, la icona de bafarada que hi ha al costat de l'etiqueta obre el mateix quadre a la pantalla d'inici (si s'atura amb un comentari a mig escriure, es desa sol). Un cop acabada, a "darrers plats", la icona de bafarada (al costat del llapis) obre sota la sessió un quadre per escriure'n un comentari en markdown; a sota s'hi veu el text ja formatat mentre escrius (títols, **negreta**, *cursiva*, ~~ratllat~~, llistes, tasques `- [ ]`, cites, `codi`, blocs de codi i enllaços). Desa amb "desa" o Cmd/Ctrl+Enter. Els comentaris són privats: només els veu qui els ha escrit (tampoc l'admin). Al compte demo, com la resta de dades, són compartits per tothom qui prova la demo.
+
+### Mòbil
+Per sota de 600 px d'amplada la pantalla d'inici posa l'etiqueta i el comentari en una fila i play/stop i pausa, grans, en una altra; a "darrers plats" cada plat ocupa dues línies (data i temps; etiqueta i icones) perquè res no surti de la pantalla.
 
 ### Rutes
 Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (o porten a) el formulari d'entrada.
