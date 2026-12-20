@@ -1,0 +1,216 @@
+// Friends ("amics") and account settings. Used by server.ts for /api/friends/* and /api/account/settings.
+//
+// Privacy rules:
+// - Sending a request never reveals whether an email has an account: the answer is the same either
+//   way, and requests are stored by email (if that person signs up later, they will see it).
+// - A friend only ever sees what the other person shares (settings): their stats (on by default),
+//   their labels (off by default) and whether they are heating a dish right now (on by default).
+//   Comments and ratings are never shared.
+// - The demo account has no friends section.
+import { auth, db, DEMO_EMAIL } from "./auth";
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS friend_request (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    fromId    TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    toEmail   TEXT    NOT NULL,
+    createdAt INTEGER NOT NULL,
+    UNIQUE (fromId, toEmail)
+  );
+  CREATE INDEX IF NOT EXISTS friend_request_to ON friend_request (toEmail);
+  -- one row per friendship, with userA < userB
+  CREATE TABLE IF NOT EXISTS friendship (
+    userA     TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    userB     TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    createdAt INTEGER NOT NULL,
+    PRIMARY KEY (userA, userB)
+  );
+  CREATE INDEX IF NOT EXISTS friendship_b ON friendship (userB);
+  -- what each user shares with their friends; no row = the defaults
+  CREATE TABLE IF NOT EXISTS settings (
+    userId      TEXT    PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    shareStats  INTEGER NOT NULL DEFAULT 1,
+    shareLabels INTEGER NOT NULL DEFAULT 0,
+    shareLive   INTEGER NOT NULL DEFAULT 1
+  );
+`);
+
+// at most this many friend requests sent per user in 24 hours
+const MAX_REQUESTS_PER_DAY = 30;
+
+type Settings = { shareStats: boolean; shareLabels: boolean; shareLive: boolean };
+type Me = { id: string; email: string; name: string };
+
+const q = {
+  settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number }, [string]>(
+    "SELECT shareStats, shareLabels, shareLive FROM settings WHERE userId = ?"),
+  saveSettings: db.query<null, [string, number, number, number]>(
+    `INSERT INTO settings (userId, shareStats, shareLabels, shareLive) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4`),
+  rename: db.query<null, [string, number, string]>("UPDATE user SET name = ?, updatedAt = ? WHERE id = ?"),
+  userByEmail: db.query<{ id: string; name: string; email: string }, [string]>("SELECT id, name, email FROM user WHERE email = ?"),
+  userById: db.query<{ id: string; name: string; email: string }, [string]>("SELECT id, name, email FROM user WHERE id = ?"),
+  friends: db.query<{ id: string; name: string; email: string; since: number }, [string]>(`
+    SELECT u.id, u.name, u.email, f.createdAt AS since FROM friendship f
+    JOIN user u ON u.id = CASE WHEN f.userA = ?1 THEN f.userB ELSE f.userA END
+    WHERE f.userA = ?1 OR f.userB = ?1 ORDER BY u.name COLLATE NOCASE`),
+  areFriends: db.query<{ n: number }, [string, string]>("SELECT COUNT(*) AS n FROM friendship WHERE userA = ? AND userB = ?"),
+  befriend: db.query<null, [string, string, number]>("INSERT OR IGNORE INTO friendship (userA, userB, createdAt) VALUES (?, ?, ?)"),
+  unfriend: db.query<{ userA: string }, [string, string]>("DELETE FROM friendship WHERE userA = ? AND userB = ? RETURNING userA"),
+  received: db.query<{ id: number; fromId: string; fromName: string; fromEmail: string; createdAt: number }, [string]>(`
+    SELECT r.id, r.fromId, u.name AS fromName, u.email AS fromEmail, r.createdAt FROM friend_request r
+    JOIN user u ON u.id = r.fromId WHERE r.toEmail = ? ORDER BY r.createdAt DESC`),
+  sent: db.query<{ id: number; toEmail: string; createdAt: number }, [string]>(
+    "SELECT id, toEmail, createdAt FROM friend_request WHERE fromId = ? ORDER BY createdAt DESC"),
+  request: db.query<{ id: number; fromId: string; toEmail: string }, [number]>("SELECT id, fromId, toEmail FROM friend_request WHERE id = ?"),
+  sendRequest: db.query<null, [string, string, number]>("INSERT OR IGNORE INTO friend_request (fromId, toEmail, createdAt) VALUES (?, ?, ?)"),
+  deleteRequest: db.query<null, [number]>("DELETE FROM friend_request WHERE id = ?"),
+  deleteBetween: db.query<null, [string, string, string, string]>(
+    "DELETE FROM friend_request WHERE (fromId = ? AND toEmail = ?) OR (fromId = ? AND toEmail = ?)"),
+  sentToday: db.query<{ n: number }, [string, number]>("SELECT COUNT(*) AS n FROM friend_request WHERE fromId = ? AND createdAt > ?"),
+  // what a friend may see of someone: finished timers (no comments or ratings), the running one,
+  // and the time since a given moment (for "this week, together, you have...")
+  timers: db.query<{ label: string; startedAt: number; endedAt: number }, [string]>(
+    "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
+  running: db.query<{ label: string; food: string; startedAt: number; pausedAt: number | null; pausedMs: number }, [string]>(
+    "SELECT label, food, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+  since: db.query<{ ms: number | null }, [string, number]>(
+    "SELECT SUM(endedAt - startedAt) AS ms FROM timer WHERE userId = ? AND endedAt IS NOT NULL AND startedAt >= ?"),
+};
+
+export function settingsOf(userId: string): Settings {
+  const s = q.settings.get(userId);
+  return { shareStats: s ? !!s.shareStats : true, shareLabels: s ? !!s.shareLabels : false, shareLive: s ? !!s.shareLive : true };
+}
+
+const json = (data: unknown, status = 200) => Response.json(data, { status });
+async function readBody(req: Request): Promise<Record<string, unknown>> {
+  try { return ((await req.json()) ?? {}) as Record<string, unknown>; } catch { return {}; }
+}
+const pair = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a]);
+const areFriends = (a: string, b: string) => (q.areFriends.get(...pair(a, b))?.n ?? 0) > 0;
+
+// signed in, not the demo account, password already changed
+async function me(req: Request): Promise<Me | Response> {
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) return json({ error: "No has iniciat sessió" }, 401);
+  const u = session.user as typeof session.user & { mustChangePassword?: boolean };
+  if (u.mustChangePassword) return json({ error: "Abans has de canviar la contrasenya" }, 403);
+  if (u.email === DEMO_EMAIL) return json({ error: "Al compte demo no hi ha amics ni configuració" }, 403);
+  return { id: u.id, email: u.email.toLowerCase(), name: u.name };
+}
+
+// the running timer as a friend may see it (only if they share it; the label only if they share labels)
+function liveOf(userId: string, s: Settings) {
+  if (!s.shareLive) return null;
+  const r = q.running.get(userId);
+  if (!r) return null;
+  return { startedAt: r.startedAt, pausedAt: r.pausedAt, pausedMs: r.pausedMs, food: r.food, label: s.shareLabels ? r.label : null };
+}
+
+// ---- /api/account/settings: visible name and what is shared with friends ----
+export async function settingsApi(req: Request): Promise<Response> {
+  const u = await me(req);
+  if (u instanceof Response) return u;
+  if (req.method === "GET") return json({ name: u.name, email: u.email, ...settingsOf(u.id) });
+  if (req.method !== "POST") return json({ error: "No trobat" }, 404);
+  const body = await readBody(req);
+  if (body.name !== undefined) {
+    const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
+    if (!name) return json({ error: "El nom no pot quedar buit" }, 400);
+    q.rename.run(name, Date.now(), u.id);
+  }
+  const s = settingsOf(u.id);
+  for (const k of ["shareStats", "shareLabels", "shareLive"] as const) {
+    if (typeof body[k] === "boolean") s[k] = body[k] as boolean;
+  }
+  q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive);
+  return json({ name: q.userById.get(u.id)?.name ?? u.name, email: u.email, ...s });
+}
+
+// ---- /api/friends/* ----
+export async function friendsApi(req: Request, path: string): Promise<Response> {
+  const u = await me(req);
+  if (u instanceof Response) return u;
+
+  // everything the friends page needs. ?since=<ms> (start of the viewer's week, in their time zone)
+  // adds how much each friend who shares their stats has heated since then
+  if (req.method === "GET" && path === "/api/friends") {
+    const since = Number(new URL(req.url).searchParams.get("since"));
+    const friends = q.friends.all(u.id).map((f) => {
+      const s = settingsOf(f.id);
+      return {
+        id: f.id, name: f.name, email: f.email,
+        live: liveOf(f.id, s),
+        weekMs: s.shareStats && Number.isSafeInteger(since) && since > 0 ? q.since.get(f.id, since)?.ms ?? 0 : null,
+      };
+    });
+    return json({
+      friends,
+      received: q.received.all(u.email).map(({ id, fromName, fromEmail }) => ({ id, name: fromName, email: fromEmail })),
+      sent: q.sent.all(u.id).map(({ id, toEmail }) => ({ id, email: toEmail })),
+    });
+  }
+
+  // send a request. The answer is the same whether or not that email has an account
+  if (req.method === "POST" && path === "/api/friends/request") {
+    const { email } = await readBody(req);
+    const to = typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 200) return json({ error: "El correu no és vàlid" }, 400);
+    if (to === u.email) return json({ error: "Aquest és el teu correu" }, 400);
+    const other = q.userByEmail.get(to);
+    if (other && areFriends(u.id, other.id)) return json({ error: "Ja sou amics" }, 409);
+    // they had already asked me: we become friends straight away
+    const theirs = other && q.received.all(u.email).find((r) => r.fromId === other.id);
+    if (other && theirs) {
+      db.transaction(() => {
+        q.befriend.run(...pair(u.id, other.id), Date.now());
+        q.deleteBetween.run(other.id, u.email, u.id, to);
+      })();
+      return json({ ok: true, friend: { id: other.id, name: other.name } });
+    }
+    if ((q.sentToday.get(u.id, Date.now() - 86_400_000)?.n ?? 0) >= MAX_REQUESTS_PER_DAY) {
+      return json({ error: "Has enviat massa sol·licituds avui. Torna-ho a provar demà." }, 429);
+    }
+    q.sendRequest.run(u.id, to, Date.now());
+    return json({ ok: true });
+  }
+
+  // accept or reject a request I received; cancel one I sent
+  let m = path.match(/^\/api\/friends\/requests\/(\d+)\/(accept|reject|cancel)$/);
+  if (req.method === "POST" && m) {
+    const r = q.request.get(Number(m[1]));
+    const action = m[2];
+    const mine = r && (action === "cancel" ? r.fromId === u.id : r.toEmail === u.email);
+    if (!r || !mine) return json({ error: "No s'ha trobat la sol·licitud" }, 404);
+    if (action === "accept") {
+      db.transaction(() => {
+        q.befriend.run(...pair(u.id, r.fromId), Date.now());
+        const from = q.userById.get(r.fromId);
+        q.deleteBetween.run(r.fromId, u.email, u.id, from?.email.toLowerCase() ?? "");
+      })();
+    } else q.deleteRequest.run(r.id);
+    return json({ ok: true });
+  }
+
+  // a friend's profile, with only what they share
+  m = path.match(/^\/api\/friends\/([\w-]+)$/);
+  if (req.method === "GET" && m) {
+    const id = m[1]!;
+    const f = id !== u.id && areFriends(u.id, id) ? q.userById.get(id) : null;
+    if (!f) return json({ error: "No és amic teu" }, 404);
+    const s = settingsOf(f.id);
+    return json({
+      id: f.id, name: f.name, email: f.email,
+      shareStats: s.shareStats, shareLabels: s.shareLabels,
+      live: liveOf(f.id, s),
+      timers: s.shareStats ? q.timers.all(f.id).map((t) => ({ ...t, label: s.shareLabels ? t.label : "" })) : null,
+    });
+  }
+
+  m = path.match(/^\/api\/friends\/([\w-]+)\/remove$/);
+  if (req.method === "POST" && m) {
+    return q.unfriend.get(...pair(u.id, m[1]!)) ? json({ ok: true }) : json({ error: "No és amic teu" }, 404);
+  }
+  return json({ error: "No trobat" }, 404);
+}

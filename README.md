@@ -35,6 +35,24 @@ A "darrers plats", l'estrella buida de cada sessió desplega cinc estrelles per 
 ### Comentaris
 Mentre el plat s'escalfa, la icona de bafarada que hi ha al costat de l'etiqueta obre el mateix quadre a la pantalla d'inici (si s'atura amb un comentari a mig escriure, es desa sol). Un cop acabada, a "darrers plats", la icona de bafarada (al costat del llapis) obre sota la sessió un quadre per escriure'n un comentari en markdown; a sota s'hi veu el text ja formatat mentre escrius (títols, **negreta**, *cursiva*, ~~ratllat~~, llistes, tasques `- [ ]`, cites, `codi`, blocs de codi i enllaços). Desa amb "desa" o Cmd/Ctrl+Enter. Els comentaris són privats: només els veu qui els ha escrit (tampoc l'admin). Al compte demo, com la resta de dades, són compartits per tothom qui prova la demo.
 
+### Amics
+A `/app/amics` (no hi és al compte demo, que és compartit):
+
+- **Sol·licituds**: s'envien escrivint el correu de l'altra persona. La resposta és sempre "sol·licitud enviada", tant si el correu té compte com si no: així no es pot esbrinar qui fa servir l'app. Si aquella persona es dona d'alta més endavant, la veurà. Si dues persones se l'envien l'una a l'altra, ja són amigues. Les rebudes es poden acceptar o rebutjar, i les enviades, cancel·lar. A la caixeta "amics" de la pàgina principal surt quantes en tens per respondre. Com a molt 30 sol·licituds al dia per usuari.
+- **Llistat**: "amics: N" desplega tots els amics, amb un cercador. A sobre, "ara mateix", qui està escalfant un plat (en directe: el rellotge corre i es refresca cada 20 segons) i, en col·lectiu, quant heu escalfat entre tots aquesta setmana.
+- **Perfil d'un amic** (`/app/amics?amic=<id>`): les mateixes gràfiques que les teves estadístiques, amb els seus plats, i el que heu fet junts en positiu (dies que tots dos heu escalfat plats aquesta setmana, ratxa conjunta). No hi ha rànquings ni classificacions. També s'hi pot deixar de ser amics.
+- **Privacitat**: un amic només veu el que tu comparteixes a la configuració. Els comentaris i les valoracions no es comparteixen mai.
+
+### Configuració
+A `/app/configuracio` (tampoc al compte demo):
+
+- **Nom**: el que veuen els teus amics.
+- **Què veuen els teus amics**: les teves estadístiques (activat per defecte), les etiquetes dels plats (desactivat per defecte) i el plat que escalfes ara mateix (activat per defecte).
+- **Contrasenya**: per canviar-la en qualsevol moment (tanca la sessió als altres dispositius).
+
+### Pendent: temporitzadors conjunts
+Un microones compartit per escalfar plats amb amics alhora. Està tot descrit a [docs/temporitzadors-conjunts.md](docs/temporitzadors-conjunts.md).
+
 ### Mòbil
 Per sota de 600 px d'amplada la pantalla d'inici posa l'etiqueta i el comentari en una fila i play/stop i pausa, grans, en una altra; a "darrers plats" cada plat ocupa dues línies (data i temps; etiqueta i icones) perquè res no surti de la pantalla.
 
@@ -45,6 +63,8 @@ Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (
 | --- | --- |
 | `/app/` | el microones, el selector de plats, el comptador i els botons; a baix, les caixetes dels apartats |
 | `/app/estadistiques` | estadístiques per dia, setmana, mes i any (total i per etiqueta) i els darrers plats, que es poden valorar (1 a 5 estrelles), comentar, editar o esborrar |
+| `/app/amics` | amics: sol·licituds, llistat amb cercador, qui escalfa ara mateix i el perfil de cada amic (`?amic=<id>`) |
+| `/app/configuracio` | nom visible, què veuen els teus amics i canvi de contrasenya |
 | `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
 | `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss), `durada_segons`, `valoracio` (1-5, buida si no se n'ha fet) i `comentari` (el markdown tal qual) |
 

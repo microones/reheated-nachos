@@ -76,10 +76,10 @@
 			#menjars li { cursor: pointer; }
 			#menjars li:hover, #menjars li[aria-selected="true"] { background: #f2f2f2; }
 			button.quadrat svg { width: 14px; height: 14px; display: block; }
-			#vista-estadistiques h2 {
+			#vista-estadistiques h2, #vista-amics h2, #vista-configuracio h2 {
 				margin: 3.2em 0 0.2em;
 			}
-			#vista-estadistiques h2:first-of-type { margin-top: 1em; }
+			#vista-estadistiques h2:first-of-type, #vista-amics h2, #vista-configuracio h2 { margin-top: 1em; }
 			#buit, #estad-buit { margin-top: 0; }
 			.pestanyes { margin: 0 0 0.3em; }
 			.pestanyes button.enllac[aria-pressed="true"] { text-decoration: none; font-weight: bold; }
@@ -172,7 +172,19 @@
 			#qui { margin-top: 3em; }
 			#qui p { margin: 0.3em 0; }
 			#admin-estat:empty { display: none; }
-			#vista-admin h3 { margin: 1.6em 0 0.3em; font-size: 1em; }
+			#vista-admin h3, #vista-amics h3, #vista-configuracio h3 { margin: 1.6em 0 0.3em; font-size: 1em; }
+			/* amics i configuració */
+			.en-linia { display: flex; gap: 0.5em; justify-content: center; }
+			.en-linia input { flex: 1; min-width: 0; width: auto; max-width: 20em; margin: 0; }
+			#vista-amics h2 + .gris { margin-top: -0.4em; }
+			#tots-amics summary { cursor: pointer; margin: 1.6em 0 0.3em; font-weight: bold; }
+			#cerca-amic { width: 100%; margin: 0.2em 0 0.4em; }
+			.viu { color: #f0302a; font-variant-numeric: tabular-nums; }
+			.viu.en-pausa { color: #888; }
+			.insignia { display: inline-block; min-width: 1.4em; line-height: 1.4em; border-radius: 0.7em; background: #f0302a; color: #fff; font-size: 0.8em; text-align: center; }
+			.opcions { text-align: left; width: fit-content; margin: 0 auto; }
+			.opcions label { cursor: pointer; }
+			.opcions input { width: auto; margin: 0 0.4em 0 0; accent-color: #f0302a; }
 			#admin-estat { border: 1px solid #000; padding: 0.4em 0.6em; }
 			#admin-estat code { font-size: 1.1em; user-select: all; }
 			#usuaris td.accions { font-size: 0.9em; }
@@ -379,6 +391,8 @@
 		<section id="vista-estadistiques" hidden>
 			<p style="text-align: left"><a href="./">← torna a l'app</a></p>
 			<h2>estadístiques</h2>
+			<!-- el bloc de les gràfiques; al perfil d'un amic es mou allà i hi dibuixa els seus plats -->
+			<div id="lloc-estad"><div id="bloc-estad">
 			<p id="estad-buit" class="gris" hidden>quan escalfis menjar, en veuràs aquí el temps.</p>
 			<div id="estadistiques" hidden>
 				<p class="pestanyes">
@@ -399,7 +413,7 @@
 					<p id="resum-periode"></p>
 					<details class="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
 				</div>
-				<table><tbody id="estad-taula"></tbody></table>
+				<table id="taula-etiquetes"><tbody id="estad-taula"></tbody></table>
 
 				<!-- cada dia de l'any, com més fosc més hores -->
 				<h2>plats escalfats <span class="gris" id="any-calor"></span></h2>
@@ -407,6 +421,7 @@
 				<p class="llegenda" id="llegenda-calor"></p>
 				<p class="gris" id="resum-calor"></p>
 			</div>
+			</div></div>
 
 			<h2>darrers plats</h2>
 			<p id="buit" class="gris" hidden>encara no n'has escalfat cap.</p>
@@ -418,6 +433,63 @@
 				<button type="button" class="enllac" id="mostra-mes">mostra'n 10 més</button> ·
 				<button type="button" class="enllac" id="mostra-tots">mostra'ls tots</button>
 			</p>
+		</section>
+
+		<section id="vista-amics" hidden>
+			<div id="llistat-amics">
+				<p style="text-align: left"><a href="./">← torna a l'app</a></p>
+				<h2>amics</h2>
+				<form id="form-amic"><p class="en-linia"><input name="email" type="email" placeholder="correu d'un amic" required><button>afegeix</button></p></form>
+				<div id="rebudes" hidden>
+					<h3>sol·licituds</h3>
+					<table><tbody id="llista-rebudes"></tbody></table>
+				</div>
+				<p id="entre-tots" hidden></p>
+				<div id="ara-mateix" hidden>
+					<h3>ara mateix</h3>
+					<table><tbody id="llista-vius"></tbody></table>
+				</div>
+				<details id="tots-amics" hidden>
+					<summary id="compte-amics"></summary>
+					<input id="cerca-amic" type="search" placeholder="busca" aria-label="busca un amic">
+					<table><tbody id="llista-amics"></tbody></table>
+					<p id="cap-trobat" class="gris" hidden>cap amic amb aquest nom.</p>
+				</details>
+				<div id="enviades" hidden>
+					<h3 class="gris">pendents</h3>
+					<table><tbody id="llista-enviades"></tbody></table>
+				</div>
+			</div>
+			<div id="perfil-amic" hidden>
+				<p style="text-align: left"><a href="amics" id="torna-amics">← amics</a></p>
+				<h2 id="nom-amic"></h2>
+				<p class="gris" id="correu-amic"></p>
+				<p id="estat-amic"></p>
+				<p id="junts" hidden></p>
+				<div id="lloc-estad-amic" hidden></div>
+				<p id="no-comparteix" class="gris" hidden>no comparteix les estadístiques.</p>
+				<p id="deixa-amic" class="gris"></p>
+			</div>
+		</section>
+
+		<section id="vista-configuracio" hidden>
+			<p style="text-align: left"><a href="./">← torna a l'app</a></p>
+			<h2>configuració</h2>
+			<h3>nom</h3>
+			<form id="form-nom"><p class="en-linia"><input name="nom" maxlength="100" required aria-label="nom"><button>desa</button></p></form>
+			<h3>què veuen els teus amics</h3>
+			<div class="opcions">
+				<p><label><input type="checkbox" id="comparteix-estad">les teves estadístiques</label></p>
+				<p><label><input type="checkbox" id="comparteix-etiquetes">les etiquetes dels plats</label></p>
+				<p><label><input type="checkbox" id="comparteix-viu">el plat que escalfes ara mateix</label></p>
+			</div>
+			<h3>contrasenya</h3>
+			<form id="form-canvia">
+				<p><input name="actual" type="password" placeholder="contrasenya actual" autocomplete="current-password" required></p>
+				<p><input name="nova" type="password" placeholder="contrasenya nova" autocomplete="new-password" minlength="8" required></p>
+				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" required></p>
+				<p><button>canvia-la</button></p>
+			</form>
 		</section>
 
 		<div id="qui" hidden>
@@ -476,6 +548,11 @@
 			const APARTATS = [
 				{ ruta: "estadistiques", nom: "estadístiques",
 					icona: '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M3 21h18M6 21v-7M11 21V8M16 21v-10M21 21V4"/></svg>' },
+				// amics i configuració no hi són al compte demo (és compartit per tothom)
+				{ ruta: "amics", nom: "amics", demo: false,
+					icona: '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16 13.6c3.2-.4 5.5 2.4 5.5 5.4"/></svg>' },
+				{ ruta: "configuracio", nom: "configuració", demo: false,
+					icona: '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>' },
 			];
 			// apartat que s'està mirant ("" = la pàgina principal)
 			const apartat = APARTATS.find((a) => location.pathname.replace(/\/$/, "").endsWith("/" + a.ruta))?.ruta || "";
@@ -507,8 +584,11 @@
 						return;
 					}
 					contrasenyaLogin = null;   // ja no cal: no la guardem més del necessari
+					for (const a of APARTATS) if (a.demo === false) document.querySelector(`#apartats a[href="${a.ruta}"]`).hidden = esDemo();
 					mostraVista(apartat || "app");
 					await carrega();
+					if (!esDemo()) await carregaAmics().catch((err) => error(err.message));
+					if (apartat === "configuracio") await carregaConfiguracio().catch((err) => error(err.message));
 				} else {
 					$("qui").hidden = true;
 					$("avis-demo").hidden = true;
@@ -983,22 +1063,29 @@
 			const clauEtiqueta = (t) => t.label.trim().toLowerCase();
 			const compta = (t) => triada === null || clauEtiqueta(t) === triada;
 
+			// de qui són els plats de les gràfiques: els teus, o els de l'amic del perfil obert
+			let mirant = null;   // { timers, shareLabels, buit }
+			const cronos = () => mirant ? mirant.timers : totsElsCronos;
+
 			function mostraEstadistiques() {
-				const hiHa = totsElsCronos.length > 0;
+				const hiHa = cronos().length > 0;
 				$("estadistiques").hidden = !hiHa;
 				$("estad-buit").hidden = hiHa;
+				$("estad-buit").textContent = mirant ? mirant.buit : "quan escalfis menjar, en veuràs aquí el temps.";
+				// sense etiquetes compartides, la taula només diria "sense etiqueta"
+				$("taula-etiquetes").hidden = !!mirant && !mirant.shareLabels;
 				if (!hiHa) return;
 				for (const b of document.querySelectorAll(".pestanyes button")) b.ariaPressed = String(b.dataset.vista === vista);
 
 				const [ini, fi, nom] = periode();
 				$("periode").textContent = nom;
 				$("seguent").disabled = despl >= 0;
-				$("anterior").disabled = fi <= new Date(totsElsCronos[0].startedAt);   // no hi ha res més antic
+				$("anterior").disabled = fi <= new Date(cronos()[0].startedAt);   // no hi ha res més antic
 
 				// el cronòmetre compta al període on comença; etiquetes sense distingir majúscules
 				const per = new Map();
 				let total = 0;
-				for (const t of totsElsCronos) {
+				for (const t of cronos()) {
 					if (t.startedAt < ini.getTime() || t.startedAt >= fi.getTime()) continue;
 					const ms = t.endedAt - t.startedAt;
 					const k = clauEtiqueta(t);
@@ -1008,7 +1095,7 @@
 				}
 				// l'etiqueta triada surt a la taula encara que en aquest període no tingui temps
 				if (triada !== null && !per.has(triada)) {
-					const t = totsElsCronos.find((x) => clauEtiqueta(x) === triada);
+					const t = cronos().find((x) => clauEtiqueta(x) === triada);
 					if (t) per.set(triada, { nom: t.label.trim() || "sense etiqueta", ms: 0 });
 					else triada = null;
 				}
@@ -1059,7 +1146,7 @@
 			function minutsPerFranja(fr) {
 				return fr.map(([a, b]) => {
 					let tot = 0, sel = 0;
-					for (const t of totsElsCronos) {
+					for (const t of cronos()) {
 						const ms = vista === "dia"
 							? Math.max(0, Math.min(t.endedAt, b.getTime()) - Math.max(t.startedAt, a.getTime()))
 							: t.startedAt >= a.getTime() && t.startedAt < b.getTime() ? t.endedAt - t.startedAt : 0;
@@ -1069,7 +1156,7 @@
 					return [tot / 60000, sel / 60000];
 				});
 			}
-			const msEntre = (a, b) => totsElsCronos.reduce((s, t) => s + (compta(t) && t.startedAt >= a && t.startedAt < b ? t.endedAt - t.startedAt : 0), 0);
+			const msEntre = (a, b) => cronos().reduce((s, t) => s + (compta(t) && t.startedAt >= a && t.startedAt < b ? t.endedAt - t.startedAt : 0), 0);
 			function nomFranja(a) {
 				if (vista === "dia") return String(a.getHours()).padStart(2, "0") + ":00–" + String(a.getHours() + 1).padStart(2, "0") + ":00";
 				if (vista === "any") return a.toLocaleDateString("ca", { month: "long", year: "numeric" });
@@ -1210,7 +1297,7 @@
 				const gener = new Date(any, 0, 1), desembre = new Date(any + 1, 0, 1);
 				const despGener = (gener.getDay() + 6) % 7;   // dilluns = 0
 				const minuts = new Map();
-				for (const t of totsElsCronos) {
+				for (const t of cronos()) {
 					const d = new Date(t.startedAt);
 					if (d.getFullYear() !== any || !compta(t)) continue;
 					minuts.set(clauDia(d), (minuts.get(clauDia(d)) || 0) + (t.endedAt - t.startedAt) / 60000);
@@ -1261,7 +1348,7 @@
 			let tempsRedibuixa = null;
 			addEventListener("resize", () => {
 				clearTimeout(tempsRedibuixa);
-				tempsRedibuixa = setTimeout(() => { if (!$("vista-estadistiques").hidden) mostraEstadistiques(); }, 150);
+				tempsRedibuixa = setTimeout(() => { if ($("bloc-estad").offsetParent) mostraEstadistiques(); }, 150);
 			});
 
 
@@ -1298,6 +1385,214 @@
 			$("etiqueta").onchange = () => {
 				if (enMarxa) api("api/timers/label", { label: $("etiqueta").value }).catch((err) => error(err.message));
 			};
+
+
+			// ---- amics ----
+			// llistat d'amics, sol·licituds i perfil de cada amic (amics?amic=<id>). Només hi veus el que cadascú
+			// comparteix (configuració); els comentaris i les valoracions no es comparteixen mai
+			let amics = null;          // l'última resposta de api/friends
+			let obert = null;          // perfil obert: { id, name, email, shareStats, shareLabels, live, timers }
+			const esDemo = () => soc && soc.email === "demo@microones.cat";
+
+			// temps que porta escalfant (sense les pauses)
+			const tempsViu = (l) => (l.pausedAt ?? Date.now()) - l.startedAt - l.pausedMs;
+			const nomMenjar = (id) => (MENJARS.find((m) => m.id === id) || { nom: id }).nom;
+			// "escalfant natxos originals · física · 00:12:03": es refresca cada segon
+			function estatViu(l) {
+				const p = el("span", { className: "viu" + (l.pausedAt ? " en-pausa" : "") });
+				p.viu = l;
+				return p;
+			}
+			function refrescaVius() {
+				for (const p of document.querySelectorAll(".viu")) {
+					const l = p.viu;
+					p.textContent = (l.pausedAt ? "en pausa · " : "escalfant ") + nomMenjar(l.food) + (l.label ? " · " + l.label : "") + " · " + duracio(tempsViu(l));
+				}
+			}
+
+			function insignia(n) {
+				const c = document.querySelector('#apartats a[href="amics"] .fletxa');
+				if (c) c.replaceChildren(...(n ? [el("span", { className: "insignia", title: n + " sol·licituds" }, String(n)), " "] : []), "›");
+			}
+
+			async function carregaAmics() {
+				amics = await api("api/friends?since=" + dilluns(new Date()).getTime());
+				insignia(amics.received.length);
+				if (apartat === "amics") pintaAmics();
+			}
+
+			const enllacAmic = (f) => {
+				const a = el("a", { href: "amics?amic=" + encodeURIComponent(f.id) }, f.name);
+				a.onclick = (e) => { e.preventDefault(); history.pushState(null, "", a.href); pintaAmics(); };
+				return a;
+			};
+
+			function pintaAmics() {
+				if (!amics) return;
+				const id = new URLSearchParams(location.search).get("amic");
+				$("llistat-amics").hidden = !!id;
+				$("perfil-amic").hidden = !id;
+				if (id) return obrePerfil(id);
+				if (obert) tancaPerfil();
+
+				// sol·licituds rebudes
+				$("rebudes").hidden = amics.received.length === 0;
+				$("llista-rebudes").replaceChildren(...amics.received.map((r) => {
+					const resol = (accio) => async () => {
+						error();
+						try { await api("api/friends/requests/" + r.id + "/" + accio, {}); await carregaAmics(); }
+						catch (err) { error(err.message); }
+					};
+					return el("tr", {}, td("", r.name, " ", el("span", { className: "gris" }, r.email)),
+						td("accions", boto("accepta", resol("accept")), " · ", boto("rebutja", resol("reject"))));
+				}));
+
+				// entre tots, aquesta setmana (tu i els amics que comparteixen les estadístiques)
+				const dl = dilluns(new Date()).getTime();
+				const meu = totsElsCronos.reduce((s, t) => s + (t.startedAt >= dl ? t.endedAt - t.startedAt : 0), 0);
+				const dels = amics.friends.reduce((s, f) => s + (f.weekMs || 0), 0);
+				$("entre-tots").hidden = amics.friends.length === 0 || meu + dels === 0;
+				$("entre-tots").replaceChildren("aquesta setmana, entre tots heu escalfat ", el("strong", {}, hm(meu + dels)));
+
+				// qui està escalfant ara mateix
+				const vius = amics.friends.filter((f) => f.live);
+				$("ara-mateix").hidden = vius.length === 0;
+				$("llista-vius").replaceChildren(...vius.map((f) => el("tr", {}, td("", enllacAmic(f)), td("temps", estatViu(f.live)))));
+
+				// tots els amics, amb cercador
+				$("compte-amics").textContent = "amics: " + amics.friends.length;
+				$("tots-amics").hidden = amics.friends.length === 0;
+				const filtre = $("cerca-amic").value.trim().toLowerCase();
+				const trobats = amics.friends.filter((f) => !filtre || f.name.toLowerCase().includes(filtre) || f.email.includes(filtre));
+				$("llista-amics").replaceChildren(...trobats.map((f) => el("tr", {},
+					td("", enllacAmic(f), " ", el("span", { className: "gris" }, f.email)),
+					td("temps gris", f.live ? estatViu(f.live) : f.weekMs ? hm(f.weekMs) + " aquesta setmana" : ""))));
+				$("cap-trobat").hidden = trobats.length > 0 || !filtre;
+
+				// enviades i encara pendents
+				$("enviades").hidden = amics.sent.length === 0;
+				$("llista-enviades").replaceChildren(...amics.sent.map((r) => el("tr", {}, td("gris", r.email),
+					td("accions", boto("cancel·la", async () => {
+						error();
+						try { await api("api/friends/requests/" + r.id + "/cancel", {}); await carregaAmics(); }
+						catch (err) { error(err.message); }
+					})))));
+				refrescaVius();
+			}
+
+			$("form-amic").onsubmit = async (e) => {
+				e.preventDefault();
+				const f = e.target;
+				error();
+				try {
+					const r = await api("api/friends/request", { email: f.email.value });
+					avis(r.friend ? "ara ets amic de " + r.friend.name + "." : "sol·licitud enviada a " + f.email.value.trim() + ".");
+					f.reset();
+					await carregaAmics();
+				} catch (err) { error(err.message); }
+			};
+			$("cerca-amic").oninput = pintaAmics;
+			$("torna-amics").onclick = (e) => { e.preventDefault(); error(); history.pushState(null, "", "amics"); pintaAmics(); };
+			addEventListener("popstate", () => { if (apartat === "amics") { error(); pintaAmics(); } });
+
+			// ---- perfil d'un amic ----
+			// les estadístiques són les mateixes que les teves: el bloc es mou aquí i dibuixa els plats de l'amic
+			async function obrePerfil(id) {
+				const f = amics.friends.find((x) => x.id === id);
+				if (!f) { history.replaceState(null, "", "amics"); return pintaAmics(); }
+				if (!obert || obert.id !== id) {
+					$("nom-amic").textContent = f.name;
+					$("correu-amic").textContent = f.email;
+					$("estat-amic").replaceChildren();
+					$("junts").hidden = true;
+					$("no-comparteix").hidden = true;
+					$("lloc-estad-amic").hidden = true;
+					try { obert = await api("api/friends/" + encodeURIComponent(id)); }
+					catch (err) { return error(err.message); }
+					if (obert.shareStats) {
+						mirant = { timers: obert.timers, shareLabels: obert.shareLabels, buit: obert.name + " encara no ha escalfat cap plat." };
+						despl = 0; triada = null;
+						$("lloc-estad-amic").append($("bloc-estad"));
+						$("lloc-estad-amic").hidden = false;
+						mostraEstadistiques();
+					}
+					$("no-comparteix").hidden = obert.shareStats;
+					pintaJunts();
+				}
+				// l'estat en directe surt del llistat, que es refresca sol
+				obert.live = f.live;
+				$("estat-amic").replaceChildren(...(f.live ? [estatViu(f.live)] : []));
+				$("deixa-amic").replaceChildren(boto("deixa de ser amics", () => $("deixa-amic").replaceChildren(
+					"deixar de ser amic de " + f.name + "? ",
+					boto("sí", async () => {
+						try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); obert = null; history.pushState(null, "", "amics"); await carregaAmics(); }
+						catch (err) { error(err.message); }
+					}), " / ", boto("no", () => pintaAmics()))));
+				refrescaVius();
+			}
+
+			function tancaPerfil() {
+				obert = null;
+				mirant = null;
+				despl = 0; triada = null;
+				$("lloc-estad").append($("bloc-estad"));
+			}
+
+			// el que heu fet junts, en positiu: dies que tots dos heu escalfat plats aquesta setmana i ratxa conjunta
+			function pintaJunts() {
+				if (!obert.shareStats) return;
+				const dies = (llista) => new Set(llista.map((t) => clauDia(new Date(t.startedAt))));
+				const meus = dies(totsElsCronos), seus = dies(obert.timers);
+				const tots2 = (d) => meus.has(clauDia(d)) && seus.has(clauDia(d));
+				const avui = new Date(); avui.setHours(0, 0, 0, 0);
+				let setmana = 0;
+				for (let d = dilluns(avui); d <= avui; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) if (tots2(d)) setmana++;
+				// la ratxa compta fins avui, o fins ahir si avui encara no hi heu coincidit
+				let ratxa = 0;
+				let d = tots2(avui) ? avui : new Date(avui.getFullYear(), avui.getMonth(), avui.getDate() - 1);
+				while (tots2(d)) { ratxa++; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1); }
+				const parts = [];
+				if (setmana) parts.push("aquesta setmana, tots dos heu escalfat plats " + (setmana === 1 ? "1 dia" : setmana + " dies"));
+				if (ratxa >= 2) parts.push("ratxa conjunta: " + ratxa + " dies seguits");
+				$("junts").textContent = parts.join(" · ");
+				$("junts").hidden = parts.length === 0;
+			}
+
+			// ---- configuració ----
+			async function carregaConfiguracio() {
+				const c = await api("api/account/settings");
+				$("form-nom").nom.value = c.name;
+				$("comparteix-estad").checked = c.shareStats;
+				$("comparteix-etiquetes").checked = c.shareLabels;
+				$("comparteix-viu").checked = c.shareLive;
+			}
+			$("form-nom").onsubmit = async (e) => {
+				e.preventDefault();
+				error();
+				try { await api("api/account/settings", { name: e.target.nom.value }); avis("nom desat."); }
+				catch (err) { error(err.message); }
+			};
+			for (const [id, camp] of [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"]]) {
+				$(id).onchange = async () => {
+					error();
+					try { await api("api/account/settings", { [camp]: $(id).checked }); avis("desat."); }
+					catch (err) { error(err.message); $(id).checked = !$(id).checked; }
+				};
+			}
+			$("form-canvia").onsubmit = async (e) => {
+				e.preventDefault();
+				const f = e.target;
+				error();
+				if (f.nova.value !== f.repeteix.value) return error("Les dues contrasenyes noves no coincideixen.");
+				try { await api("api/account/password", { currentPassword: f.actual.value, newPassword: f.nova.value }); f.reset(); avis("contrasenya canviada."); }
+				catch (err) { error(err.message); }
+			};
+
+			// l'estat en directe dels amics: el rellotge corre cada segon i es demana de nou cada 20 segons
+			setInterval(refrescaVius, 1000);
+			setInterval(() => {
+				if (apartat === "amics" && amics && document.visibilityState === "visible") carregaAmics().catch(() => {});
+			}, 20000);
 
 			triaMenjar(menjar);
 			// caixetes de navegació cap als apartats, a baix de la pàgina principal

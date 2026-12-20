@@ -1,4 +1,5 @@
 import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
+import { friendsApi, settingsApi } from "./social";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
@@ -6,7 +7,9 @@ const OLD_BASE = "/demo";
 const FOODS = ["natxos"];
 // sections of the app, each at /app/<name>: same page, the browser shows the matching view.
 // To add one: put its name here, and a <section id="vista-<name>"> plus an entry in APARTATS in index.html
-const SECTIONS = ["estadistiques"];
+const SECTIONS = ["estadistiques", "amics", "configuracio"];
+// sections the demo account doesn't have (it is shared by every visitor)
+const NOT_FOR_DEMO = ["amics", "configuracio"];
 // (importId and its unique index stay: they belong to the timers imported earlier from focus-backup files)
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS timer_user_import ON timer (userId, importId) WHERE importId IS NOT NULL");
 
@@ -304,12 +307,16 @@ Bun.serve({
     if (path.startsWith("/api/admin/")) return adminApi(req, path);
     if (path.startsWith("/api/timers")) return timersApi(req, path);
     if (path === "/api/account/password") return passwordApi(req);
+    if (path === "/api/account/settings") return settingsApi(req);
+    if (path === "/api/friends" || path.startsWith("/api/friends/")) return friendsApi(req, path);
     // no-cache: the browser always checks for a newer page (otherwise phones keep showing old versions)
     if (path === "/") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
     const section = path.match(/^\/([\w-]+)\/?$/)?.[1];
     if (section && SECTIONS.includes(section)) {
       // sections need a session: without one, go to the main page, which shows the sign-in form
-      if (!(await auth.api.getSession({ headers: req.headers }))) return Response.redirect(`${BASE}/`, 302);
+      const session = await auth.api.getSession({ headers: req.headers });
+      if (!session) return Response.redirect(`${BASE}/`, 302);
+      if (NOT_FOR_DEMO.includes(section) && session.user.email === DEMO_EMAIL) return Response.redirect(`${BASE}/`, 302);
       if (path.endsWith("/")) return Response.redirect(`${BASE}/${section}`, 301);
       return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
     }
