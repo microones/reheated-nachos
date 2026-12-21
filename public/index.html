@@ -1283,7 +1283,9 @@
 				if (!plat) return null;
 				if (!plat.etapes || !enMarxa || !enMarxa.targetMs) return plat.escalfant;
 				const fet = (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs;
-				const etapa = fet >= 0.66 * enMarxa.targetMs ? 2 : fet >= 5 * 60_000 ? 1 : 0;
+				// la del mig, als 5 minuts; si el temporitzador és tan curt que als 5 minuts ja seria la grossa, al 33 %
+				const mig = 5 * 60_000 < 0.66 * enMarxa.targetMs ? 5 * 60_000 : 0.33 * enMarxa.targetMs;
+				const etapa = fet >= 0.66 * enMarxa.targetMs ? 2 : fet >= mig ? 1 : 0;
 				return plat.etapes[etapa];
 			}
 			const menjarDe = (id) => MENJARS.find((x) => x.id === id) || MENJARS[0];
