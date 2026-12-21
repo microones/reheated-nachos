@@ -20,21 +20,77 @@ const MAX_COMMENT = 20_000;
 // the running timer also carries its pause state
 type Running = Timer & { food?: string; pausedAt: number | null; pausedMs: number; comment?: string };
 
-// the list of finished timers, sortable by column: one prepared query per column and direction.
-// Only these fixed strings ever reach the SQL; ties keep the newest first. LIMIT -1 = no limit in SQLite
-const SORT_COLUMNS = {
-  data: "startedAt",
+// ---- the list of finished timers ("tots els plats"): sortable by column and filterable ----
+// The SQL is always put together from the fixed fragments below; every value the user sends is
+// checked first (type, range, one of a closed list) and then only ever passed as a bound parameter.
+const SORT_ORDER = {
+  data: { asc: "startedAt ASC", desc: "startedAt DESC" },
   // empty labels always go last, and case doesn't matter
-  etiqueta: "label = '' , label COLLATE NOCASE",
-  temps: "endedAt - startedAt",
+  etiqueta: { asc: "label = '', label COLLATE NOCASE ASC", desc: "label = '', label COLLATE NOCASE DESC" },
+  temps: { asc: "endedAt - startedAt ASC", desc: "endedAt - startedAt DESC" },
 } as const;
-type SortColumn = keyof typeof SORT_COLUMNS;
-const sortedTimers = Object.fromEntries(Object.entries(SORT_COLUMNS).flatMap(([name, expr]) => (["asc", "desc"] as const).map((dir) => {
-  // the direction applies to every part of the expression except the "empty labels last" flag
-  const order = expr.split(" , ").map((part, i, all) => all.length > 1 && i === 0 ? part : `${part} ${dir.toUpperCase()}`).join(", ");
-  return [`${name}:${dir}`, db.query<Finished, [string, number]>(
-    `SELECT id, label, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY ${order}, startedAt DESC LIMIT ?`)];
-}))) as Record<`${SortColumn}:${"asc" | "desc"}`, ReturnType<typeof db.query<Finished, [string, number]>>>;
+type Sort = keyof typeof SORT_ORDER;
+const MAX_TEXT = 100;
+const MAX_MS = 8_640_000_000_000_000;   // the largest date JavaScript can hold
+const MAX_MINUTES = 1_000_000;
+
+type TimerFilter = { where: string[]; args: (string | number)[]; order: string };
+// reads ?sort, ?dir and the filters; returns an error message if anything is not valid
+//   des, fins          start of the period (included) and its end (not included), in ms
+//   etiqueta           exact label ("" = without a label)
+//   mesDe, menysDe     total time, in whole minutes (more than / less than)
+//   estrelles          cap | 1 | 2 | 3 | 4 | 5
+//   comentari          si | no
+//   text               words inside the comment (case doesn't matter)
+function timerFilter(params: URLSearchParams): TimerFilter | string {
+  const sort = params.get("sort") ?? "data", dir = params.get("dir") ?? "desc";
+  if (!(sort in SORT_ORDER) || (dir !== "asc" && dir !== "desc")) return "Ordre no vàlid";
+  const where: string[] = [], args: (string | number)[] = [];
+  const integer = (name: string, max: number) => {
+    const v = params.get(name);
+    if (v === null || v === "") return null;
+    const n = Number(v);
+    return /^\d+$/.test(v) && Number.isSafeInteger(n) && n <= max ? n : undefined;
+  };
+
+  const des = integer("des", MAX_MS), fins = integer("fins", MAX_MS);
+  if (des === undefined || fins === undefined) return "Període no vàlid";
+  if (des !== null && fins !== null && des >= fins) return "Període no vàlid";
+  if (des !== null) { where.push("startedAt >= ?"); args.push(des); }
+  if (fins !== null) { where.push("startedAt < ?"); args.push(fins); }
+
+  if (params.has("etiqueta")) {
+    const label = params.get("etiqueta")!;
+    if (label.length > MAX_TEXT) return "Etiqueta no vàlida";
+    where.push("label = ?"); args.push(label.trim());
+  }
+
+  const mesDe = integer("mesDe", MAX_MINUTES), menysDe = integer("menysDe", MAX_MINUTES);
+  if (mesDe === undefined || menysDe === undefined) return "Temps no vàlid";
+  if (mesDe !== null && menysDe !== null && mesDe >= menysDe) return "Temps no vàlid";
+  if (mesDe !== null) { where.push("endedAt - startedAt > ?"); args.push(mesDe * 60_000); }
+  if (menysDe !== null) { where.push("endedAt - startedAt < ?"); args.push(menysDe * 60_000); }
+
+  const stars = params.get("estrelles");
+  if (stars !== null && stars !== "") {
+    if (stars === "cap") where.push("rating IS NULL");
+    else if (/^[1-5]$/.test(stars)) { where.push("rating = ?"); args.push(Number(stars)); }
+    else return "Valoració no vàlida";
+  }
+
+  const hasComment = params.get("comentari");
+  if (hasComment === "si") where.push("COALESCE(comment, '') <> ''");
+  else if (hasComment === "no") where.push("COALESCE(comment, '') = ''");
+  else if (hasComment !== null && hasComment !== "") return "Filtre de comentaris no vàlid";
+
+  const text = (params.get("text") ?? "").trim();
+  if (text.length > MAX_TEXT) return "Text massa llarg";
+  if (text) {
+    // % and _ are wildcards in LIKE: they are escaped so they match themselves
+    where.push("comment LIKE ? ESCAPE '\\'"); args.push("%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%");
+  }
+  return { where, args, order: SORT_ORDER[sort as Sort][dir] };
+}
 
 const q = {
   running: db.query<Running, [string]>(
@@ -44,8 +100,6 @@ const q = {
   // the latest finished timer (the "darrer plat escalfat" box), whatever order the list is in
   last: db.query<Finished, [string]>(
     "SELECT id, label, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt DESC LIMIT 1"),
-  finished: db.query<{ n: number }, [string]>(
-    "SELECT COUNT(*) AS n FROM timer WHERE userId = ? AND endedAt IS NOT NULL"),
   start: db.query<Timer, [string, string, string, number]>(
     "INSERT INTO timer (userId, label, food, startedAt) VALUES (?, ?, ?, ?) RETURNING id, label, startedAt, endedAt"),
   // a paused timer ends when it was paused; time spent paused never counts
@@ -228,19 +282,32 @@ async function timersApi(req: Request, path: string): Promise<Response> {
   }
 
   // every finished timer, for the stats (grouped in the browser, in the viewer's time zone)
+  // every finished timer (for the charts); with the same filters as /api/timers, only the ones that match
   if (req.method === "GET" && path === "/api/timers/all") {
-    return json(q.all.all(userId));
+    const params = new URL(req.url).searchParams;
+    const f = timerFilter(params);
+    if (typeof f === "string") return json({ error: f }, 400);
+    if (!f.where.length) return json(q.all.all(userId));
+    return json(db.query<{ label: string; startedAt: number; endedAt: number }, (string | number)[]>(
+      `SELECT label, startedAt, endedAt FROM timer WHERE ${["userId = ?", "endedAt IS NOT NULL", ...f.where].join(" AND ")} ORDER BY startedAt`)
+      .all(userId, ...f.args));
   }
   if (req.method === "GET" && path === "/api/timers") {
     // ?limit=N: how many finished timers to send (0 = all of them)
-    // ?sort=data|etiqueta|temps and ?dir=asc|desc: the order of the list (default: newest first)
+    // ?sort=data|etiqueta|temps and ?dir=asc|desc: the order of the list (default: newest first); filters: see timerFilter
     const params = new URL(req.url).searchParams;
     const n = Number(params.get("limit") ?? 10);
     const limit = Number.isSafeInteger(n) && n > 0 ? n : -1;
-    const sort = params.get("sort") ?? "data", dir = params.get("dir") ?? "desc";
-    const query = sortedTimers[`${sort}:${dir}` as keyof typeof sortedTimers];
-    if (!query) return json({ error: "Ordre no vàlid" }, 400);
-    return json({ running: q.running.get(userId), recent: query.all(userId, limit), last: q.last.get(userId) ?? null, total: q.finished.get(userId)?.n ?? 0 });
+    const f = timerFilter(params);
+    if (typeof f === "string") return json({ error: f }, 400);
+    const where = ["userId = ?", "endedAt IS NOT NULL", ...f.where].join(" AND ");
+    const args = [userId, ...f.args];
+    const recent = db.query<Finished, (string | number)[]>(
+      `SELECT id, label, startedAt, endedAt, comment, rating FROM timer WHERE ${where} ORDER BY ${f.order}, startedAt DESC LIMIT ?`).all(...args, limit);
+    // how many match and their time in total (for "mostra'n més" and the summary of the filters)
+    const sum = db.query<{ n: number; ms: number | null }, (string | number)[]>(
+      `SELECT COUNT(*) AS n, SUM(endedAt - startedAt) AS ms FROM timer WHERE ${where}`).get(...args);
+    return json({ running: q.running.get(userId), recent, last: q.last.get(userId) ?? null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0 });
   }
   if (req.method === "POST" && path === "/api/timers/start") {
     if (q.running.get(userId)) return json({ error: "Ja hi ha un cronòmetre en marxa" }, 409);

@@ -21,7 +21,7 @@ Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www
 ### Gràfiques d'estadístiques
 A l'apartat estadístiques de la pàgina principal, dibuixades en SVG sense cap llibreria i amb la paleta de l'app (vermell, negre i grisos):
 
-- **El període triat**: una barra vermella per franja (hores del dia, dies de la setmana o del mes, mesos de l'any). Una ratlleta negra marca a quina altura va arribar el període anterior. Passant-hi per sobre amb el ratolí (o amb el tabulador) es veu el detall en un quadre a sobre de la gràfica, que no la tapa; amb un clic o un toc el quadre es queda fixat fins que es toca un altre punt o fora de la gràfica (al mòbil és l'única manera: tocar les gràfiques no selecciona text ni obre menús del navegador). Al mapa de calor, el dia assenyalat es marca amb una vora negra. "dades de la gràfica" ho mostra tot en una taula.
+- **El període triat**: una barra vermella per franja (hores del dia, dies de la setmana o del mes, mesos de l'any). Una ratlleta negra marca a quina altura va arribar el període anterior. A "tot", des del mes del primer plat fins ara: una barra per mes (o per any, si són més de 3 anys), sense període anterior; a sota, el total, quants plats i la mitjana dels dies que n'has escalfat, i el mapa de calor és el d'aquest any. Passant-hi per sobre amb el ratolí (o amb el tabulador) es veu el detall en un quadre a sobre de la gràfica, que no la tapa; amb un clic o un toc el quadre es queda fixat fins que es toca un altre punt o fora de la gràfica (al mòbil és l'única manera: tocar les gràfiques no selecciona text ni obre menús del navegador). Al mapa de calor, el dia assenyalat es marca amb una vora negra. "dades de la gràfica" ho mostra tot en una taula.
 - **Resum**: total del període i diferència amb l'anterior (↑/↓, temps i %). Si el període encara no s'ha acabat, es compara amb l'anterior fins al mateix moment.
 - **Plats escalfats**: mapa de calor de l'any del període triat, un quadret per dia (gris si no hi ha res; quatre vermells: < 1 h, 1–2 h, 2–4 h, 4 h o més).
 
@@ -30,6 +30,16 @@ A l'apartat estadístiques de la pàgina principal, dibuixades en SVG sense cap 
 Com la taula, cada sessió compta al dia on comença, excepte a la vista per dia, on es reparteix entre les hores que ocupa.
 
 ### Valoració
+A "tots els plats", el desplegable "filtres" (tancat per defecte) filtra per cada columna:
+
+- **Data**: "des de" i "fins a" (tots dos dies inclosos), o les dreceres tot (sense límits), avui, aquesta setmana, aquest mes i aquest any; la que correspon a les dates triades surt en negreta.
+- **Etiqueta**: una llista tancada amb les teves etiquetes (de més a menys usada) i "sense etiqueta".
+- **Temps**: "més de" i "menys de", en minuts enters.
+- **Valoració**: una llista tancada (qualsevol, sense valorar, d'1 a 5 estrelles).
+- **Comentari**: amb comentari, sense comentari, i text que contingui el comentari (sense distingir majúscules).
+
+Amb filtres, a sobre de la taula surt quants plats hi passen i quant temps sumen, i les gràfiques i el mapa de calor es fan només amb aquests plats (a dalt de les gràfiques ho avisa, amb un enllaç per treure'ls). El servidor valida cada filtre abans de tocar la DB (`GET /api/timers` i `GET /api/timers/all` amb `des`, `fins` en ms, `etiqueta`, `mesDe`, `menysDe`, `estrelles=cap|1..5`, `comentari=si|no` i `text`): enters dins d'un rang, valors d'una llista tancada i com a molt 100 caràcters; si no, respon amb un error. La consulta es munta només amb fragments fixos i tots els valors van com a paràmetres; el `%` i el `_` del text es busquen tal qual.
+
 A "tots els plats", clicant el nom d'una columna (data, etiqueta o temps total) la taula s'ordena per aquesta columna, i tornant-hi a clicar, a l'inrevés; la fletxa (▴ ascendent, ▾ descendent) marca l'ordre actual, que es recorda. L'ordre el fa el servidor (`GET /api/timers?sort=data|etiqueta|temps&dir=asc|desc`), així "mostra'n 10 més" segueix el mateix ordre. Les etiquetes buides van sempre al final. Per defecte, els més nous primer.
 
 A "tots els plats", l'estrella buida de cada sessió desplega cinc estrelles per valorar-la d'1 a 5; la creu la treu. Un cop valorada, a l'ordinador s'hi veuen les cinc estrelles (les triades, plenes) i al mòbil, per estalviar espai, el número i una estrella plena ("4★").
