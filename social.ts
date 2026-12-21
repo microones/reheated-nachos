@@ -3,9 +3,12 @@
 // Privacy rules:
 // - Sending a request never reveals whether an email has an account: the answer is the same either
 //   way, and requests are stored by email (if that person signs up later, they will see it).
-// - A friend only ever sees what the other person shares (settings): their stats (on by default),
-//   their labels (off by default) and whether they are heating a dish right now (on by default).
+// - A friend only ever sees what the other person shares (settings): their stats, their labels,
+//   whether they are heating a dish right now and their email (all on by default).
 //   Comments and ratings are never shared.
+// - A friend's friends: how many, and the list (photo and name, never the email). Somebody who is a
+//   friend of a friend but not mine only shows me their photo and name (nothing else), and I can send
+//   them a request without ever seeing their email.
 // - The demo account has no friends section.
 import { auth, db, DEMO_EMAIL } from "./auth";
 import { advance } from "./pomodoro";
@@ -38,7 +41,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS settings (
     userId      TEXT    PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
     shareStats  INTEGER NOT NULL DEFAULT 1,
-    shareLabels INTEGER NOT NULL DEFAULT 0,
+    shareLabels INTEGER NOT NULL DEFAULT 1,
     shareLive   INTEGER NOT NULL DEFAULT 1
   );
 `);
@@ -48,17 +51,25 @@ const MAX_REQUESTS_PER_DAY = 30;
 // profile photos: the browser sends 256x256; anything bigger than this is refused
 const MAX_AVATAR_BYTES = 300_000;
 
-type Settings = { shareStats: boolean; shareLabels: boolean; shareLive: boolean };
+type Settings = { shareStats: boolean; shareLabels: boolean; shareLive: boolean; shareEmail: boolean };
 
 // colour theme of the app (only for oneself, never shown to friends): any colour, always stored as
 // lowercase "#rrggbb". keepIcon = the logo, the icons and the heating food stay red whatever the theme
 export const DEFAULT_THEME = "#f0302a";
 const isThemeColour = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/.test(v);
+const hasColumn = (table: string, col: string) =>
+  db.query<{ name: string }, []>(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
 for (const [col, def] of [["theme", `TEXT NOT NULL DEFAULT '${DEFAULT_THEME}'`], ["keepIcon", "INTEGER NOT NULL DEFAULT 0"]]) {
-  if (!db.query<{ name: string }, []>("PRAGMA table_info(settings)").all().some((c) => c.name === col)) {
-    db.exec(`ALTER TABLE settings ADD COLUMN ${col} ${def}`);
-  }
+  if (!hasColumn("settings", col)) db.exec(`ALTER TABLE settings ADD COLUMN ${col} ${def}`);
 }
+// hideEmail: the email is not shown to friends (off by default). When it was added, sharing the
+// labels became the default, and it was switched on for everybody
+if (!hasColumn("settings", "hideEmail")) {
+  db.exec("ALTER TABLE settings ADD COLUMN hideEmail INTEGER NOT NULL DEFAULT 0; UPDATE settings SET shareLabels = 1");
+}
+// viaId: a request sent from a friend's list of friends (to somebody whose email I don't know): the
+// requests I sent show their name, never the email
+if (!hasColumn("friend_request", "viaId")) db.exec("ALTER TABLE friend_request ADD COLUMN viaId TEXT");
 type Me = { id: string; email: string; name: string };
 
 const q = {
@@ -68,13 +79,13 @@ const q = {
     `INSERT INTO avatar (userId, image, type, updatedAt) VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT (userId) DO UPDATE SET image = ?2, type = ?3, updatedAt = ?4`),
   deleteAvatar: db.query<null, [string]>("DELETE FROM avatar WHERE userId = ?"),
-  settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number }, [string]>(
-    "SELECT shareStats, shareLabels, shareLive FROM settings WHERE userId = ?"),
+  settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number; hideEmail: number }, [string]>(
+    "SELECT shareStats, shareLabels, shareLive, hideEmail FROM settings WHERE userId = ?"),
   theme: db.query<{ theme: string; keepIcon: number }, [string]>("SELECT theme, keepIcon FROM settings WHERE userId = ?"),
   saveTheme: db.query<null, [string, string, number]>("UPDATE settings SET theme = ?2, keepIcon = ?3 WHERE userId = ?1"),
-  saveSettings: db.query<null, [string, number, number, number]>(
-    `INSERT INTO settings (userId, shareStats, shareLabels, shareLive) VALUES (?1, ?2, ?3, ?4)
-     ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4`),
+  saveSettings: db.query<null, [string, number, number, number, number]>(
+    `INSERT INTO settings (userId, shareStats, shareLabels, shareLive, hideEmail) VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4, hideEmail = ?5`),
   rename: db.query<null, [string, number, string]>("UPDATE user SET name = ?, updatedAt = ? WHERE id = ?"),
   userByEmail: db.query<{ id: string; name: string; email: string }, [string]>("SELECT id, name, email FROM user WHERE email = ?"),
   userById: db.query<{ id: string; name: string; email: string }, [string]>("SELECT id, name, email FROM user WHERE id = ?"),
@@ -88,8 +99,19 @@ const q = {
   received: db.query<{ id: number; fromId: string; fromName: string; fromEmail: string; createdAt: number }, [string]>(`
     SELECT r.id, r.fromId, u.name AS fromName, u.email AS fromEmail, r.createdAt FROM friend_request r
     JOIN user u ON u.id = r.fromId WHERE r.toEmail = ? ORDER BY r.createdAt DESC`),
-  sent: db.query<{ id: number; toEmail: string; createdAt: number }, [string]>(
-    "SELECT id, toEmail, createdAt FROM friend_request WHERE fromId = ? ORDER BY createdAt DESC"),
+  sent: db.query<{ id: number; toEmail: string; viaId: string | null; viaName: string | null; createdAt: number }, [string]>(
+    `SELECT r.id, r.toEmail, r.viaId, u.name AS viaName, r.createdAt FROM friend_request r
+     LEFT JOIN user u ON u.id = r.viaId WHERE r.fromId = ? ORDER BY r.createdAt DESC`),
+  sendRequestVia: db.query<null, [string, string, number, string]>(
+    "INSERT OR IGNORE INTO friend_request (fromId, toEmail, createdAt, viaId) VALUES (?, ?, ?, ?)"),
+  // somebody is a friend of a friend of mine
+  common: db.query<{ one: number }, [string, string]>(`
+    SELECT 1 AS one FROM friendship a JOIN friendship b
+      ON (CASE WHEN a.userA = ?1 THEN a.userB ELSE a.userA END) = (CASE WHEN b.userA = ?2 THEN b.userB ELSE b.userA END)
+    WHERE (a.userA = ?1 OR a.userB = ?1) AND (b.userA = ?2 OR b.userB = ?2) LIMIT 1`),
+  friendCount: db.query<{ n: number }, [string]>("SELECT COUNT(*) AS n FROM friendship WHERE userA = ?1 OR userB = ?1"),
+  // a request between two people, in one direction (by the email it was sent to)
+  requestTo: db.query<{ id: number }, [string, string]>("SELECT id FROM friend_request WHERE fromId = ? AND toEmail = ?"),
   request: db.query<{ id: number; fromId: string; toEmail: string }, [number]>("SELECT id, fromId, toEmail FROM friend_request WHERE id = ?"),
   sendRequest: db.query<null, [string, string, number]>("INSERT OR IGNORE INTO friend_request (fromId, toEmail, createdAt) VALUES (?, ?, ?)"),
   deleteRequest: db.query<null, [number]>("DELETE FROM friend_request WHERE id = ?"),
@@ -119,7 +141,9 @@ function themeOf(userId: string) {
 
 export function settingsOf(userId: string): Settings {
   const s = q.settings.get(userId);
-  return { shareStats: s ? !!s.shareStats : true, shareLabels: s ? !!s.shareLabels : false, shareLive: s ? !!s.shareLive : true };
+  return s
+    ? { shareStats: !!s.shareStats, shareLabels: !!s.shareLabels, shareLive: !!s.shareLive, shareEmail: !s.hideEmail }
+    : { shareStats: true, shareLabels: true, shareLive: true, shareEmail: true };
 }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
@@ -128,6 +152,17 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 }
 const pair = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a]);
 const areFriends = (a: string, b: string) => (q.areFriends.get(...pair(a, b))?.n ?? 0) > 0;
+const friendOfFriend = (me: string, other: string) => me !== other && !!q.common.get(me, other);
+// the email of a friend, unless they hide it
+const emailOf = (u: { id: string; email: string }) => (settingsOf(u.id).shareEmail ? u.email : null);
+// how I stand with somebody: "jo", "amic", "enviada" (I asked them), "rebuda" (they asked me) or "cap"
+function relation(me: Me, other: { id: string; email: string }) {
+  if (other.id === me.id) return "jo";
+  if (areFriends(me.id, other.id)) return "amic";
+  if (q.requestTo.get(me.id, other.email.toLowerCase())) return "enviada";
+  if (q.requestTo.get(other.id, me.email)) return "rebuda";
+  return "cap";
+}
 
 // signed in, not the demo account, password already changed
 async function me(req: Request): Promise<Me | Response> {
@@ -183,7 +218,9 @@ export async function avatarApi(req: Request): Promise<Response> {
 export async function avatarImage(req: Request, id: string): Promise<Response> {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return json({ error: "No has iniciat sessió" }, 401);
-  const a = id === session.user.id || areFriends(session.user.id, id) ? q.avatar.get(id) : null;
+  // (also for friends of friends: they show up in a friend's list of friends)
+  const viewer = session.user.id;
+  const a = id === viewer || areFriends(viewer, id) || friendOfFriend(viewer, id) ? q.avatar.get(id) : null;
   if (!a) return json({ error: "No trobat" }, 404);
   return new Response(a.image, { headers: {
     "content-type": a.type,
@@ -209,10 +246,10 @@ export async function settingsApi(req: Request): Promise<Response> {
     q.rename.run(name, Date.now(), u.id);
   }
   const s = settingsOf(u.id);
-  for (const k of ["shareStats", "shareLabels", "shareLive"] as const) {
+  for (const k of ["shareStats", "shareLabels", "shareLive", "shareEmail"] as const) {
     if (typeof body[k] === "boolean") s[k] = body[k] as boolean;
   }
-  q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive);
+  q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive, +!s.shareEmail);
   const t = themeOf(u.id);
   if (typeof body.theme === "string") t.theme = body.theme;
   if (typeof body.keepIcon === "boolean") t.keepIcon = body.keepIcon;
@@ -232,7 +269,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     const friends = q.friends.all(u.id).map((f) => {
       const s = settingsOf(f.id);
       return {
-        id: f.id, name: f.name, email: f.email, avatar: avatarOf(f.id),
+        id: f.id, name: f.name, email: s.shareEmail ? f.email : null, avatar: avatarOf(f.id),
         live: liveOf(f.id, s),
         weekMs: s.shareStats && Number.isSafeInteger(since) && since > 0 ? q.since.get(f.id, since)?.ms ?? 0 : null,
         // only told if they share their stats (otherwise it would say when they use the app)
@@ -242,14 +279,36 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     return json({
       avatar: avatarOf(u.id),
       friends,
-      received: q.received.all(u.email).map(({ id, fromName, fromEmail }) => ({ id, name: fromName, email: fromEmail })),
-      sent: q.sent.all(u.id).map(({ id, toEmail }) => ({ id, email: toEmail })),
+      received: q.received.all(u.email).map(({ id, fromId, fromName, fromEmail }) => ({ id, name: fromName, email: emailOf({ id: fromId, email: fromEmail }) })),
+      // sent from a friend's list: by name (I never saw their email); by email: the one I typed
+      sent: q.sent.all(u.id).map(({ id, toEmail, viaId, viaName }) => (viaId ? { id, name: viaName ?? "" } : { id, email: toEmail })),
     });
   }
 
-  // send a request. The answer is the same whether or not that email has an account
+  // send a request. The answer is the same whether or not that email has an account.
+  // With { id } instead: to a friend of a friend (from a friend's list of friends), whose email I don't know
   if (req.method === "POST" && path === "/api/friends/request") {
-    const { email } = await readBody(req);
+    const body = await readBody(req);
+    if (body.id !== undefined) {
+      const other = typeof body.id === "string" && friendOfFriend(u.id, body.id) ? q.userById.get(body.id) : null;
+      if (!other) return json({ error: "No pots enviar-li una sol·licitud" }, 404);
+      if (areFriends(u.id, other.id)) return json({ error: "Ja sou amics" }, 409);
+      const to = other.email.toLowerCase();
+      const theirs = q.requestTo.get(other.id, u.email);
+      if (theirs) {
+        db.transaction(() => {
+          q.befriend.run(...pair(u.id, other.id), Date.now());
+          q.deleteBetween.run(other.id, u.email, u.id, to);
+        })();
+        return json({ ok: true, friend: { id: other.id, name: other.name } });
+      }
+      if (!q.requestTo.get(u.id, to) && (q.sentToday.get(u.id, Date.now() - 86_400_000)?.n ?? 0) >= MAX_REQUESTS_PER_DAY) {
+        return json({ error: "Has enviat massa sol·licituds avui. Torna-ho a provar demà." }, 429);
+      }
+      q.sendRequestVia.run(u.id, to, Date.now(), other.id);
+      return json({ ok: true });
+    }
+    const { email } = body;
     const to = typeof email === "string" ? email.trim().toLowerCase() : "";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || to.length > 200) return json({ error: "El correu no és vàlid" }, 400);
     if (to === u.email) return json({ error: "Aquest és el teu correu" }, 400);
@@ -288,15 +347,29 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     return json({ ok: true });
   }
 
-  // a friend's profile, with only what they share
+  // a friend's friends: photo and name (never the email), and how I stand with each of them
+  m = path.match(/^\/api\/friends\/([\w-]+)\/friends$/);
+  if (req.method === "GET" && m) {
+    const id = m[1]!;
+    if (id === u.id || !areFriends(u.id, id)) return json({ error: "No és amic teu" }, 404);
+    return json(q.friends.all(id).map((f) => ({ id: f.id, name: f.name, avatar: avatarOf(f.id), relation: relation(u, f) })));
+  }
+
+  // a friend's profile, with only what they share. Somebody who is only a friend of a friend: their
+  // photo and name, and nothing else
   m = path.match(/^\/api\/friends\/([\w-]+)$/);
   if (req.method === "GET" && m) {
     const id = m[1]!;
     const f = id !== u.id && areFriends(u.id, id) ? q.userById.get(id) : null;
-    if (!f) return json({ error: "No és amic teu" }, 404);
+    if (!f) {
+      const other = friendOfFriend(u.id, id) ? q.userById.get(id) : null;
+      if (!other) return json({ error: "No és amic teu" }, 404);
+      return json({ id: other.id, name: other.name, avatar: avatarOf(other.id), friend: false, relation: relation(u, other) });
+    }
     const s = settingsOf(f.id);
     return json({
-      id: f.id, name: f.name, email: f.email, avatar: avatarOf(f.id),
+      id: f.id, name: f.name, email: s.shareEmail ? f.email : null, avatar: avatarOf(f.id), friend: true,
+      friendCount: q.friendCount.get(f.id)?.n ?? 0,
       shareStats: s.shareStats, shareLabels: s.shareLabels,
       live: liveOf(f.id, s),
       timers: s.shareStats ? q.timers.all(f.id).map((t) => ({ ...t, label: s.shareLabels ? t.label : "" })) : null,

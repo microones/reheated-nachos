@@ -344,6 +344,8 @@
 			@keyframes fumeja { 0%, 100% { opacity: 1; transform: translateY(0); } 50% { opacity: 0.55; transform: translateY(-12%); } }
 			@media (prefers-reduced-motion: reduce) { .fum-viu { animation: none; } }
 			#foto-perfil { margin: 0.6em 0 0.2em; }
+			#boto-amics-amic { font-size: 0.95em; }
+			#llista-amics-amic { margin: 0.4em 0 1em; text-align: left; border-top: 1px solid #eee; border-bottom: 1px solid #eee; }
 			#foto-meva .foto { margin-right: 0.4em; }
 			/* perfil: la foto i el nom junts */
 			#perfil-config { display: flex; align-items: center; gap: 1em; max-width: 26em; margin: 0 auto; text-align: left; }
@@ -795,6 +797,11 @@
 				<div id="foto-perfil"></div>
 				<h2 id="nom-amic"></h2>
 				<p class="gris" id="correu-amic"></p>
+				<!-- quants amics té; clicant-hi, la llista (foto i nom, mai el correu) -->
+				<p id="compte-amics-amic" hidden><button type="button" class="fil-boto" id="boto-amics-amic" aria-expanded="false"><span class="gir">▸</span> <span id="n-amics-amic"></span></button></p>
+				<ul class="llista-amics" id="llista-amics-amic" hidden></ul>
+				<!-- d'algú que no és amic teu només en veus la foto i el nom, i li pots enviar una sol·licitud -->
+				<p id="relacio-perfil" hidden></p>
 				<p id="estat-amic"></p>
 				<p id="junts" hidden></p>
 				<div id="lloc-estad-amic" hidden></div>
@@ -822,6 +829,7 @@
 				<p><label><input type="checkbox" id="comparteix-estad">les teves estadístiques</label></p>
 				<p><label><input type="checkbox" id="comparteix-etiquetes">les etiquetes dels plats</label></p>
 				<p><label><input type="checkbox" id="comparteix-viu">el plat que escalfes ara mateix</label></p>
+				<p><label><input type="checkbox" id="comparteix-correu">el teu correu electrònic</label></p>
 			</div>
 			<h3>notificacions</h3>
 			<div class="opcions">
@@ -2326,7 +2334,7 @@
 				return el("li", { className: f.live ? "escalfant" : "" }, quadre, el("span", { className: "qui" },
 					el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(f.id) }, f.name),
 					estat,
-					...(ambCorreu ? [el("span", { className: "correu gris" }, f.email)] : [])));
+					...(ambCorreu && f.email ? [el("span", { className: "correu gris" }, f.email)] : [])));
 			}
 
 			function pintaAmics() {
@@ -2342,7 +2350,7 @@
 						try { await api("api/friends/requests/" + r.id + "/" + accio, {}); await carregaAmics(); }
 						catch (err) { error(err.message); }
 					};
-					return el("tr", {}, td("", r.name, " ", el("span", { className: "gris" }, r.email)),
+					return el("tr", {}, td("", r.name, ...(r.email ? [" ", el("span", { className: "gris" }, r.email)] : [])),
 						td("accions", boto("accepta", resol("accept")), " | ", boto("rebutja", resol("reject"))));
 				}));
 
@@ -2371,14 +2379,15 @@
 				$("tots-amics").hidden = n === 0;
 				$("compte-amics").textContent = "tots els amics: " + n;
 				const filtre = $("cerca-amic").value.trim().toLowerCase();
-				const trobats = amics.friends.filter((f) => !filtre || f.name.toLowerCase().includes(filtre) || f.email.includes(filtre));
+				const trobats = amics.friends.filter((f) => !filtre || f.name.toLowerCase().includes(filtre) || (f.email || "").includes(filtre));
 				$("llista-amics").replaceChildren(...trobats.map((f) => filaAmic(f, true)));
 				$("cap-trobat").hidden = trobats.length > 0 || !filtre;
 
 				// enviades i encara pendents (plegades)
 				$("compte-enviades").textContent = "pendents de resposta: " + amics.sent.length;
 				$("enviades").hidden = amics.sent.length === 0;
-				$("llista-enviades").replaceChildren(...amics.sent.map((r) => el("tr", {}, td("gris", r.email),
+				// (les enviades des de la llista d'amics d'un amic surten pel nom: el seu correu no el saps)
+				$("llista-enviades").replaceChildren(...amics.sent.map((r) => el("tr", {}, td("gris", r.email ?? r.name),
 					td("accions", boto("cancel·la", async () => {
 						error();
 						try { await api("api/friends/requests/" + r.id + "/cancel", {}); await carregaAmics(); }
@@ -2404,11 +2413,15 @@
 			// les estadístiques són les mateixes que les teves: el bloc es mou aquí i dibuixa els plats de l'amic
 			async function obrePerfil(id) {
 				const f = amics.friends.find((x) => x.id === id);
-				if (!f) return location.replace("./#amics");
-				if (!obert || obert.id !== id) {
+				if (!f) return obrePerfilReduit(id);
+				$("relacio-perfil").hidden = true;
+				// (també si fins ara només en veies el perfil reduït: us acabeu de fer amics)
+				if (!obert || obert.id !== id || !obert.friend) {
 					$("nom-amic").textContent = f.name;
 					$("foto-perfil").replaceChildren();
-					$("correu-amic").textContent = f.email;
+					$("correu-amic").textContent = f.email || "";
+					$("compte-amics-amic").hidden = true;
+					$("llista-amics-amic").hidden = true;
 					$("estat-amic").replaceChildren();
 					$("junts").hidden = true;
 					$("no-comparteix").hidden = true;
@@ -2424,6 +2437,9 @@
 					}
 					$("no-comparteix").hidden = obert.shareStats;
 					pintaJunts();
+					$("n-amics-amic").textContent = obert.friendCount + (obert.friendCount === 1 ? " amic" : " amics");
+					$("compte-amics-amic").hidden = false;
+					$("boto-amics-amic").ariaExpanded = "false";
 				}
 				// l'estat en directe surt del llistat, que es refresca sol
 				obert.live = f.live;
@@ -2439,6 +2455,73 @@
 						catch (err) { error(err.message); }
 					}), " / ", boto("no", () => pintaAmics()))));
 				refrescaVius();
+			}
+
+			// els amics de l'amic: es carreguen en desplegar-los (cada cop, perquè la relació pot haver canviat)
+			$("boto-amics-amic").onclick = async () => {
+				const b = $("boto-amics-amic"), llista = $("llista-amics-amic");
+				if (b.ariaExpanded === "true") { b.ariaExpanded = "false"; llista.hidden = true; return; }
+				error();
+				try {
+					const seus = await api("api/friends/" + encodeURIComponent(obert.id) + "/friends");
+					llista.replaceChildren(...seus.map(filaAmicDeAmic));
+					llista.hidden = seus.length === 0;
+					b.ariaExpanded = "true";
+				} catch (err) { error(err.message); }
+			};
+			// foto (o la inicial), el nom (al seu perfil) i, a la dreta, què hi pots fer
+			function filaAmicDeAmic(p) {
+				const mida = 36;
+				const img = p.avatar
+					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(p.id) + "?v=" + p.avatar, alt: "", width: mida, height: mida })
+					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...p.name.trim()][0] || "?");
+				const li = el("li");
+				const pinta = () => {
+					const accio = accioRelacio(p, pinta);
+					accio.classList.add("estat");
+					li.replaceChildren(el("span", { className: "amb-foto" }, img), el("span", { className: "qui" },
+						p.relation === "jo" ? el("span", { className: "nom" }, p.name) : el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(p.id) }, p.name),
+						accio));
+				};
+				pinta();
+				return li;
+			}
+			// segons com estàs amb algú: enviar-li una sol·licitud, acceptar la seva, o només dir-ho
+			function accioRelacio(p, enCanvi) {
+				const envia = (text) => boto(text, async () => {
+					error();
+					try {
+						const r = await api("api/friends/request", { id: p.id });
+						p.relation = r.friend ? "amic" : "enviada";
+						avis(r.friend ? "ara ets amic de " + r.friend.name + "." : "sol·licitud enviada a " + p.name + ".");
+						await carregaAmics();
+						enCanvi();
+					} catch (err) { error(err.message); }
+				});
+				if (p.relation === "cap") return el("span", {}, envia("envia sol·licitud"));
+				if (p.relation === "rebuda") return el("span", {}, envia("accepta la sol·licitud"));
+				const text = { jo: "tu", amic: "amics", enviada: "sol·licitud enviada" }[p.relation] || "";
+				return el("span", { className: "gris" }, text);
+			}
+
+			// perfil d'algú que no és amic teu (amic d'un amic): només la foto i el nom, i la sol·licitud.
+			// Ni el correu, ni els seus amics, ni estadístiques
+			async function obrePerfilReduit(id) {
+				if (!obert || obert.id !== id) {
+					for (const i of ["compte-amics-amic", "llista-amics-amic", "junts", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
+					$("correu-amic").textContent = "";
+					$("estat-amic").replaceChildren();
+					$("deixa-amic").replaceChildren();
+					try { obert = await api("api/friends/" + encodeURIComponent(id)); }
+					catch { return location.replace("./#amics"); }
+				}
+				// si mentrestant us heu fet amics, el perfil sencer
+				if (obert.friend || obert.relation === "amic") { obert = null; return carregaAmics(); }
+				$("nom-amic").textContent = obert.name;
+				$("foto-perfil").replaceChildren(...(obert.avatar ? [foto(obert.id, obert.avatar, 88)] : []));
+				const pinta = () => $("relacio-perfil").replaceChildren(accioRelacio(obert, () => { if (obert.relation === "amic") { obert = null; pintaAmics(); } else pinta(); }));
+				pinta();
+				$("relacio-perfil").hidden = false;
 			}
 
 			// el que heu fet junts, en positiu: dies que tots dos heu escalfat plats aquesta setmana i ratxa conjunta
@@ -2469,7 +2552,7 @@
 
 			// la foto a la configuració: el quadret (buit si no n'hi ha) i els botons
 			// ---- configuració: tot es desa d'un cop amb "desa els canvis", que només surt si n'hi ha ----
-			const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"]];
+			const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"], ["comparteix-correu", "shareEmail"]];
 			let desat = null;          // la configuració tal com és al servidor (i les notificacions d'aquest dispositiu)
 			let fotoNova;              // undefined = sense canvis; null = treure-la; { blob, url } = la que s'ha triat
 
