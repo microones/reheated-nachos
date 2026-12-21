@@ -1,6 +1,11 @@
 // Pomodoro: a dish ("pomodoro") heated in a series of blocks of a fixed length, with an optional
-// break between them. Every block is an ordinary timer row, so it shows up everywhere like any other
-// dish (lists, stats, friends). This table only holds the plan of the series that is going on.
+// break between them. Every block is an ordinary timer row, so it counts everywhere like any other
+// dish (stats, friends). The `pomodoro` table only holds the plan of the series that is going on.
+//
+// Each series is also a session (`sessio`): the "parent" dish of the list of finished dishes, whose
+// time is the time of its blocks (breaks don't count). It has its own label, comment and rating; its
+// blocks point to it (timer.sessioId) and its breaks are kept in `descans`, so the list can show how
+// the session went. A session with no block saved (stopped in the first seconds) is thrown away.
 //
 // While a block runs there is a running timer row (endedAt NULL), and pauses work as usual.
 // During a break there is no running row: breakEndsAt says when the next block starts.
@@ -9,6 +14,27 @@
 // or changes the running timer, so the state is always up to date.
 import { db } from "./auth";
 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS sessio (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId  TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    food    TEXT    NOT NULL,
+    label   TEXT    NOT NULL DEFAULT '',
+    blocks  INTEGER NOT NULL,
+    blockMs INTEGER NOT NULL,
+    breakMs INTEGER NOT NULL,
+    comment TEXT    NOT NULL DEFAULT '',
+    rating  INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS sessio_user ON sessio (userId);
+  CREATE TABLE IF NOT EXISTS descans (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    sessioId  INTEGER NOT NULL REFERENCES sessio(id) ON DELETE CASCADE,
+    startedAt INTEGER NOT NULL,
+    endedAt   INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS descans_sessio ON descans (sessioId);
+`);
 db.exec(`
   CREATE TABLE IF NOT EXISTS pomodoro (
     userId      TEXT PRIMARY KEY,
@@ -21,24 +47,42 @@ db.exec(`
     breakEndsAt INTEGER
   )`);
 
+const hasColumn = (table: string, col: string) =>
+  db.query<{ name: string }, []>(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
+const newColumns = !hasColumn("timer", "sessioId");
+if (newColumns) db.exec("ALTER TABLE timer ADD COLUMN sessioId INTEGER REFERENCES sessio(id) ON DELETE CASCADE");
+db.exec("CREATE INDEX IF NOT EXISTS timer_sessio ON timer (sessioId) WHERE sessioId IS NOT NULL");
+if (!hasColumn("pomodoro", "sessioId")) db.exec("ALTER TABLE pomodoro ADD COLUMN sessioId INTEGER");
+
 export const POMODORO_FOOD = "pomodoro";
 // limits of a series (whole numbers)
 export const LIMITS = { blocks: [1, 12], minutes: [1, 240], breakMinutes: [0, 60] } as const;
 
-export type Plan = { blocks: number; blockMs: number; breakMs: number; done: number; label: string; food: string; breakEndsAt: number | null };
+export type Plan = { blocks: number; blockMs: number; breakMs: number; done: number; label: string; food: string; breakEndsAt: number | null; sessioId: number };
 type Row = { id: number; label: string; startedAt: number; pausedAt: number | null; pausedMs: number };
 
 const q = {
-  plan: db.query<Plan, [string]>("SELECT blocks, blockMs, breakMs, done, label, food, breakEndsAt FROM pomodoro WHERE userId = ?"),
-  create: db.query<null, [string, number, number, number, string, string]>(
-    "INSERT OR REPLACE INTO pomodoro (userId, blocks, blockMs, breakMs, done, label, food, breakEndsAt) VALUES (?, ?, ?, ?, 0, ?, ?, NULL)"),
+  plan: db.query<Plan, [string]>("SELECT blocks, blockMs, breakMs, done, label, food, breakEndsAt, sessioId FROM pomodoro WHERE userId = ?"),
+  create: db.query<null, [string, number, number, number, string, string, number]>(
+    "INSERT OR REPLACE INTO pomodoro (userId, blocks, blockMs, breakMs, done, label, food, breakEndsAt, sessioId) VALUES (?, ?, ?, ?, 0, ?, ?, NULL, ?)"),
+  session: db.query<{ id: number }, [string, string, string, number, number, number]>(
+    "INSERT INTO sessio (userId, food, label, blocks, blockMs, breakMs) VALUES (?, ?, ?, ?, ?, ?) RETURNING id"),
+  relabelSession: db.query<null, [string, number]>("UPDATE sessio SET label = ? WHERE id = ?"),
+  breakStart: db.query<null, [number, number, number]>("INSERT INTO descans (sessioId, startedAt, endedAt) VALUES (?, ?, ?)"),
+  // stopped during a break: the break ends now
+  breakCut: db.query<null, [number, number, number]>("UPDATE descans SET endedAt = ? WHERE sessioId = ? AND endedAt > ?"),
+  // sessions left without any block (and that are not going on)
+  tidy: db.query<null, [string]>(`DELETE FROM sessio WHERE userId = ?1
+    AND NOT EXISTS (SELECT 1 FROM timer t WHERE t.sessioId = sessio.id)
+    AND NOT EXISTS (SELECT 1 FROM pomodoro p WHERE p.sessioId = sessio.id)`),
   remove: db.query<null, [string]>("DELETE FROM pomodoro WHERE userId = ?"),
   progress: db.query<null, [number, number | null, string, string]>("UPDATE pomodoro SET done = ?, breakEndsAt = ?, label = ? WHERE userId = ?"),
   relabel: db.query<null, [string, string]>("UPDATE pomodoro SET label = ? WHERE userId = ?"),
   running: db.query<Row, [string]>("SELECT id, label, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   // a block that reached its length ends exactly then (startedAt + its length; pauses don't count)
   close: db.query<null, [number, number]>("UPDATE timer SET endedAt = startedAt + ?, pausedAt = NULL, pausedMs = 0 WHERE id = ?"),
-  start: db.query<null, [string, string, string, number]>("INSERT INTO timer (userId, label, food, startedAt) VALUES (?, ?, ?, ?)"),
+  start: db.query<{ id: number; label: string; startedAt: number; endedAt: number | null }, [string, string, string, number, number]>(
+    "INSERT INTO timer (userId, label, food, startedAt, sessioId) VALUES (?, ?, ?, ?, ?) RETURNING id, label, startedAt, endedAt"),
   everyone: db.query<{ userId: string }, []>("SELECT userId FROM pomodoro"),
 };
 
@@ -53,12 +97,26 @@ export function readPlan(v: unknown): { blocks: number; blockMs: number; breakMs
   return { blocks: o.blocks as number, blockMs: (o.minutes as number) * 60_000, breakMs: (o.breakMinutes as number) * 60_000 };
 }
 
-export function startSeries(userId: string, plan: { blocks: number; blockMs: number; breakMs: number }, label: string, food: string) {
-  q.create.run(userId, plan.blocks, plan.blockMs, plan.breakMs, label, food);
+// starts a series: its session, its plan and its first block (returned)
+export const startSeries = db.transaction((userId: string, plan: { blocks: number; blockMs: number; breakMs: number }, label: string, food: string, now = Date.now()) => {
+  const { id } = q.session.get(userId, food, label, plan.blocks, plan.blockMs, plan.breakMs)!;
+  q.create.run(userId, plan.blocks, plan.blockMs, plan.breakMs, label, food, id);
+  return q.start.get(userId, label, food, now, id)!;
+});
+// ends the series (stopped): a break going on ends now. The block running, if any, is saved or
+// thrown away by the caller, which then calls tidySessions
+export function endSeries(userId: string, now = Date.now()) {
+  const p = q.plan.get(userId);
+  if (p?.sessioId) q.breakCut.run(now, p.sessioId, now);
+  q.remove.run(userId);
 }
-export const endSeries = (userId: string) => q.remove.run(userId);
+export const tidySessions = (userId: string) => q.tidy.run(userId);
 export const planOf = (userId: string) => q.plan.get(userId);
-export const relabelSeries = (userId: string, label: string) => q.relabel.run(label, userId);
+export function relabelSeries(userId: string, label: string) {
+  const p = q.plan.get(userId);
+  q.relabel.run(label, userId);
+  if (p?.sessioId) q.relabelSession.run(label, p.sessioId);
+}
 
 // brings the series up to `now`: saves the blocks that have ended, goes through the breaks and
 // starts the blocks that are due (several, if nobody looked for a while)
@@ -74,15 +132,16 @@ export const advance = db.transaction((userId: string, now = Date.now()) => {
       q.close.run(p.blockMs, r.id);
       const done = p.done + 1;
       if (done >= p.blocks) { q.remove.run(userId); return; }
-      if (p.breakMs > 0) q.progress.run(done, end + p.breakMs, r.label, userId);
-      else { q.progress.run(done, null, r.label, userId); q.start.run(userId, r.label, p.food, end); }
+      if (p.breakMs > 0) { q.progress.run(done, end + p.breakMs, r.label, userId); q.breakStart.run(p.sessioId, end, end + p.breakMs); }
+      else { q.progress.run(done, null, r.label, userId); q.start.run(userId, r.label, p.food, end, p.sessioId); }
     } else if (p.breakEndsAt !== null) {
       if (now < p.breakEndsAt) return;
-      q.start.run(userId, p.label, p.food, p.breakEndsAt);
+      q.start.run(userId, p.label, p.food, p.breakEndsAt, p.sessioId);
       q.progress.run(p.done, null, p.label, userId);
     } else {
       // the block was stopped or thrown away some other way: the series is over
       q.remove.run(userId);
+      q.tidy.run(userId);
       return;
     }
   }
@@ -92,3 +151,51 @@ export const advance = db.transaction((userId: string, now = Date.now()) => {
 export function advanceEveryone(now = Date.now()) {
   for (const { userId } of q.everyone.all()) advance(userId, now);
 }
+
+// ---- the sessions, as the "parent" dishes of the list ----
+export type Step = { tipus: "bloc" | "descans"; startedAt: number; endedAt: number };
+const steps = db.query<Step, [number, number, number, number]>(`
+  SELECT 'bloc' AS tipus, startedAt, endedAt FROM timer WHERE sessioId = ?1 AND endedAt IS NOT NULL
+  UNION ALL
+  SELECT 'descans', startedAt, MIN(endedAt, ?2) FROM descans WHERE sessioId = ?3 AND startedAt < ?4
+  ORDER BY startedAt`);
+// its blocks and breaks, in order (a break going on, up to now)
+export const stepsOf = (sessioId: number, now = Date.now()) => steps.all(sessioId, now, sessioId, now);
+// the session that is going on, if any (it can't be deleted or edited from the list meanwhile)
+export const activeSession = (userId: string) => q.plan.get(userId)?.sessioId ?? null;
+
+// ---- once: the blocks saved before sessions existed are grouped into sessions ----
+// Consecutive pomodoro blocks with the same label and less than an hour between them are taken as
+// one session; the time between them, as its breaks (pauses included: they were not kept apart)
+if (newColumns) db.transaction(() => {
+  type Old = { id: number; userId: string; label: string; food: string; startedAt: number; endedAt: number | null };
+  const rows = db.query<Old, [string]>(
+    "SELECT id, userId, label, food, startedAt, endedAt FROM timer WHERE food = ? AND sessioId IS NULL ORDER BY userId, startedAt").all(POMODORO_FOOD);
+  const groups: Old[][] = [];
+  for (const r of rows) {
+    const g = groups.at(-1), prev = g?.at(-1);
+    if (g && prev && prev.userId === r.userId && prev.label === r.label && prev.endedAt !== null && r.startedAt - prev.endedAt < 3_600_000) g.push(r);
+    else groups.push([r]);
+  }
+  const link = db.query<null, [number, number]>("UPDATE timer SET sessioId = ? WHERE id = ?");
+  const last = new Map<string, number>();
+  for (const g of groups) {
+    const done = g.filter((r) => r.endedAt !== null);
+    const blockMs = Math.max(60_000, ...done.map((r) => r.endedAt! - r.startedAt));
+    const first = g[0]!, { id } = q.session.get(first.userId, first.food, g.at(-1)!.label, g.length, blockMs, 0)!;
+    g.forEach((r, i) => {
+      link.run(id, r.id);
+      const prev = g[i - 1];
+      if (prev?.endedAt && prev.endedAt < r.startedAt) q.breakStart.run(id, prev.endedAt, r.startedAt);
+    });
+    last.set(first.userId, id);
+  }
+  // a series going on right now keeps going in its user's latest session
+  for (const [userId, id] of last) db.query("UPDATE pomodoro SET sessioId = ? WHERE userId = ? AND sessioId IS NULL").run(id, userId);
+  // a series in a break whose blocks were all thrown away has no session yet
+  for (const p of db.query<{ userId: string; blocks: number; blockMs: number; breakMs: number; label: string; food: string }, []>(
+    "SELECT userId, blocks, blockMs, breakMs, label, food FROM pomodoro WHERE sessioId IS NULL").all()) {
+    const { id } = q.session.get(p.userId, p.food, p.label, p.blocks, p.blockMs, p.breakMs)!;
+    db.query("UPDATE pomodoro SET sessioId = ? WHERE userId = ?").run(id, p.userId);
+  }
+})();

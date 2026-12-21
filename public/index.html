@@ -94,7 +94,20 @@
 			/* el dibuix del plat a la llista; a la caixa del darrer plat ja hi és en gran */
 			td.plat { width: 1%; padding-right: 0.2em; line-height: 0; }
 			td.plat img { width: 28px; height: 28px; display: block; }
-			#darrer-plat td.plat { display: none; }
+			#darrer-plat td.plat, #darrer-plat .fil-boto { display: none; }
+			/* el fil d'una sessió de pomodoro: el botó per desplegar-lo i, a sota, els blocs i els descansos */
+			button.fil-boto { background: none; border: 0; padding: 0 0.2em; font: inherit; font-size: 0.85em; color: #888; cursor: pointer; white-space: nowrap; }
+			button.fil-boto:hover { color: #000; }
+			button.fil-boto .gir { display: inline-block; transition: transform 0.15s; }
+			button.fil-boto[aria-expanded="true"] .gir { transform: rotate(90deg); }
+			#taula tr.pas td { border-top: 0; color: #555; font-size: 0.9em; padding-top: 0.15em; padding-bottom: 0.15em; }
+			#taula tr.pas.descans td { color: #999; }
+			/* una línia que baixa des del dibuix del plat i lliga els blocs, com un fil */
+			#taula td.fil-linia, #taula tr.fil-obert td.plat { position: relative; }
+			#taula tr.fil-obert td.plat::after { content: ""; position: absolute; left: 14px; top: calc(50% + 14px); bottom: 0; border-left: 1px solid #bbb; }
+			#taula td.fil-linia::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; border-left: 1px solid #bbb; }
+			#taula tr.darrer-pas td.fil-linia::before { bottom: 50%; }
+			#taula td.fil-linia::after { content: ""; position: absolute; left: 14px; top: 50%; width: 8px; border-top: 1px solid #bbb; }
 			.darrer-cos { display: flex; gap: 0.9em; align-items: center; }
 			.darrer-cos > img { width: 64px; height: 64px; flex: none; }
 			.darrer-cos > table { flex: 1; min-width: 0; }
@@ -505,7 +518,7 @@
 				#taula thead tr { display: flex; gap: 1.2em; border-bottom: 1px solid #ccc; padding: 0 0.2em 0.2em; }
 				#taula thead th { border: 0; padding: 0; }
 				#taula thead th:not([data-col]) { display: none; }
-				#taula tr.plat, #taula tr.edicio {
+				#taula tr.plat, #taula tr.edicio, #taula tr.pas {
 					display: grid;
 					grid-template-columns: auto minmax(0, 1fr) auto;
 					grid-template-areas: "plat data temps" "plat etiqueta accions";
@@ -515,6 +528,11 @@
 					border-top: 1px solid #eee;
 				}
 				#taula tr.plat td, #taula tr.edicio td { padding: 0 0.2em; border: 0; }
+				/* els blocs del fil, en una sola línia: hora, bloc i temps */
+				#taula tr.pas { grid-template-areas: "plat data etiqueta temps"; grid-template-columns: auto auto minmax(0, 1fr) auto; padding: 0; border-top: 0; }
+				#taula tr.pas td.plat { width: 28px; align-self: stretch; }
+				#taula tr.pas td { padding: 0.1em 0.2em; }
+				#taula tr.pas td.accions { display: none; }
 				#taula td.plat { grid-area: plat; width: auto; }
 				#taula td.data { grid-area: data; color: #888; }
 				#taula td.etiqueta { grid-area: etiqueta; overflow-wrap: anywhere; }
@@ -1369,14 +1387,14 @@
 			// enDesar(nou) es crida quan s'ha desat; enTancar() en tancar-lo sense desar
 			function editorComentari(t, enDesar, enTancar) {
 				const caixa = el("div", { className: "editor-comentari" });
-				caixa.dataset.id = t.id;
+				caixa.dataset.id = clauPlat(t);
 				let text = null;   // el quadre d'escriure, només mentre s'edita
 				caixa.canvis = () => !!text && text.value !== (t.comment || "");
 				caixa.desa = async () => {
 					if (!text) return;
 					error();
 					try {
-						const nou = await api("api/timers/" + t.id + "/comment", { comment: text.value });
+						const nou = await api(ruta(t) + "/comment", { comment: text.value });
 						t.comment = nou.comment;
 						enDesar(nou);
 					} catch (err) { error(err.message); }
@@ -1411,7 +1429,7 @@
 			// fila sota un plat acabat, amb l'editor de comentari
 			function filaComentari(t) {
 				const tr = el("tr", { className: "fila-comentari" });
-				tr.dataset.id = t.id;
+				tr.dataset.id = clauPlat(t);
 				const editor = editorComentari(t, () => {
 					// actualitza la icona de la fila de dalt (si no s'està editant)
 					const dalt = tr.previousElementSibling;
@@ -1449,7 +1467,7 @@
 			// la icona de comentari obre o tanca el quadre (si hi ha canvis sense desar, no el tanca)
 			function commutaComentari(fila, t) {
 				const obert = fila.nextElementSibling;
-				if (obert && obert.classList.contains("fila-comentari") && obert.dataset.id === String(t.id)) {
+				if (obert && obert.classList.contains("fila-comentari") && obert.dataset.id === clauPlat(t)) {
 					if (obert.canvis()) obert.enfoca(); else obert.remove();
 					return;
 				}
@@ -1489,7 +1507,7 @@
 				error();
 				tancaEstrelles();
 				try {
-					const nou = await api("api/timers/" + t.id + "/rating", { rating: n });
+					const nou = await api(ruta(t) + "/rating", { rating: n });
 					t.rating = nou.rating;
 					refrescaPlat(t);
 				} catch (err) { error(err.message); }
@@ -1497,14 +1515,24 @@
 			document.addEventListener("click", (e) => { if (!e.target.closest(".tria-estrelles, .boto-valoracio")) tancaEstrelles(); });
 			document.addEventListener("keydown", (e) => { if (e.key === "Escape") tancaEstrelles(); });
 
+			// una sessió de pomodoro surt a la llista com un sol plat (el "pare"), amb el temps dels seus blocs
+			// (els descansos no compten); es desplega com un fil i a sota surten els blocs i els descansos
+			const clauPlat = (t) => (t.sessio ? "s" : "") + t.id;
+			const ruta = (t) => (t.sessio ? "api/sessions/" : "api/timers/") + t.id;
+			const tempsDe = (t) => t.ms ?? t.endedAt - t.startedAt;
+			const tdTemps = (ms) => td("temps", el("span", { className: "llarg" }, duracio(ms)), el("span", { className: "curt" }, curta(ms)));
+			const filsOberts = new Set();   // les sessions desplegades (es mantenen en tornar a carregar la llista)
+
 			function filaNormal(t) {
-				const tr = el("tr", { className: "plat" });
-				tr.dataset.id = t.id;
+				const tr = el("tr", { className: "plat" + (t.sessio && filsOberts.has(t.id) ? " fil-obert" : "") });
+				tr.dataset.id = clauPlat(t);
+				const etiqueta = td(t.label ? "etiqueta" : "etiqueta gris", t.label || "—");
+				if (t.sessio) etiqueta.append(" ", botoFil(t));
 				tr.append(
 					tdPlat(t),
 					td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
-					td(t.label ? "etiqueta" : "etiqueta gris", t.label || "—"),
-					td("temps", el("span", { className: "llarg" }, duracio(t.endedAt - t.startedAt)), el("span", { className: "curt" }, curta(t.endedAt - t.startedAt))),
+					etiqueta,
+					tdTemps(tempsDe(t)),
 					td("accions",
 						botoValoracio(tr, t),
 						icona(t.comment ? COMENTARI_PLE : COMENTARI, t.comment ? "comentari" : "afegeix un comentari", () => commutaComentari(tr, t)),
@@ -1514,10 +1542,40 @@
 				return tr;
 			}
 
+			// "▸ 3 blocs": desplega (o plega) els blocs i els descansos de la sessió, sota la seva fila
+			function botoFil(t) {
+				const blocs = t.fil.filter((p) => p.tipus === "bloc").length;
+				const b = el("button", { type: "button", className: "fil-boto", ariaExpanded: String(filsOberts.has(t.id)) },
+					el("span", { className: "gir" }, "▸"), " " + blocs + (blocs === 1 ? " bloc" : " blocs"));
+				b.onclick = () => {
+					const obert = !filsOberts.has(t.id);
+					if (obert) filsOberts.add(t.id); else filsOberts.delete(t.id);
+					b.ariaExpanded = String(obert);
+					b.closest("tr").classList.toggle("fil-obert", obert);
+					for (const r of document.querySelectorAll(`#llista tr.pas[data-sessio="${t.id}"]`)) r.remove();
+					if (obert) b.closest("tr").after(...filesFil(t));
+				};
+				return b;
+			}
+			const hora = (ms) => new Date(ms).toLocaleTimeString("ca", { hour: "2-digit", minute: "2-digit" });
+			function filesFil(t) {
+				let n = 0;
+				return t.fil.map((p, i) => {
+					const bloc = p.tipus === "bloc";
+					const tr = el("tr", { className: "pas" + (bloc ? "" : " descans") + (i === t.fil.length - 1 ? " darrer-pas" : "") });
+					tr.dataset.sessio = t.id;
+					tr.append(td("plat fil-linia"), td("data", hora(p.startedAt)),
+						td("etiqueta", bloc ? "bloc " + ++n + (t.blocks ? " de " + t.blocks : "") : "descans"),
+						tdTemps(p.endedAt - p.startedAt), td("accions"));
+					return tr;
+				});
+			}
+
 			// a l'esquerra de cada plat, el seu dibuix ja escalfat (en color); el nom del plat no hi surt
 			const tdPlat = (t) => td("plat", el("img", { src: menjarDe(t.food).color, alt: menjarDe(t.food).nom, title: menjarDe(t.food).nom, width: 28, height: 28 }));
 
 			function filaEdicio(t) {
+				if (t.sessio) return filaEdicioSessio(t);
 				const inici = el("input", { type: "datetime-local", value: perInput(t.startedAt) });
 				const etiqueta = el("input", { value: t.label, maxLength: 100, placeholder: "etiqueta" });
 				const durada = el("input", { className: "durada", value: duracio(t.endedAt - t.startedAt), title: "h:mm:ss" });
@@ -1544,12 +1602,29 @@
 				return tr;
 			}
 
+			// d'una sessió només es pot canviar l'etiqueta (també la dels seus blocs): la resta surt dels blocs
+			function filaEdicioSessio(t) {
+				const etiqueta = el("input", { value: t.label, maxLength: 100, placeholder: "etiqueta" });
+				const tr = el("tr", { className: "edicio" });
+				const cancel = () => tr.replaceWith(filaNormal(t));
+				const desa = async () => {
+					error();
+					try { await api(ruta(t) + "/edit", { label: etiqueta.value }); await carrega(); }
+					catch (err) { error(err.message); }
+				};
+				etiqueta.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
+				tr.append(tdPlat(t), td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
+					td("etiqueta", etiqueta), tdTemps(tempsDe(t)), td("accions", boto("desa", desa), " ", boto("cancel·la", cancel)));
+				setTimeout(() => etiqueta.focus());
+				return tr;
+			}
+
 			function filaEsborra(t) {
 				const tr = filaNormal(t);
 				const no = () => tr.replaceWith(filaNormal(t));
 				const si = async () => {
 					error();
-					try { await api("api/timers/" + t.id + "/delete", {}); await carrega(); }
+					try { await api(ruta(t) + "/delete", {}); await carrega(); }
 					catch (err) { error(err.message); }
 				};
 				// mateixa amplada que el llapis i la paperera: ✓ esborra, ✕ cancel·la; la fila es ratlla
@@ -1589,7 +1664,7 @@
 
 			// el mateix plat pot sortir a dos llocs (el darrer plat i la llista): es refresquen tots dos
 			function refrescaPlat(t) {
-				for (const tr of document.querySelectorAll(`tr.plat[data-id="${t.id}"]`)) tr.replaceWith(filaNormal(t));
+				for (const tr of document.querySelectorAll(`tr.plat[data-id="${clauPlat(t)}"]`)) tr.replaceWith(filaNormal(t));
 			}
 
 			// el darrer plat acabat, al quadre de sota el microones
@@ -1600,7 +1675,7 @@
 			}
 
 			function mostraLlista(timers, total, totalMs) {
-				$("llista").replaceChildren(...timers.map(filaNormal));
+				$("llista").replaceChildren(...timers.flatMap((t) => [filaNormal(t), ...(t.sessio && filsOberts.has(t.id) ? filesFil(t) : [])]));
 				const n = filtresActius();
 				$("taula").hidden = timers.length === 0;
 				$("buit").hidden = timers.length > 0;

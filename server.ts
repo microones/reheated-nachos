@@ -1,6 +1,6 @@
 import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
 import { avatarApi, avatarImage, friendsApi, settingsApi } from "./social";
-import { POMODORO_FOOD, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries } from "./pomodoro";
+import { POMODORO_FOOD, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries, stepsOf, tidySessions } from "./pomodoro";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
@@ -29,12 +29,28 @@ const SORT_ORDER = {
   data: { asc: "startedAt ASC", desc: "startedAt DESC" },
   // empty labels always go last, and case doesn't matter
   etiqueta: { asc: "label = '', label COLLATE NOCASE ASC", desc: "label = '', label COLLATE NOCASE DESC" },
-  temps: { asc: "endedAt - startedAt ASC", desc: "endedAt - startedAt DESC" },
+  temps: { asc: "ms ASC", desc: "ms DESC" },
 } as const;
 type Sort = keyof typeof SORT_ORDER;
 const MAX_TEXT = 100;
 const MAX_MS = 8_640_000_000_000_000;   // the largest date JavaScript can hold
 const MAX_MINUTES = 1_000_000;
+
+// The list is made of items: each dish heated on its own, and each pomodoro session as one item (its
+// "parent" dish: it starts when its first block starts, and its time is the time of its blocks, breaks
+// not counted). The filters and the order apply to the items. ?1 is the user's id.
+const ITEMS = `(
+  SELECT id, 0 AS sessio, label, food, startedAt, endedAt, comment, rating, endedAt - startedAt AS ms
+    FROM timer WHERE userId = ?1 AND endedAt IS NOT NULL AND sessioId IS NULL
+  UNION ALL
+  SELECT s.id, 1, s.label, s.food, MIN(t.startedAt), MAX(t.endedAt), s.comment, s.rating, SUM(t.endedAt - t.startedAt)
+    FROM sessio s JOIN timer t ON t.sessioId = s.id AND t.endedAt IS NOT NULL
+    WHERE s.userId = ?1 GROUP BY s.id
+)`;
+type Item = Finished & { sessio: 0 | 1; ms: number; blocks?: number; fil?: ReturnType<typeof stepsOf> };
+// a session carries its blocks and breaks (fil), to unfold it in the list, and how many blocks it was planned with
+const planned = db.query<{ blocks: number }, [number]>("SELECT blocks FROM sessio WHERE id = ?");
+const withSteps = (i: Item): Item => (i.sessio ? { ...i, blocks: planned.get(i.id)?.blocks, fil: stepsOf(i.id) } : i);
 
 type TimerFilter = { where: string[]; args: (string | number)[]; order: string };
 // reads ?sort, ?dir and the filters; returns an error message if anything is not valid
@@ -70,8 +86,8 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
   const mesDe = integer("mesDe", MAX_MINUTES), menysDe = integer("menysDe", MAX_MINUTES);
   if (mesDe === undefined || menysDe === undefined) return "Temps no vàlid";
   if (mesDe !== null && menysDe !== null && mesDe >= menysDe) return "Temps no vàlid";
-  if (mesDe !== null) { where.push("endedAt - startedAt > ?"); args.push(mesDe * 60_000); }
-  if (menysDe !== null) { where.push("endedAt - startedAt < ?"); args.push(menysDe * 60_000); }
+  if (mesDe !== null) { where.push("ms > ?"); args.push(mesDe * 60_000); }
+  if (menysDe !== null) { where.push("ms < ?"); args.push(menysDe * 60_000); }
 
   const stars = params.get("estrelles");
   if (stars !== null && stars !== "") {
@@ -99,9 +115,8 @@ const q = {
     "SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, comment FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   all: db.query<{ label: string; startedAt: number; endedAt: number }, [string]>(
     "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
-  // the latest finished timer (the "darrer plat escalfat" box), whatever order the list is in
-  last: db.query<Finished, [string]>(
-    "SELECT id, label, food, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt DESC LIMIT 1"),
+  // the latest finished item (the "darrer plat escalfat" box), whatever order the list is in
+  last: db.query<Item, [string]>(`SELECT * FROM ${ITEMS} ORDER BY startedAt DESC LIMIT 1`),
   start: db.query<Timer, [string, string, string, number]>(
     "INSERT INTO timer (userId, label, food, startedAt) VALUES (?, ?, ?, ?) RETURNING id, label, startedAt, endedAt"),
   // a paused timer ends when it was paused; time spent paused never counts
@@ -120,8 +135,10 @@ const q = {
     "UPDATE timer SET comment = ? WHERE id = ? AND userId = ? RETURNING id, label, food, startedAt, endedAt, comment, rating"),
   rate: db.query<Finished, [number | null, number, string]>(
     "UPDATE timer SET rating = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, food, startedAt, endedAt, comment, rating"),
+  // a pomodoro block carries the comment and the rating of its session
   exportAll: db.query<{ label: string; food: string; startedAt: number; endedAt: number; comment: string; rating: number | null }, [string]>(
-    "SELECT label, food, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
+    `SELECT t.label, t.food, t.startedAt, t.endedAt, COALESCE(s.comment, t.comment) AS comment, COALESCE(s.rating, t.rating) AS rating
+     FROM timer t LEFT JOIN sessio s ON s.id = t.sessioId WHERE t.userId = ? AND t.endedAt IS NOT NULL ORDER BY t.startedAt`),
   remove: db.query<{ id: number }, [number, string]>(
     "DELETE FROM timer WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id"),
   relabel: db.query<Running, [string, string]>(
@@ -245,8 +262,9 @@ const softDelete = db.transaction((id: string, oldEmail: string, now: number) =>
   db.query("DELETE FROM friend_request WHERE fromId = ? OR toEmail = ?").run(id, oldEmail);
   db.query("DELETE FROM friendship WHERE userA = ? OR userB = ?").run(id, id);
   db.query("DELETE FROM avatar WHERE userId = ?").run(id);
+  endSeries(id, now);
   db.query("DELETE FROM timer WHERE userId = ? AND endedAt IS NULL").run(id);
-  endSeries(id);
+  tidySessions(id);
   db.query("DELETE FROM session WHERE userId = ?").run(id);
   db.query("DELETE FROM account WHERE userId = ?").run(id);
   db.query("UPDATE user SET email = ?, name = 'compte eliminat', isAdmin = 0, updatedAt = ? WHERE id = ?")
@@ -295,8 +313,11 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const f = timerFilter(params);
     if (typeof f === "string") return json({ error: f }, 400);
     if (!f.where.length) return json(q.all.all(userId));
+    // the timers of the items that match (all the blocks of a session that matches)
     return json(db.query<{ label: string; startedAt: number; endedAt: number }, (string | number)[]>(
-      `SELECT label, startedAt, endedAt FROM timer WHERE ${["userId = ?", "endedAt IS NOT NULL", ...f.where].join(" AND ")} ORDER BY startedAt`)
+      `SELECT t.label, t.startedAt, t.endedAt FROM timer t JOIN (SELECT id, sessio FROM ${ITEMS} WHERE ${f.where.join(" AND ")}) i
+         ON (i.sessio = 0 AND t.id = i.id) OR (i.sessio = 1 AND t.sessioId = i.id)
+       WHERE t.userId = ?1 AND t.endedAt IS NOT NULL ORDER BY t.startedAt`)
       .all(userId, ...f.args));
   }
   if (req.method === "GET" && path === "/api/timers") {
@@ -307,14 +328,15 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const limit = Number.isSafeInteger(n) && n > 0 ? n : -1;
     const f = timerFilter(params);
     if (typeof f === "string") return json({ error: f }, 400);
-    const where = ["userId = ?", "endedAt IS NOT NULL", ...f.where].join(" AND ");
+    const where = f.where.length ? "WHERE " + f.where.join(" AND ") : "";
     const args = [userId, ...f.args];
-    const recent = db.query<Finished, (string | number)[]>(
-      `SELECT id, label, food, startedAt, endedAt, comment, rating FROM timer WHERE ${where} ORDER BY ${f.order}, startedAt DESC LIMIT ?`).all(...args, limit);
+    const recent = db.query<Item, (string | number)[]>(
+      `SELECT * FROM ${ITEMS} ${where} ORDER BY ${f.order}, startedAt DESC LIMIT ?`).all(...args, limit).map(withSteps);
     // how many match and their time in total (for "mostra'n més" and the summary of the filters)
     const sum = db.query<{ n: number; ms: number | null }, (string | number)[]>(
-      `SELECT COUNT(*) AS n, SUM(endedAt - startedAt) AS ms FROM timer WHERE ${where}`).get(...args);
-    return json({ running: q.running.get(userId), pomodoro: pomodoro(), recent, last: q.last.get(userId) ?? null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0 });
+      `SELECT COUNT(*) AS n, SUM(ms) AS ms FROM ${ITEMS} ${where}`).get(...args);
+    const last = q.last.get(userId);
+    return json({ running: q.running.get(userId), pomodoro: pomodoro(), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0 });
   }
   if (req.method === "POST" && path === "/api/timers/start") {
     if (q.running.get(userId) || pomodoro()) return json({ error: "Ja hi ha un cronòmetre en marxa" }, 409);
@@ -328,10 +350,7 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     }
     const plan = readPlan(body.pomodoro);
     if (typeof plan === "string") return json({ error: plan }, 400);
-    const t = db.transaction(() => {
-      startSeries(userId, plan, cleanLabel(label), food);
-      return q.start.get(userId, cleanLabel(label), food, Date.now());
-    })();
+    const t = startSeries(userId, plan, cleanLabel(label), food);
     return json({ ...t, pomodoro: pomodoro() }, 201);
   }
   if (req.method === "POST" && path === "/api/timers/stop") {
@@ -341,9 +360,10 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     if (series) endSeries(userId);
     // under MIN_MS of time worked (pauses don't count), the timer isn't kept
     const r = q.running.get(userId);
-    if (!r && series) return json({ seriesEnded: true });
+    if (!r && series) { tidySessions(userId); return json({ seriesEnded: true }); }
     if (r && (r.pausedAt ?? Date.now()) - r.pausedMs - r.startedAt < MIN_MS) {
       q.discard.get(r.id, userId);
+      tidySessions(userId);   // a session whose only block is this one goes too
       return json({ discarded: true });
     }
     const t = q.stop.get(Date.now(), cleanLabel(label), userId);
@@ -405,7 +425,9 @@ async function timersApi(req: Request, path: string): Promise<Response> {
       return t ? json(t) : json({ error: "No s'ha trobat el cronòmetre" }, 404);
     }
     if (m[2] === "delete") {
-      return q.remove.get(id, userId) ? json({ ok: true }) : json({ error: "No s'ha trobat el cronòmetre" }, 404);
+      if (!q.remove.get(id, userId)) return json({ error: "No s'ha trobat el cronòmetre" }, 404);
+      tidySessions(userId);
+      return json({ ok: true });
     }
     const { label, startedAt, endedAt } = await readBody(req);
     const ok = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
@@ -414,8 +436,48 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const t = q.edit.get(cleanLabel(label), startedAt, endedAt, id, userId);
     return t ? json(t) : json({ error: "No s'ha trobat el cronòmetre" }, 404);
   }
+
+  // a pomodoro session (the parent dish): /api/sessions/<id>/edit (only the label, also of its blocks),
+  // .../comment, .../rating, .../delete (with its blocks and breaks). The one going on can't be edited or deleted
+  const ms = path.match(/^\/api\/sessions\/(\d+)\/(edit|comment|rating|delete)$/);
+  if (req.method === "POST" && ms) {
+    const id = Number(ms[1]);
+    if (!sq.owns.get(id, userId)) return json({ error: "No s'ha trobat la sessió" }, 404);
+    const item = () => { const i = sq.item.get(userId, id); return i ? json(withSteps(i)) : json({ ok: true }); };
+    if (ms[2] === "rating") {
+      const { rating } = await readBody(req);
+      if (rating !== null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) {
+        return json({ error: "La valoració ha de ser d'1 a 5 estrelles" }, 400);
+      }
+      sq.rate.run(rating as number | null, id);
+      return item();
+    }
+    if (ms[2] === "comment") {
+      const { comment } = await readBody(req);
+      if (typeof comment !== "string") return json({ error: "Falta el comentari" }, 400);
+      if (comment.length > MAX_COMMENT) return json({ error: `El comentari no pot passar de ${MAX_COMMENT} caràcters` }, 400);
+      sq.comment.run(comment.replace(/\s+$/, ""), id);
+      return item();
+    }
+    if (activeSession(userId) === id) return json({ error: "Aquesta sessió encara no ha acabat" }, 409);
+    if (ms[2] === "delete") { sq.remove.run(id); return json({ ok: true }); }
+    const { label } = await readBody(req);
+    db.transaction(() => { sq.relabel.run(cleanLabel(label), id); sq.relabelBlocks.run(cleanLabel(label), id); })();
+    return item();
+  }
   return json({ error: "No trobat" }, 404);
 }
+
+const sq = {
+  owns: db.query<{ id: number }, [number, string]>("SELECT id FROM sessio WHERE id = ? AND userId = ?"),
+  item: db.query<Item, [string, number]>(`SELECT * FROM ${ITEMS} WHERE sessio = 1 AND id = ?2`),
+  rate: db.query<null, [number | null, number]>("UPDATE sessio SET rating = ? WHERE id = ?"),
+  comment: db.query<null, [string, number]>("UPDATE sessio SET comment = ? WHERE id = ?"),
+  relabel: db.query<null, [string, number]>("UPDATE sessio SET label = ? WHERE id = ?"),
+  relabelBlocks: db.query<null, [string, number]>("UPDATE timer SET label = ? WHERE sessioId = ?"),
+  // its blocks and breaks go with it (ON DELETE CASCADE)
+  remove: db.query<null, [number]>("DELETE FROM sessio WHERE id = ?"),
+};
 
 // nginx appends the visitor's real IP at the end of X-Forwarded-For; anything before it
 // was sent by the client and can be faked. Better Auth (rate limiting) only trusts a
@@ -479,7 +541,7 @@ Bun.serve({
     }
     if (path === "/demo" || path === "/demo/") return demoSignIn(req);
     if (path.startsWith("/api/admin/")) return adminApi(req, path);
-    if (path.startsWith("/api/timers")) return timersApi(req, path);
+    if (path.startsWith("/api/timers") || path.startsWith("/api/sessions/")) return timersApi(req, path);
     if (path === "/api/account/password") return passwordApi(req);
     if (path === "/api/account/delete") return deleteAccountApi(req);
     if (path === "/api/account/settings") return settingsApi(req);
