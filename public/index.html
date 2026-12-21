@@ -250,7 +250,7 @@
 			@keyframes ona { from { transform: scale(1); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
 			@media (prefers-reduced-motion: reduce) { .en-directe::before, .en-directe::after { animation: none; opacity: 0; } }
 			.en-directe[hidden] { display: none; }
-			#viu-amics { margin: 0 0.6em 0 0; }
+			#viu-amics { margin: 0 0 0 0.2em; }
 			/* desplegable petit (sol·licituds enviades): una fila amb la fletxa a la dreta */
 			details.plegable { margin: 1.2em 0 0.3em; }
 			details.plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: center; border-bottom: 1px solid #ccc; padding: 0.2em 0.2em; color: #888; }
@@ -599,7 +599,7 @@
 			</details>
 
 			<details class="apartat" id="apartat-amics">
-				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16 13.6c3.2-.4 5.5 2.4 5.5 5.4"/></svg><span>amics</span><span class="fletxa"><span id="viu-amics" class="en-directe" title="hi ha amics escalfant ara mateix" hidden></span><span id="insignia-amics"></span><span class="gir">▾</span></span></summary>
+				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16 13.6c3.2-.4 5.5 2.4 5.5 5.4"/></svg><span>amics</span><span id="viu-amics" class="en-directe" title="hi ha amics escalfant ara mateix" hidden></span><span class="fletxa"><span id="insignia-amics"></span><span class="gir">▾</span></span></summary>
 				<div class="cos-apartat">
 			<div id="llistat-amics">
 				<div id="rebudes" hidden>
