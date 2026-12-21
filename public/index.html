@@ -71,7 +71,7 @@
 			details.apartat[open] > summary { background: #000; color: #fff; }
 			details.apartat[open] > summary svg { stroke: #fff; }
 			details.apartat .gir { display: inline-block; transition: transform 0.15s; }
-			details.apartat[open] .gir { transform: rotate(180deg); }
+			details.apartat[open] > summary .gir { transform: rotate(180deg); }
 			.cos-apartat { border: 1px solid #000; border-top: 0; padding: 0.8em 0.9em 1em; text-align: left; }
 			@media (max-width: 600px) { .cos-apartat { padding: 0.7em 0.6em 0.9em; } }
 			.cos-apartat > :first-child { margin-top: 0; }
@@ -219,9 +219,41 @@
 			.en-linia { display: flex; gap: 0.5em; justify-content: center; }
 			.en-linia input { flex: 1; min-width: 0; width: auto; max-width: 20em; margin: 0; }
 			#vista-amics h2 + .gris { margin-top: -0.4em; }
-			#tots-amics summary { cursor: pointer; margin: 1.6em 0 0.3em; font-weight: bold; }
 			#cerca-amic { width: 100%; margin: 0.2em 0 0.4em; }
+			#entre-tots { margin: 0 0 0.5em; }
+			#apartat-amics #rebudes h3, #apartat-amics #ara-mateix h3 { margin-top: 0.3em; }
 			.viu { color: #f0302a; font-variant-numeric: tabular-nums; }
+			/* llista d'amics: foto (o la inicial) a l'esquerra; nom i estat a la dreta, centrats amb la foto */
+			.llista-amics { list-style: none; margin: 0; padding: 0; }
+			.llista-amics > li { display: flex; align-items: center; gap: 0.7em; padding: 0.45em 0.2em; }
+			.llista-amics > li + li { border-top: 1px solid #eee; }
+			.llista-amics > li.escalfant { padding-top: 0.9em; }   /* lloc per al fum */
+			.llista-amics .qui { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.8em; }
+			.llista-amics .nom { overflow-wrap: anywhere; }
+			.llista-amics .estat { margin-left: auto; text-align: right; overflow-wrap: anywhere; }
+			.llista-amics .correu { flex-basis: 100%; font-size: 0.85em; overflow-wrap: anywhere; }
+			/* al mòbil (o si no hi cap), l'estat baixa a sota del nom i fa salts de línia */
+			@media (max-width: 600px) {
+				.llista-amics .estat { flex-basis: 100%; margin-left: 0; text-align: left; }
+				.llista-amics .correu { display: none; }   /* surt al perfil */
+			}
+			.inicial { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #000; box-sizing: border-box; background: #fff; color: #888; line-height: 1; text-transform: uppercase; }
+			/* "en directe": un quadret vermell que emet ones, com el microones */
+			.en-directe { position: relative; display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.75em 0.12em 0.3em; background: #f0302a; vertical-align: middle; }
+			.en-directe::before, .en-directe::after { content: ""; position: absolute; inset: 0; border: 1px solid #f0302a; animation: ona 2s ease-out infinite; }
+			.en-directe::after { animation-delay: 1s; }
+			@keyframes ona { from { transform: scale(1); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
+			@media (prefers-reduced-motion: reduce) { .en-directe::before, .en-directe::after { animation: none; opacity: 0; } }
+			/* desplegable petit (sol·licituds enviades): una fila amb la fletxa a la dreta */
+			details.plegable { margin: 1.2em 0 0.3em; }
+			details.plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: center; border-bottom: 1px solid #ccc; padding: 0.2em 0.2em; color: #888; }
+			details.plegable > summary::-webkit-details-marker { display: none; }
+			details.plegable > summary .gir { margin-left: auto; display: inline-block; transition: transform 0.15s; }
+			details.plegable[open] > summary .gir { transform: rotate(180deg); }
+			details.plegable > summary:hover { color: #000; }
+			#form-amic .en-linia { justify-content: flex-start; }
+			#form-amic input { max-width: none; }
+			button.envia svg { width: 22px; height: 22px; }
 			#entre-tots strong, #resum-admin strong { white-space: nowrap; }
 			/* al mòbil, a la llista d'amics l'estat (o el temps de la setmana) va sota el nom */
 			@media (max-width: 600px) {
@@ -234,7 +266,6 @@
 			.foto { display: inline-block; vertical-align: middle; border: 1px solid #000; object-fit: cover; background: #fff; box-sizing: border-box; }
 			.persona { display: inline-flex; align-items: center; gap: 0.5em; }
 			.amb-foto { position: relative; display: inline-block; line-height: 0; }
-			td .amb-foto { margin-top: 0.9em; }   /* lloc per al fum dins de la fila */
 			/* qui escalfa un plat ara mateix porta el fum del logo a sobre (o al costat, si no té foto) */
 			.fum-viu { height: 0.9em; width: auto; vertical-align: baseline; animation: fumeja 2.4s ease-in-out infinite; }
 			.amb-foto .fum-viu { position: absolute; left: 50%; bottom: 88%; height: 60%; translate: -50% 0; }
@@ -541,23 +572,30 @@
 					<table><tbody id="llista-rebudes"></tbody></table>
 				</div>
 				<p id="entre-tots" hidden></p>
+				<!-- qui escalfa ara mateix, a dalt de tot -->
 				<div id="ara-mateix" hidden>
-					<h3>ara mateix</h3>
-					<table><tbody id="llista-vius"></tbody></table>
+					<h3><span class="en-directe" aria-hidden="true"></span>ara mateix</h3>
+					<ul class="llista-amics" id="llista-vius"></ul>
 				</div>
-				<details id="tots-amics" hidden>
-					<summary id="compte-amics"></summary>
-					<input id="cerca-amic" type="search" placeholder="busca" aria-label="busca un amic">
-					<table><tbody id="llista-amics"></tbody></table>
+				<!-- la resta d'amics (amb el cercador, si en tens molts) -->
+				<div id="tots-amics" hidden>
+					<h3 id="compte-amics"></h3>
+					<input id="cerca-amic" type="search" placeholder="busca" aria-label="busca un amic" hidden>
+					<ul class="llista-amics" id="llista-amics"></ul>
 					<p id="cap-trobat" class="gris" hidden>cap amic amb aquest nom.</p>
-				</details>
-				<div id="enviades" hidden>
-					<h3 class="gris">pendents</h3>
-					<table><tbody id="llista-enviades"></tbody></table>
 				</div>
+				<p id="sense-amics" class="gris" hidden>encara no tens cap amic.</p>
+				<!-- sol·licituds enviades: tancades per defecte -->
+				<details id="enviades" class="plegable" hidden>
+					<summary><span id="compte-enviades"></span><span class="gir">▾</span></summary>
+					<table><tbody id="llista-enviades"></tbody></table>
+				</details>
 				<!-- afegir un amic, a baix de tot -->
 				<h3>afegeix un amic</h3>
-				<form id="form-amic"><p class="en-linia"><input name="email" type="email" placeholder="correu d'un amic" required><button>afegeix</button></p></form>
+				<form id="form-amic"><p class="en-linia">
+					<input name="email" type="email" placeholder="exemple@gmail.com" aria-label="correu del teu amic" required>
+					<button class="quadrat envia" title="envia la sol·licitud" aria-label="envia la sol·licitud"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="M21 3 10 13"/></svg></button>
+				</p></form>
 			</div>
 				</div>
 			</details>
@@ -1678,12 +1716,22 @@
 				return viu ? el("span", { className: "amb-foto" }, img, fum()) : img;
 			}
 
-			// nom de l'amic (enllaç al seu perfil), amb la foto i el fum si escalfa ara mateix
-			const enllacAmic = (f, mida = 28) => {
-				const a = el("a", { href: "amics?amic=" + encodeURIComponent(f.id) }, f.name);
-				const imatge = foto(f.id, f.avatar, mida, !!f.live);
-				return imatge ? el("span", { className: "persona" }, imatge, a) : a;
-			};
+
+			// una fila de la llista d'amics: foto (o la inicial, perquè tots els noms quedin alineats),
+			// amb el fum a sobre si escalfa ara mateix; el nom (enllaç al perfil), l'estat i, si cal, el correu
+			function filaAmic(f, ambCorreu) {
+				const mida = 36;
+				const img = f.avatar
+					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(f.id) + "?v=" + f.avatar, alt: "", width: mida, height: mida })
+					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...f.name.trim()][0] || "?");
+				const quadre = el("span", { className: "amb-foto" }, img, ...(f.live ? [el("img", { src: "fum.svg", alt: "", className: "fum-viu" })] : []));
+				const estat = f.live ? estatViu(f.live) : el("span", { className: "gris" }, f.weekMs ? hm(f.weekMs) + " aquesta setmana" : "");
+				estat.classList.add("estat");
+				return el("li", { className: f.live ? "escalfant" : "" }, quadre, el("span", { className: "qui" },
+					el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(f.id) }, f.name),
+					estat,
+					...(ambCorreu ? [el("span", { className: "correu gris" }, f.email)] : [])));
+			}
 
 			function pintaAmics() {
 				if (!amics) return;
@@ -1712,19 +1760,23 @@
 				// qui està escalfant ara mateix
 				const vius = amics.friends.filter((f) => f.live);
 				$("ara-mateix").hidden = vius.length === 0;
-				$("llista-vius").replaceChildren(...vius.map((f) => el("tr", {}, td("", enllacAmic(f)), td("temps", estatViu(f.live)))));
+				$("llista-vius").replaceChildren(...vius.map((f) => filaAmic(f, false)));
 
-				// tots els amics, amb cercador
-				$("compte-amics").textContent = "amics: " + amics.friends.length;
-				$("tots-amics").hidden = amics.friends.length === 0;
-				const filtre = $("cerca-amic").value.trim().toLowerCase();
-				const trobats = amics.friends.filter((f) => !filtre || f.name.toLowerCase().includes(filtre) || f.email.includes(filtre));
-				$("llista-amics").replaceChildren(...trobats.map((f) => el("tr", {},
-					td("", enllacAmic(f), " ", el("span", { className: "gris" }, f.email)),
-					td("temps gris", f.live ? estatViu(f.live) : f.weekMs ? hm(f.weekMs) + " aquesta setmana" : ""))));
+				// la resta d'amics (els que escalfen ja surten a dalt); amb el cercador, tots els que coincideixen
+				const n = amics.friends.length;
+				$("sense-amics").hidden = n > 0;
+				$("tots-amics").hidden = n === 0;
+				$("cerca-amic").hidden = n < 6;
+				const filtre = $("cerca-amic").hidden ? "" : $("cerca-amic").value.trim().toLowerCase();
+				const trobats = amics.friends.filter((f) => filtre ? f.name.toLowerCase().includes(filtre) || f.email.includes(filtre) : !f.live);
+				$("compte-amics").textContent = vius.length && !filtre ? "la resta d'amics" : "amics";
+				$("compte-amics").append(" ", el("span", { className: "gris" }, String(filtre ? trobats.length + " de " + n : trobats.length)));
+				$("tots-amics").hidden = n === 0 || (!filtre && trobats.length === 0);
+				$("llista-amics").replaceChildren(...trobats.map((f) => filaAmic(f, true)));
 				$("cap-trobat").hidden = trobats.length > 0 || !filtre;
 
-				// enviades i encara pendents
+				// enviades i encara pendents (plegades)
+				$("compte-enviades").textContent = "pendents de resposta: " + amics.sent.length;
 				$("enviades").hidden = amics.sent.length === 0;
 				$("llista-enviades").replaceChildren(...amics.sent.map((r) => el("tr", {}, td("gris", r.email),
 					td("accions", boto("cancel·la", async () => {
