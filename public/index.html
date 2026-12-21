@@ -1274,7 +1274,8 @@
 				if (recorda) localStorage.setItem("menjar", menjar);
 				const m = menjarDe(menjar);
 				mostraConfigPomodoro();
-				$("menjar").querySelector("img").src = iconaSelector(m);
+				// mentre s'escalfa (o en el descans del pomodoro), el plat triat surt en blanc i negre: el color ja és al microones
+				$("menjar").querySelector("img").src = enMarxa || pomodoro ? m.icona : iconaSelector(m);
 				$("menjar").querySelector("span").textContent = m.nom;
 				$("menjars").replaceChildren(...MENJARS.map((x) => {
 					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom);
@@ -1340,7 +1341,7 @@
 				$("microones").src = plat ? srcIcona(plat.escalfant) : "microones-a-ma-bw-1.webp?v=2";
 				$("microones").alt = plat ? "Un microones dibuixat a mà escalfant " + plat.dins : "Un microones buit dibuixat a mà";
 				// mentre escalfa, no es pot canviar el menjar (i el selector mostra el que s'escalfa)
-				if (plat && plat.id !== menjar) triaMenjar(plat.id);
+				triaMenjar(plat ? plat.id : menjar);
 				$("menjar").disabled = actiu;
 				if (actiu) tancaMenjars();
 				if (actiu) $("etiqueta").value = enMarxa ? enMarxa.label : pomodoro.label;
