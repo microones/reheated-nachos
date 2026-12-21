@@ -578,7 +578,8 @@
 			.quesitos .grafica { margin: 0; }
 			.quesitos[hidden], .quesito[hidden] { display: none; }
 			.titol-quesito { margin: 0 0 0.4em; font-size: 0.85em; color: #666; }
-			.quesito svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+			/* petits: la llegenda ja diu les xifres */
+			.quesito svg { display: block; margin: 0 auto; width: 9.5em; max-width: 100%; height: auto; }
 			.quesito svg path { cursor: pointer; transition: opacity 0.15s; }
 			.llegenda-quesito { list-style: none; margin: 0.6em 0 0.2em; padding: 0; font-size: 0.85em; text-align: left; }
 			.llegenda-quesito li { display: flex; align-items: center; gap: 0.45em; padding: 0.12em 0; }
@@ -2343,7 +2344,9 @@
 			const compta = (t) => triada === null || clauEtiqueta(t) === triada;
 
 			// de qui són els plats de les gràfiques: els teus, o els de l'amic del perfil obert
-			let mirant = null;   // { timers, shareLabels, buit }
+			let mirant = null;   // { timers, shareLabels, amagades, buit }
+			// les gràfiques que es veuen: les que ha triat l'amo de les dades (al perfil d'un amic, les seves)
+			const graficaAmagada = (g) => (mirant ? mirant.amagades : grafiquesAmagades).has(g);
 			const cronos = () => mirant ? mirant.timers : cronosFiltrats || totsElsCronos;
 
 			function mostraEstadistiques() {
@@ -2395,14 +2398,14 @@
 				const nomTriada = triada === null ? null : per.get(triada).nom;
 				// les gràfiques que s'han triat a la configuració (per defecte, totes)
 				const amaga = (id, si) => { $("bloc-" + id).hidden = si; return !si; };
-				if (amaga("temps", grafiquesAmagades.has("temps"))) { pintaComparacio(ini, fi, nom, nomTriada); pintaResum(ini, fi, nomTriada); }
-				const plats = amaga("plats", grafiquesAmagades.has("plats"));
-				const etiquetes = amaga("etiquetes", grafiquesAmagades.has("etiquetes") || (!!mirant && !mirant.shareLabels));
+				if (amaga("temps", graficaAmagada("temps"))) { pintaComparacio(ini, fi, nom, nomTriada); pintaResum(ini, fi, nomTriada); }
+				const plats = amaga("plats", graficaAmagada("plats"));
+				const etiquetes = amaga("etiquetes", graficaAmagada("etiquetes") || (!!mirant && !mirant.shareLabels));
 				document.querySelector(".quesitos").hidden = !plats && !etiquetes;
 				if (plats) pintaQuesitoPlats(ini, fi, nomTriada);
 				if (etiquetes) pintaQuesitoEtiquetes(ini, fi);
 				// a "sempre", el mapa de calor és el d'aquest any
-				if (amaga("calendari", grafiquesAmagades.has("calendari"))) pintaCalor(vista === "sempre" ? new Date().getFullYear() : ini.getFullYear(), nomTriada);
+				if (amaga("calendari", graficaAmagada("calendari"))) pintaCalor(vista === "sempre" ? new Date().getFullYear() : ini.getFullYear(), nomTriada);
 			}
 
 			// ---- gràfiques d'estadístiques (SVG fet a mà) ----
@@ -2493,16 +2496,17 @@
 			// `de(target)` diu quin element de la gràfica s'assenyala (o null); `mostra(element)` el mostra; `amaga()` ho treu tot
 			function bafaradesDe(svg, contenidor, de, mostra, amaga) {
 				let fixat = null;
-				const torna = () => fixat ? mostra(fixat) : amaga();
+				const torna = () => fixat != null ? mostra(fixat) : amaga();
 				svg.addEventListener("pointermove", (e) => {
 					if (e.pointerType !== "mouse") return;
 					const x = de(e.target);
-					x ? mostra(x) : torna();
+					x != null ? mostra(x) : torna();
 				});
 				svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") torna(); });
 				svg.addEventListener("click", (e) => {
+					// (null = res; un 0 sí que és un element: la primera porció d'un formatge)
 					const x = de(e.target);
-					if (!x || x === fixat) { fixat = null; return amaga(); }
+					if (x == null || x === fixat) { fixat = null; return amaga(); }
 					fixat = x;
 					mostra(x);
 				});
@@ -3047,7 +3051,7 @@
 					try { obert = await api("api/friends/" + encodeURIComponent(id)); }
 					catch (err) { return error(err.message); }
 					if (obert.shareStats) {
-						mirant = { timers: obert.timers, shareLabels: obert.shareLabels, buit: nomDe(f) + " encara no ha escalfat cap plat." };
+						mirant = { timers: obert.timers, shareLabels: obert.shareLabels, amagades: new Set(obert.hiddenCharts || []), buit: nomDe(f) + " encara no ha escalfat cap plat." };
 						despl = 0; triada = null; vistaTriada = false;
 						$("lloc-estad-amic").append($("bloc-estad"));
 						$("lloc-estad-amic").hidden = false;

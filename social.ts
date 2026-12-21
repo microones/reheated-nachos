@@ -401,6 +401,8 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
       id: f.id, name: f.name, nickname: nick(f.id), email: s.shareEmail ? f.email : null, avatar: avatarOf(f.id), friend: true,
       friendCount: q.friendCount.get(f.id)?.n ?? 0,
       shareStats: s.shareStats, shareLabels: s.shareLabels,
+      // the charts they chose to see are the ones everybody sees on their profile
+      hiddenCharts: themeOf(f.id).hiddenCharts,
       live: liveOf(f.id, s),
       timers: s.shareStats ? q.timers.all(f.id).map((t) => ({ ...t, label: s.shareLabels ? t.label : "" })) : null,
     });
