@@ -39,8 +39,35 @@ export const auth = betterAuth({
   database: db,
   baseURL: process.env.BETTER_AUTH_URL ?? `http://localhost:${PORT}`,
   basePath: `${BASE}/api/auth`,
-  // new accounts are closed for now; users are created with crea-usuari.ts
-  emailAndPassword: { enabled: true, disableSignUp: true },
+  // Anyone can sign up, but the account can't be used until the address is confirmed with the link
+  // emailed to it. The emails, their limits and the checks against bots are in correu.ts (loaded when
+  // needed: it uses this file's database). Admins can still create accounts (crea-usuari.ts, panel).
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
+    // the reset link lasts an hour and works once; using it signs the account out everywhere
+    resetPasswordTokenExpiresIn: 3600,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }, req) => (await import("./correu")).sendPasswordReset(user.email, user.name, url, req),
+    // signing up with an address that already has an account answers the same as a new one (nobody
+    // learns who has an account); the owner gets an email saying so
+    onExistingUserSignUp: async ({ user }, req) =>
+      (await import("./correu")).sendAlreadyRegistered(user.email, user.name, (process.env.BETTER_AUTH_URL ?? `http://localhost:${PORT}`) + BASE + "/", req),
+    // a password chosen through the emailed link counts as their own: no need to change it again
+    onPasswordReset: async ({ user }) => { await (await auth.$context).internalAdapter.updateUser(user.id, { mustChangePassword: false }); },
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    // signing in to an unconfirmed account sends the link again (within the limits)
+    sendOnSignIn: true,
+    autoSignInAfterVerification: true,
+    expiresIn: 86_400,
+    sendVerificationEmail: async ({ user, url }, req) => (await import("./correu")).sendVerification(user.email, user.name, url, req),
+  },
+  // the tokens of the links are kept hashed: someone who read the database couldn't use them
+  verification: { storeIdentifier: "hashed" },
   // limit requests per IP (Better Auth only does it by default when NODE_ENV=production);
   // sign-in gets a stricter built-in limit. nginx passes the visitor's IP in X-Forwarded-For.
   rateLimit: { enabled: true },
@@ -112,7 +139,8 @@ export async function createUserWithTempPassword(email: string, name = "", isAdm
   const user = await ctx.internalAdapter.createUser({
     email,
     name: name.trim().slice(0, 100) || email.split("@")[0] || email,
-    emailVerified: false,
+    // an admin creates it: the address counts as confirmed
+    emailVerified: true,
     mustChangePassword: true,
     isAdmin,
   }, { method: "admin" });

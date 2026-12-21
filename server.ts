@@ -1,4 +1,5 @@
 import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
+import { banIpByHand, check, clearMailConfig, ipOf, isBanned, logoFile, mailConfig, markSeen, modelMessage, overview, render, sendTest, setMailConfig, unbanIp, type Action } from "./correu";
 import { avatarApi, avatarImage, friendsApi, settingsApi } from "./social";
 import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries, stepsOf, tidySessions } from "./pomodoro";
 
@@ -217,7 +218,7 @@ type AdminUser = {
   avatar: number | null;
 };
 const listUsers = db.query<AdminUser, [number]>(`
-  SELECT u.id, u.email, u.name, u.createdAt, u.isAdmin, u.mustChangePassword,
+  SELECT u.id, u.email, u.name, u.createdAt, u.isAdmin, u.mustChangePassword, u.emailVerified,
          COUNT(t.id) AS plats,
          COALESCE(SUM(t.endedAt - t.startedAt), 0) AS totalMs,
          COALESCE(SUM(CASE WHEN t.startedAt >= ?1 THEN t.endedAt - t.startedAt END), 0) AS weekMs,
@@ -240,6 +241,38 @@ async function adminApi(req: Request, path: string): Promise<Response> {
   if (!me.isAdmin) return json({ error: "No tens permís" }, 403);
   if (me.mustChangePassword) return json({ error: "Abans has de canviar la contrasenya" }, 403);
 
+  // how the app is doing: visits, new accounts, emails, banned IPs (correu.ts)
+  if (req.method === "GET" && path === "/api/admin/overview") return json(overview());
+  if (req.method === "POST" && path === "/api/admin/ban") {
+    const { ip, hours } = await readBody(req);
+    try { banIpByHand(typeof ip === "string" ? ip : "", Number(hours)); return json({ ok: true }); }
+    catch (e) { return json({ error: (e as Error).message }, 400); }
+  }
+  // the sender of the emails: which address (never its password), set it, remove it, send the model to oneself
+  if (req.method === "GET" && path === "/api/admin/mail") return json(mailConfig());
+  if (req.method === "POST" && path === "/api/admin/mail") {
+    const { user, pass } = await readBody(req);
+    try { await setMailConfig(typeof user === "string" ? user : "", typeof pass === "string" ? pass : ""); return json(mailConfig()); }
+    catch (e) { return json({ error: (e as Error).message }, 400); }
+  }
+  if (req.method === "POST" && path === "/api/admin/mail/remove") { clearMailConfig(); return json(mailConfig()); }
+  const appUrl = (process.env.BETTER_AUTH_URL ?? `http://localhost:${PORT}`) + BASE + "/";
+  if (req.method === "POST" && path === "/api/admin/mail/test") {
+    try { await sendTest(me.email, me.name, appUrl); return json({ ok: true, to: me.email }); }
+    catch (e) { return json({ error: (e as Error).message }, 400); }
+  }
+  // the model as a page (the logo from the next route instead of the attachment)
+  if (req.method === "GET" && path === "/api/admin/mail/preview") {
+    const html = render(modelMessage(me.name, appUrl)).html.replace("cid:logo", `${BASE}/api/admin/mail/logo`);
+    return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  }
+  if (req.method === "GET" && path === "/api/admin/mail/logo") return new Response(logoFile(), { headers: { "content-type": "image/png" } });
+  if (req.method === "POST" && path === "/api/admin/unban") {
+    const { ip } = await readBody(req);
+    if (typeof ip !== "string" || ip.length > 100) return json({ error: "Falta la IP" }, 400);
+    unbanIp(ip);
+    return json({ ok: true });
+  }
   if (req.method === "GET" && path === "/api/admin/users") { advanceEveryone(); return json(listUsers.all(Date.now() - 7 * 86_400_000)); }
   if (req.method === "POST" && path === "/api/admin/users") {
     const { email, name } = await readBody(req);
@@ -379,6 +412,8 @@ async function timersApi(req: Request, path: string): Promise<Response> {
   if ((session.user as { mustChangePassword?: boolean }).mustChangePassword) {
     return json({ error: "Abans has de canviar la contrasenya" }, 403);
   }
+  // the app asks for its timers every time it opens: that's a visit (one a day per user, for the admin panel)
+  if (req.method === "GET" && path === "/api/timers") markSeen(userId);
   // a pomodoro going on: the blocks that have ended are saved and the next ones started before anything else
   advance(userId);
   // the series, if there is one: { blocks, blockMs, breakMs, done, label, food, breakEndsAt } (breakEndsAt: in a break)
@@ -607,6 +642,32 @@ async function demoSignIn(req: Request): Promise<Response> {
   }
 }
 
+// ---- before anything that sends email (correu.ts has the limits and the reasons) ----
+const SENDS_EMAIL: Record<string, Action> = {
+  "/api/auth/sign-up/email": "registre",
+  "/api/auth/request-password-reset": "recupera",
+  "/api/auth/send-verification-email": "reenvia",
+};
+// the forms send what's in their hidden field (only bots fill it in) in this header
+const TRAP_HEADER = "x-web";
+const same = () => json({ status: true });   // what a request that sends email answers when it worked
+async function guardEmail(req: Request, path: string): Promise<Response | null> {
+  const ip = ipOf(req);
+  if (isBanned(ip)) return json({ error: "No és possible ara mateix." }, 403);
+  const action = SENDS_EMAIL[path.replace(/\/$/, "")];
+  if (!action || req.method !== "POST") return null;
+  const body = await req.clone().json().catch(() => ({}));
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : undefined;
+  switch (check(ip, action, !!req.headers.get(TRAP_HEADER), email)) {
+    case null: return null;
+    // a bot: it believes it worked
+    case "parany": return same();
+    case "ban": return json({ error: "No és possible ara mateix." }, 403);
+    case "limit": return json({ error: "Massa intents. Torna-ho a provar demà." }, 429);
+    case "temporal": return json({ error: "Fes servir un correu que no sigui temporal." }, 400);
+  }
+}
+
 const page = Bun.file(new URL("./public/index.html", import.meta.url));
 
 Bun.serve({
@@ -620,6 +681,8 @@ Bun.serve({
     const path = full.slice(BASE.length);
     if (path.startsWith("/api/auth/")) {
       if (ACCOUNT_CHANGES.test(path) && (await isDemo(req))) return json({ error: "El compte demo no es pot modificar" }, 403);
+      const blocked = await guardEmail(withClientIp(req), path);
+      if (blocked) return blocked;
       return auth.handler(withClientIp(req));
     }
     if (path === "/demo" || path === "/demo/") return demoSignIn(req);

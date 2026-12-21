@@ -220,7 +220,9 @@
 			/* un correu llarg no cap en una línia del mòbil: es parteix on calgui, sense sortir del requadre */
 			#llista-enviades td:first-child, #llista-rebudes td:first-child { overflow-wrap: anywhere; width: 100%; }
 			#llista-enviades td.accions, #llista-rebudes td.accions { white-space: nowrap; }
-			.peu-login { margin-top: 1.6em; line-height: 1.5; }
+			.peu-login { margin-top: 1.6em; line-height: 1.8; }
+			/* fora de la vista (no display:none, que alguns bots se'l salten) */
+			.parany { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 			#avis-demo { margin: -0.6em 0 0; }
 			#avis-demo small { display: inline-block; border: 1px solid #bbb; padding: 0.1em 0.6em; }
 			table {
@@ -423,6 +425,31 @@
 			#usuaris td.accions button { white-space: nowrap; }
 			#cerca-usuari { width: 100%; margin: 0 0 0.4em; }
 			#resum-admin { margin: 0 0 0.6em; }
+			#xifres-admin { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5em; margin: 0.8em 0 0.4em; }
+			#xifres-admin > div { border: 1px solid #000; padding: 0.5em 0.6em; text-align: left; }
+			#xifres-admin strong { display: block; font-size: 1.5em; line-height: 1.2; white-space: nowrap; }
+			#xifres-admin small { color: #888; }
+			#xifres-admin .alerta strong { color: #f0302a; }
+			#detall-admin { text-align: left; }
+			#detall-admin summary { cursor: pointer; color: #888; }
+			#detall-admin h4 { margin: 1em 0 0.3em; font-size: 0.9em; font-weight: normal; color: #888; }
+			#detall-admin table { font-size: 0.9em; }
+			#detall-admin td, #detall-admin th { text-align: right; }
+			#detall-admin td:first-child, #detall-admin th:first-child { text-align: left; }
+			#detall-admin td, #detall-admin th { white-space: nowrap; }
+			.fila-admin { display: flex; flex-wrap: wrap; gap: 0.4em; justify-content: center; margin: 0.4em 0; }
+			.fila-admin input { flex: 1 1 12em; min-width: 0; }
+			.fila-admin select { font: inherit; padding: 0.3em; border: 1px solid #000; border-radius: 0; background: #fff; }
+			.botons-correu { margin: 0.3em 0; }
+			.boto-tick { padding: 0 0.6em; line-height: 0; }
+			.boto-tick svg { width: 1.1em; height: 1.1em; }
+			.vermell { color: #f0302a; }
+			#model-correu { width: 100%; height: 34em; border: 1px solid #bbb; margin-top: 0.4em; }
+			#xifres-admin small { line-height: 1.3; display: inline-block; }
+			@media (max-width: 600px) {
+				#xifres-admin { grid-template-columns: 1fr 1fr; }
+				#detall-admin table { display: block; overflow-x: auto; }
+			}
 			#usuaris .qui-usuari { display: flex; align-items: center; gap: 0.6em; }
 			#usuaris .qui-usuari > .foto, #usuaris .qui-usuari > .inicial { flex: none; }
 			#usuaris .dades-usuari { flex: 1; min-width: 0; }
@@ -616,7 +643,33 @@
 				<p><input name="password" type="password" placeholder="contrasenya" autocomplete="current-password" minlength="8" required></p>
 				<p><button id="boto-login">entra</button></p>
 			</form>
-			<p class="gris peu-login"><small>No tens usuari? <a href="demo">Prova la demo</a>. Si vols un usuari, sol·licita'l a <a href="mailto:yerayzalaya@gmail.com">yerayzalaya@gmail.com</a>.</small></p>
+			<!-- registre i "has oblidat la contrasenya?": el camp "web" és un parany (només l'omplen els bots) -->
+			<form id="form-registre" hidden>
+				<p><input name="nom" placeholder="nom" autocomplete="name" maxlength="100" required></p>
+				<p><input name="email" type="email" placeholder="correu" autocomplete="email" maxlength="200" required></p>
+				<p><input name="password" type="password" placeholder="contrasenya" autocomplete="new-password" minlength="8" maxlength="128" required></p>
+				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" maxlength="128" required></p>
+				<p class="parany" aria-hidden="true"><input name="web" tabindex="-1" autocomplete="off"></p>
+				<p><button>registra't</button></p>
+			</form>
+			<form id="form-recupera" hidden>
+				<p><input name="email" type="email" placeholder="correu" autocomplete="email" maxlength="200" required></p>
+				<p class="parany" aria-hidden="true"><input name="web" tabindex="-1" autocomplete="off"></p>
+				<p><button>envia l'enllaç</button></p>
+			</form>
+			<p class="gris peu-login"><small>
+				<span data-mode="entra"><button type="button" class="enllac" data-ves="recupera">has oblidat la contrasenya?</button><br>no tens compte? <button type="button" class="enllac" data-ves="registre">registra't</button> | <a href="demo">prova la demo</a></span>
+				<span data-mode="registre recupera" hidden>ja tens compte? <button type="button" class="enllac" data-ves="entra">entra</button></span>
+			</small></p>
+		</section>
+
+		<!-- l'enllaç del correu per canviar la contrasenya porta aquí (?token=...) -->
+		<section id="vista-nova-contrasenya" hidden>
+			<form id="form-nova-contrasenya">
+				<p><input name="nova" type="password" placeholder="contrasenya nova" autocomplete="new-password" minlength="8" maxlength="128" required></p>
+				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" maxlength="128" required></p>
+				<p><button>desa-la</button></p>
+			</form>
 		</section>
 
 		<section id="vista-contrasenya" hidden>
@@ -633,6 +686,31 @@
 		<section id="vista-admin" hidden>
 			<p style="text-align: left"><button type="button" class="enllac" id="tanca-admin">← torna a l'app</button></p>
 			<h2>panell d'admin</h2>
+
+			<!-- el més important, en quatre xifres; el detall, plegat -->
+			<div id="xifres-admin"></div>
+			<details id="detall-admin">
+				<summary>detall</summary>
+				<div id="detall-admin-cos"></div>
+			</details>
+
+			<!-- qui envia els correus: una adreça de Gmail i la seva contrasenya d'aplicació (que no es torna a mostrar mai) -->
+			<h3>correu</h3>
+			<p id="estat-correu"></p>
+			<form id="form-correu" class="fila-admin">
+				<input name="user" type="email" placeholder="adreça de Gmail" autocomplete="off" maxlength="200" required>
+				<input name="pass" type="password" placeholder="contrasenya d'aplicació" autocomplete="new-password" maxlength="100">
+				<button class="boto-tick" title="desa" aria-label="desa"><svg viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="square" aria-hidden="true"><path d="M2.5 8.5l3.5 3.5 7.5-8"/></svg></button>
+			</form>
+			<p class="botons-correu"><button type="button" class="enllac" id="veure-model">mira el model</button> | <button type="button" class="enllac" id="prova-correu">envia-me'l</button> | <button type="button" class="enllac" id="treu-correu">treu el remitent</button></p>
+			<iframe id="model-correu" title="el correu model" hidden></iframe>
+
+			<h3>bloqueja una IP</h3>
+			<form id="form-ban" class="fila-admin">
+				<input name="ip" placeholder="IP" maxlength="45" required inputmode="decimal" autocomplete="off">
+				<select name="hours"><option value="24">24 hores</option><option value="168">una setmana</option><option value="0">un any</option></select>
+				<button>bloqueja</button>
+			</form>
 
 			<h3>crea un usuari</h3>
 			<form id="form-nou-usuari">
@@ -975,6 +1053,8 @@
 
 			const missatges = {
 				INVALID_EMAIL_OR_PASSWORD: "El correu o la contrasenya no són correctes.",
+				EMAIL_NOT_VERIFIED: "Encara no has confirmat el correu: t'hi hem tornat a enviar l'enllaç.",
+				INVALID_TOKEN: "L'enllaç ha caducat o ja s'ha fet servir.",
 				INVALID_EMAIL: "El correu no és vàlid.",
 				USER_ALREADY_EXISTS: "Ja hi ha un compte amb aquest correu.",
 				USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Ja hi ha un compte amb aquest correu.",
@@ -1115,7 +1195,7 @@
 			let contrasenyaLogin = null;
 
 			function mostraVista(nom) {
-				for (const v of ["login", "contrasenya", "app", "admin", ...PAGINES]) $("vista-" + v).hidden = v !== nom;
+				for (const v of ["login", "contrasenya", "nova-contrasenya", "app", "admin", ...PAGINES]) $("vista-" + v).hidden = v !== nom;
 			}
 
 			async function inicia() {
@@ -1151,7 +1231,7 @@
 				} else {
 					$("qui").hidden = true;
 					$("avis-demo").hidden = true;
-					mostraVista("login");
+					mostraVista(tokenContrasenya ? "nova-contrasenya" : "login");
 					atura();
 				}
 			}
@@ -1164,7 +1244,7 @@
 				$("admin-estat").textContent = "";
 				mostraVista("admin");
 				atura();
-				await carregaUsuaris().catch((err) => error(err.message));
+				await Promise.all([carregaUsuaris(), carregaEstat(), carregaCorreu()]).catch((err) => error(err.message));
 			};
 			$("tanca-admin").onclick = () => { error(); inicia(); };
 
@@ -1185,6 +1265,82 @@
 				if (dies === 1) return "ahir";
 				if (dies < 31) return "fa " + dies + " dies";
 				return new Date(ms).toLocaleDateString("ca", { day: "numeric", month: "short", year: "numeric" });
+			}
+
+			// ---- correu: qui envia, el model, i bloquejar IP a mà ----
+			async function carregaCorreu(c) {
+				c = c || await api("api/admin/mail");
+				const ON = { panell: "configurat al panell", env: "configurat al .env del servidor" };
+				$("estat-correu").replaceChildren(...(c.configured
+					? ["envia ", el("strong", {}, c.user), el("span", { className: "gris" }, " | " + ON[c.from])]
+					: [el("span", { className: "vermell" }, c.broken ? "el remitent desat ja no es pot llegir: torna'l a posar" : "cap remitent: no s'envia cap correu")]));
+				const f = $("form-correu");
+				if (!f.user.value) f.user.value = c.user;
+				f.pass.placeholder = c.from === "panell" ? "contrasenya d'aplicació (la mateixa si no l'escrius)" : "contrasenya d'aplicació";
+				f.pass.required = c.from !== "panell";
+				$("treu-correu").hidden = c.from !== "panell";
+				$("treu-correu").previousSibling.textContent = c.from === "panell" ? " | " : "";
+			}
+			$("form-correu").onsubmit = async (e) => {
+				e.preventDefault();
+				const f = e.target, b = f.querySelector("button");
+				error(); b.disabled = true;
+				try { await carregaCorreu(await api("api/admin/mail", { user: f.user.value, pass: f.pass.value })); f.pass.value = ""; avis("Remitent desat: Gmail l'ha acceptat."); }
+				catch (err) { error(err.message); }
+				b.disabled = false;
+			};
+			$("veure-model").onclick = () => {
+				const fr = $("model-correu");
+				fr.hidden = !fr.hidden;
+				if (!fr.hidden && !fr.src) fr.src = "api/admin/mail/preview";
+			};
+			$("prova-correu").onclick = async () => {
+				error();
+				try { const r = await api("api/admin/mail/test", {}); avis("Enviat a " + r.to + "."); await carregaEstat(); }
+				catch (err) { error(err.message); }
+			};
+			$("treu-correu").onclick = async () => {
+				if (!confirm("Treure el remitent? No s'enviarà cap correu fins que en posis un altre.")) return;
+				try { $("form-correu").user.value = ""; await carregaCorreu(await api("api/admin/mail/remove", {})); await carregaEstat(); }
+				catch (err) { error(err.message); }
+			};
+			$("form-ban").onsubmit = async (e) => {
+				e.preventDefault();
+				const f = e.target;
+				error();
+				try { await api("api/admin/ban", { ip: f.ip.value.trim(), hours: Number(f.hours.value) }); f.reset(); await carregaEstat(); avis("IP bloquejada."); }
+				catch (err) { error(err.message); }
+			};
+
+			// ---- estat de l'app: qui hi entra, comptes nous, correus, IP bloquejades ----
+			async function carregaEstat() {
+				const e = await api("api/admin/overview");
+				const set = e.dies.slice(0, 7), suma = (k, dies = set) => dies.reduce((n, d) => n + d[k], 0);
+				const xifra = (valor, nom, detall, alerta) => el("div", { className: alerta ? "alerta" : "" }, el("strong", {}, valor), el("small", {}, nom), ...(detall ? [el("br"), el("small", {}, detall)] : []));
+				const nous = suma("nous");
+				$("xifres-admin").replaceChildren(
+					xifra(String(e.actius7), "han entrat en 7 dies", e.actius30 + " en 30 dies"),
+					xifra(String(nous), "comptes nous en 7 dies", e.senseVerificar ? e.senseVerificar + " sense confirmar" : ""),
+					xifra(e.correus24h + "/" + e.limitDiari, "correus en 24 h", e.smtp ? "" : "sense SMTP", e.correus24h >= e.limitDiari * 0.8 || !e.smtp),
+					xifra(String(e.bloquejades.length), "IP bloquejades", suma("rebutjats") + " intents rebutjats en 7 dies", e.bloquejades.length > 0));
+				const dia = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("ca", { weekday: "short", day: "numeric", month: "numeric" });
+				const quan = (ms) => new Date(ms).toLocaleString("ca", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+				const taula = (caps, files, classe = "") => el("table", { className: classe }, el("thead", {}, el("tr", {}, ...caps.map((c) => el("th", {}, c)))),
+					el("tbody", {}, ...files.map((f) => el("tr", {}, ...f.map((c) => el("td", {}, c instanceof Node ? c : String(c)))))));
+				const NOMS_CORREU = { verificacio: "confirmar el correu", contrasenya: "canviar la contrasenya", "ja-existeix": "ja tens compte", alerta: "alertes", prova: "proves" };
+				const RESULTATS = { limit: "massa intents", parany: "camp parany", ban: "IP bloquejada", temporal: "correu temporal" };
+				$("detall-admin-cos").replaceChildren(
+					el("h4", {}, "per dia (14 dies)"),
+					taula(["", "entrats", "nous", "confirmats", "correus", "retinguts", "rebutjats"],
+						// (només els dies en què ha passat alguna cosa)
+						e.dies.filter((d) => d.actius + d.nous + d.correus + d.retinguts + d.rebutjats).map((d) => [dia(d.day), d.actius, d.nous, d.verificats, d.correus, d.retinguts, d.rebutjats]), "taula-dies"),
+					el("h4", {}, "correus en 30 dies"),
+					e.perTipus.length ? taula(["", ""], e.perTipus.map((t) => [NOMS_CORREU[t.kind] || t.kind, t.n])) : el("p", { className: "gris" }, "cap"),
+					el("h4", {}, "IP bloquejades"),
+					e.bloquejades.length ? taula(["", "motiu", "fins", ""], e.bloquejades.map((b) => [el("span", { className: "ip" }, b.ip), b.reason, quan(b.until),
+						icona(NO, "desbloqueja-la", async () => { try { await api("api/admin/unban", { ip: b.ip }); await carregaEstat(); } catch (err) { error(err.message); } })])) : el("p", { className: "gris" }, "cap"),
+					el("h4", {}, "darrers intents rebutjats"),
+					e.intents.length ? taula(["", "IP", "", ""], e.intents.map((i) => [quan(i.at), el("span", { className: "ip" }, i.ip), i.action, RESULTATS[i.outcome] || i.outcome])) : el("p", { className: "gris" }, "cap"));
 			}
 
 			let usuaris = [];
@@ -1232,6 +1388,7 @@
 					const marques = [];
 					if (u.isAdmin) marques.push(el("span", { className: "marca" }, "admin"));
 					if (u.email === "demo@microones.cat") marques.push(el("span", { className: "marca" }, "demo"));
+					if (!u.emailVerified) marques.push(el("span", { className: "marca", title: "encara no ha confirmat el correu" }, "sense confirmar"));
 					if (u.mustChangePassword) marques.push(el("span", { className: "marca vermella", title: "encara ha de canviar la contrasenya provisional" }, "provisional"));
 					// la foto (o la inicial), el nom i, a sota, el correu i les xifres
 					const mida = 32;
@@ -1296,12 +1453,86 @@
 				} catch (err) { error(err.message); }
 			};
 
+			// ---- registre i contrasenya oblidada ----
+			// entra | registre | recupera: el mateix lloc, amb un formulari o un altre
+			function modeLogin(mode) {
+				$("form-login").hidden = mode !== "entra";
+				$("form-registre").hidden = mode !== "registre";
+				$("form-recupera").hidden = mode !== "recupera";
+				for (const x of document.querySelectorAll(".peu-login [data-mode]")) x.hidden = !x.dataset.mode.split(" ").includes(mode);
+				const f = { entra: "form-login", registre: "form-registre", recupera: "form-recupera" }[mode];
+				// el correu ja escrit passa d'un formulari a l'altre
+				const escrit = [...document.querySelectorAll('#vista-login input[name="email"]')].map((x) => x.value).find((v) => v);
+				if (escrit && !$(f).email.value) $(f).email.value = escrit;
+				$(f).querySelector("input").focus();
+			}
+			for (const b of document.querySelectorAll("[data-ves]")) b.onclick = () => { error(); modeLogin(b.dataset.ves); };
+			// els que envien correu: el que hi hagi al camp parany va en una capçalera (el servidor bloqueja la IP)
+			async function apiParany(path, body, parany) {
+				const res = await fetch(path, { method: "POST", credentials: "same-origin",
+					headers: { "content-type": "application/json", ...(parany ? { "x-web": parany } : {}) }, body: JSON.stringify(body) });
+				const data = await res.json().catch(() => null);
+				if (!res.ok) throw new Error((data && (missatges[data.code] || data.error || data.message)) || "Hi ha hagut un error (" + res.status + ")");
+				return data;
+			}
+			const aqui = () => location.pathname.replace(/[^/]*$/, "");   // /app/
+			$("form-registre").onsubmit = async (e) => {
+				e.preventDefault();
+				const f = e.target;
+				error();
+				if (f.password.value !== f.repeteix.value) return error("Les dues contrasenyes no coincideixen.");
+				try {
+					await apiParany("api/auth/sign-up/email", { name: f.nom.value.trim(), email: f.email.value.trim(), password: f.password.value, callbackURL: aqui() }, f.web.value);
+					// la mateixa resposta tant si el correu ja té compte com si no
+					f.reset();
+					modeLogin("entra");
+					avis("T'hem enviat un correu per confirmar l'adreça.");
+				} catch (err) { error(err.message); }
+			};
+			$("form-recupera").onsubmit = async (e) => {
+				e.preventDefault();
+				const f = e.target;
+				error();
+				try {
+					await apiParany("api/auth/request-password-reset", { email: f.email.value.trim(), redirectTo: aqui() }, f.web.value);
+					f.reset();
+					modeLogin("entra");
+					avis("Si hi ha un compte amb aquest correu, t'hi hem enviat un enllaç per canviar la contrasenya.");
+				} catch (err) { error(err.message); }
+			};
+			// en tornar dels enllaços del correu: ?token=... (contrasenya nova) o ?error=... (enllaç caducat)
+			const tornada = new URLSearchParams(location.search);
+			let tokenContrasenya = tornada.get("token");
+			if (tornada.has("token") || tornada.has("error")) {
+				history.replaceState(null, "", location.pathname + location.hash);
+				if (tornada.get("error")) setTimeout(() => error(missatges.INVALID_TOKEN));
+			}
+			$("form-nova-contrasenya").onsubmit = async (e) => {
+				e.preventDefault();
+				const f = e.target;
+				error();
+				if (f.nova.value !== f.repeteix.value) return error("Les dues contrasenyes no coincideixen.");
+				try {
+					await api("api/auth/reset-password", { newPassword: f.nova.value, token: tokenContrasenya });
+					tokenContrasenya = null;
+					f.reset();
+					await inicia();
+					modeLogin("entra");
+					avis("Contrasenya canviada. Ja pots entrar.");
+				} catch (err) {
+					error(err.message);
+					// l'enllaç ja no serveix: se n'ha de demanar un altre
+					if (/caducat/.test(err.message)) { tokenContrasenya = null; await inicia(); modeLogin("recupera"); error(err.message); }
+				}
+			};
+
 			$("form-login").onsubmit = async (e) => {
 				e.preventDefault();
 				const f = e.target;
 				error();
 				try {
-					await api("api/auth/sign-in/email", { email: f.email.value, password: f.password.value });
+					// (si el correu no està confirmat, el servidor hi torna a enviar l'enllaç, que ha de tornar aquí)
+					await api("api/auth/sign-in/email", { email: f.email.value, password: f.password.value, callbackURL: aqui() });
 					contrasenyaLogin = f.password.value;
 					f.reset();
 					await inicia();

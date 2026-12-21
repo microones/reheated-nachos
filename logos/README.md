@@ -29,3 +29,5 @@ Georgia Bold (la del títol de la pàgina), convertida a traços dins dels SVG, 
 ```bash
 python3 logos/genera.py .
 ```
+
+- `correu-logo.png`: la capçalera dels correus (600 px d'ample, es mostra a 300), feta a partir de `logo-complet-fons-blanc.png`.

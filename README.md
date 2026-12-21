@@ -132,7 +132,18 @@ bun run server.ts        # http://localhost:3002/app/
 - En producció corre amb pm2 i nginx hi envia `/app` (vegeu `nginx-app.conf`). Cal que nginx passi la IP real a `X-Forwarded-For`, que es fa servir per limitar els intents de login.
 
 ### Usuaris
-El registre és tancat. Els comptes es creen des del panell d'admin (si ets admin, clicant el teu correu a baix de tot) o al servidor:
+Qualsevol es pot registrar des de la pàgina d'entrada ("no tens compte? registra't": nom, correu i contrasenya dues vegades). El compte no es pot fer servir fins que es confirma el correu amb l'enllaç que s'hi envia; l'enllaç obre la sessió directament. Si s'intenta entrar sense haver-lo confirmat, s'hi torna a enviar. "Has oblidat la contrasenya?" envia un enllaç per triar-ne una de nova (és a `/app/?token=...`); fer-lo servir tanca totes les sessions del compte.
+
+Tot el correu és a `correu.ts`:
+
+- **Remitent**: una adreça de Gmail amb una contrasenya d'aplicació, que es posa al panell d'admin (apartat "correu"). La contrasenya es desa a la DB xifrada amb `BETTER_AUTH_SECRET` (AES-256-GCM) i el panell no la torna a mostrar mai: només diu quina adreça envia. Abans de desar-la es comprova amb Gmail. Si no n'hi ha cap al panell, es fan servir `SMTP_USER` i `SMTP_PASS` de `.env`, si hi són. Sense cap remitent, en desenvolupament els correus surten al registre del servidor (amb els enllaços), i en producció no s'envia res.
+- **Model**: tots els correus tenen el logo a dalt (`logos/correu-logo.png`, adjunt dins el correu, sense carregar res de fora), el text, un botó vermell amb l'enllaç i l'enllaç escrit per si el botó no funciona; i la mateixa versió en text pla. Al panell, "mira el model" el mostra i "envia-me'l" te l'envia.
+- **Enllaços**: d'un sol ús i amb caducitat (24 hores per confirmar el correu, una hora per a la contrasenya). Els de la contrasenya es desen a la DB xifrats (hash); els de confirmar el correu són signats i no es desen.
+- **No es revela qui té compte**: registrar-se amb un correu que ja en té respon igual que un de nou (i a l'amo li arriba un correu que li ho diu), i demanar la contrasenya d'un correu desconegut respon igual que un de conegut.
+- **Límits**: com a molt 3 correus al dia a una mateixa adreça; 10 peticions que envien correu al dia per IP; 400 correus al dia en total (Gmail en deixa uns 500). En passar del 80 %, s'envia una alerta al remitent (un cop al dia). El que passa dels límits no s'envia, però la resposta és la mateixa.
+- **Bots**: els formularis tenen un camp amagat que només omplen els bots; la IP que l'omple queda bloquejada 24 hores (i se li respon com si hagués anat bé). També es bloqueja la IP que fa més de 30 peticions que envien correu en una hora. Una IP bloquejada no pot fer res d'entrar, registrar-se ni de contrasenyes. No es poden fer servir correus d'un sol ús (mailinator i companyia).
+
+Els comptes que ja existien abans del registre es van marcar com a confirmats, i els que crea un admin també ho estan. Els admins també poden crear comptes des del panell d'admin (si ets admin, clicant el teu correu a baix de tot) o al servidor:
 
 ```bash
 bun run crea-usuari.ts [--admin] correu@exemple.cat "Nom"
@@ -140,7 +151,9 @@ bun run crea-usuari.ts [--admin] correu@exemple.cat "Nom"
 
 Cada compte nou rep una contrasenya aleatòria que s'ha de canviar en entrar per primer cop.
 
-El panell d'admin mostra un resum (usuaris, actius en 7 dies, temps de tots en 7 dies, qui escalfa ara) i, per a cada usuari, el temps dels últims 7 dies i el total, el darrer plat, quants plats i amics té, quan es va donar d'alta i quan va entrar per últim cop. Hi ha un cercador per correu o nom, i els que escalfen ara surten primer. Mai hi surten comentaris, valoracions ni etiquetes. La contrasenya provisional es pot copiar amb un botó. Al mòbil, cada usuari és una targeta.
+A dalt de tot, el panell d'admin mostra l'estat de l'app en quatre xifres: quanta gent hi ha entrat en 7 i 30 dies (obrir l'app compta, encara que no s'escalfi res; es desa un cop per usuari i dia), comptes nous en 7 dies (i quants no han confirmat el correu), correus enviats en 24 hores comparats amb el límit (en vermell si s'hi acosta o si no hi ha remitent) i IP bloquejades. El desplegable "detall" té els dies amb activitat dels últims 14 (entrats, comptes nous, confirmats, correus enviats, retinguts pels límits i intents rebutjats), els correus de 30 dies per tipus, les IP bloquejades (la creu en desbloqueja una) i els darrers intents rebutjats. Sota, l'apartat "correu" (el remitent i el model) i "bloqueja una IP" (24 hores, una setmana o un any). Als usuaris que no han confirmat el correu hi surt "sense confirmar".
+
+El panell d'admin mostra també un resum (usuaris, actius en 7 dies, temps de tots en 7 dies, qui escalfa ara) i, per a cada usuari, el temps dels últims 7 dies i el total, el darrer plat, quants plats i amics té, quan es va donar d'alta i quan va entrar per últim cop. Hi ha un cercador per correu o nom, i els que escalfen ara surten primer. Mai hi surten comentaris, valoracions ni etiquetes. La contrasenya provisional es pot copiar amb un botó. Al mòbil, cada usuari és una targeta.
 
 A cada usuari hi surt la seva foto de perfil (o la inicial), i "edita" permet canviar-ne el nom i el correu a la mateixa fila (`POST /api/admin/users/<id>/edit`). El correu no pot ser d'un altre usuari (sense mirar majúscules), i les sol·licituds d'amistat que tenia pendents al correu antic passen al nou. El compte demo i els comptes eliminats no es poden editar.
 
