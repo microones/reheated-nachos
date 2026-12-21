@@ -15,6 +15,29 @@ const NOT_FOR_DEMO = ["amics", "configuracio", "canvia-contrasenya"];
 // (importId and its unique index stay: they belong to the timers imported earlier from focus-backup files)
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS timer_user_import ON timer (userId, importId) WHERE importId IS NOT NULL");
 
+// ---- dishes "unlocked" by each user: the ones they have ever heated (a finished timer of that dish) ----
+// In the selector of the main page they show in colour; the others, in black and white. Kept in a
+// table of their own, filled by the database itself whenever a timer is saved (whatever saves it:
+// stop, a pomodoro block, an import), so nobody has to look through the timers. Deleting the timers
+// doesn't lock the dish again. When it was created, it was filled with what everybody had heated.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS unlocked_food (
+    userId     TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    food       TEXT    NOT NULL,
+    unlockedAt INTEGER NOT NULL,
+    PRIMARY KEY (userId, food)
+  );
+  CREATE TRIGGER IF NOT EXISTS unlock_on_insert AFTER INSERT ON timer WHEN NEW.endedAt IS NOT NULL
+  BEGIN INSERT OR IGNORE INTO unlocked_food (userId, food, unlockedAt) VALUES (NEW.userId, NEW.food, NEW.endedAt); END;
+  CREATE TRIGGER IF NOT EXISTS unlock_on_end AFTER UPDATE OF endedAt ON timer WHEN NEW.endedAt IS NOT NULL
+  BEGIN INSERT OR IGNORE INTO unlocked_food (userId, food, unlockedAt) VALUES (NEW.userId, NEW.food, NEW.endedAt); END;
+`);
+if (!db.query<{ one: number }, []>("SELECT 1 AS one FROM unlocked_food LIMIT 1").get()) {
+  db.exec(`INSERT OR IGNORE INTO unlocked_food (userId, food, unlockedAt)
+           SELECT userId, food, MIN(endedAt) FROM timer WHERE endedAt IS NOT NULL GROUP BY userId, food`);
+}
+const unlockedOf = db.query<{ food: string }, [string]>("SELECT food FROM unlocked_food WHERE userId = ?");
+
 type Timer = { id: number; label: string; startedAt: number; endedAt: number | null };
 // finished timers in the list also carry their private Markdown comment and their rating (1-5)
 type Finished = Timer & { food: string; comment: string; rating: number | null };
@@ -336,7 +359,8 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const sum = db.query<{ n: number; ms: number | null }, (string | number)[]>(
       `SELECT COUNT(*) AS n, SUM(ms) AS ms FROM ${ITEMS} ${where}`).get(...args);
     const last = q.last.get(userId);
-    return json({ running: q.running.get(userId), pomodoro: pomodoro(), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0 });
+    return json({ running: q.running.get(userId), pomodoro: pomodoro(), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
+      unlocked: unlockedOf.all(userId).map((u) => u.food) });
   }
   if (req.method === "POST" && path === "/api/timers/start") {
     if (q.running.get(userId) || pomodoro()) return json({ error: "Ja hi ha un cronòmetre en marxa" }, 409);

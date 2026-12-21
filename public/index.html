@@ -1215,15 +1215,28 @@
 			const menjarDe = (id) => MENJARS.find((x) => x.id === id) || MENJARS[0];
 			// es recorda l'últim menjar triat en aquest dispositiu
 			let menjar = menjarDe(localStorage.getItem("menjar")).id;
+			// plats desbloquejats: els que ja has escalfat alguna vegada surten en color al selector; els altres,
+			// en blanc i negre, per descobrir. Ho diu el servidor; aquí es recorda per pintar-ho bé abans que respongui
+			let desbloquejats = new Set();
+			try { desbloquejats = new Set(JSON.parse(localStorage.getItem("desbloquejats")) || []); } catch {}
+			const iconaSelector = (m) => (desbloquejats.has(m.id) ? m.color : m.icona);
+			function desaDesbloquejats(llista) {
+				const nous = new Set(llista);
+				if (nous.size === desbloquejats.size && [...nous].every((x) => desbloquejats.has(x))) return;
+				desbloquejats = nous;
+				localStorage.setItem("desbloquejats", JSON.stringify(llista));
+				triaMenjar(menjar);
+			}
+
 			function triaMenjar(id, recorda) {
 				menjar = menjarDe(id).id;
 				if (recorda) localStorage.setItem("menjar", menjar);
 				const m = menjarDe(menjar);
 				mostraConfigPomodoro();
-				$("menjar").querySelector("img").src = m.icona;
+				$("menjar").querySelector("img").src = iconaSelector(m);
 				$("menjar").querySelector("span").textContent = m.nom;
 				$("menjars").replaceChildren(...MENJARS.map((x) => {
-					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: x.icona, alt: "" }), x.nom);
+					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom);
 					li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); };
 					return li;
 				}));
@@ -1778,10 +1791,11 @@
 				// amb filtres, les gràfiques es fan només amb els plats que hi passen (totsElsCronos són sempre tots:
 				// en surten les etiquetes del filtre i el que compten els amics)
 				const filtre = parametresFiltres();
-				const [{ running, pomodoro: serie, recent, last, total, totalMs }, tots, filtrats] = await Promise.all([
+				const [{ running, pomodoro: serie, recent, last, total, totalMs, unlocked }, tots, filtrats] = await Promise.all([
 					api("api/timers?limit=" + quants + "&sort=" + ordre.col + "&dir=" + ordre.dir + "&" + filtre), api("api/timers/all"),
 					filtre.size ? api("api/timers/all?" + filtre) : null]);
 				cronosFiltrats = filtrats;
+				desaDesbloquejats(unlocked || []);
 				enMarxa = running;
 				pomodoro = serie;
 				if (!running && !serie) $("etiqueta").value = "";
