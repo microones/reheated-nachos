@@ -10,7 +10,7 @@ const OLD_BASE = "/demo";
 const FOODS = ["natxos", POMODORO_FOOD, POPCORN_FOOD];
 // sections of the app, each at /app/<name>: same page, the browser shows the matching view.
 // To add one: put its name here, and a <section id="vista-<name>"> plus an entry in APARTATS in index.html
-const SECTIONS = ["estadistiques", "amics", "configuracio", "canvia-contrasenya"];
+const SECTIONS = ["estadistiques", "amics", "configuracio", "canvia-contrasenya", "admin"];
 // sections the demo account doesn't have (it is shared by every visitor)
 const NOT_FOR_DEMO = ["amics", "configuracio", "canvia-contrasenya"];
 // (importId and its unique index stay: they belong to the timers imported earlier from focus-backup files)
@@ -703,6 +703,9 @@ Bun.serve({
       const session = await auth.api.getSession({ headers: req.headers });
       if (!session) return Response.redirect(`${BASE}/`, 302);
       if (NOT_FOR_DEMO.includes(section) && session.user.email === DEMO_EMAIL) return Response.redirect(`${BASE}/`, 302);
+      // the admin panel, only for admins (who have already chosen their own password)
+      const me = session.user as typeof session.user & { isAdmin?: boolean; mustChangePassword?: boolean };
+      if (section === "admin" && (!me.isAdmin || me.mustChangePassword)) return Response.redirect(`${BASE}/`, 302);
       if (path.endsWith("/")) return Response.redirect(`${BASE}/${section}`, 301);
       return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
     }

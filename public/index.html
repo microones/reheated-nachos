@@ -726,7 +726,7 @@
 		</section>
 
 		<section id="vista-admin" hidden>
-			<p style="text-align: left"><button type="button" class="enllac" id="tanca-admin">← torna a l'app</button></p>
+			<p style="text-align: left"><a href="./">← torna a l'app</a></p>
 			<h2>panell d'admin</h2>
 
 			<!-- el més important, en quatre xifres; el detall, plegat -->
@@ -1090,7 +1090,7 @@
 		</section>
 
 		<div id="qui" hidden>
-			<p><span id="foto-meva"></span><span class="gris" id="correu"></span><button type="button" class="enllac gris" id="correu-admin" title="panell d'admin" hidden></button> | <button class="enllac" id="sortir">surt</button></p>
+			<p><span id="foto-meva"></span><span class="gris" id="correu"></span><a class="gris" id="correu-admin" href="admin" title="panell d'admin" hidden></a> | <button class="enllac" id="sortir">surt</button></p>
 		</div>
 
 		<script>
@@ -1149,7 +1149,7 @@
 			// ---- pàgines: la principal (amb estadístiques i amics desplegables), la configuració i el perfil d'un amic ----
 			// cadascuna és a /app/<ruta> (el servidor serveix aquesta mateixa pàgina): un <section id="vista-<ruta>">
 			// i la ruta a SECTIONS de server.ts
-			const PAGINES = ["amics", "configuracio", "canvia-contrasenya"];
+			const PAGINES = ["amics", "configuracio", "canvia-contrasenya", "admin"];
 			const CONFIGURACIO = { ruta: "configuracio", nom: "configuració",
 				icona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>' };
 			// les adreces d'abans (/app/estadistiques, /app/amics) porten a la principal amb l'apartat obert;
@@ -1293,7 +1293,7 @@
 			let contrasenyaLogin = null;
 
 			function mostraVista(nom) {
-				for (const v of ["login", "contrasenya", "nova-contrasenya", "app", "admin", ...PAGINES]) $("vista-" + v).hidden = v !== nom;
+				for (const v of ["login", "contrasenya", "nova-contrasenya", "app", ...PAGINES]) $("vista-" + v).hidden = v !== nom;
 			}
 
 			async function inicia() {
@@ -1315,6 +1315,8 @@
 						return;
 					}
 					contrasenyaLogin = null;   // ja no cal: no la guardem més del necessari
+					// (el servidor ja no serveix /app/admin a qui no és admin; per si de cas)
+					if (apartat === "admin" && !s.user.isAdmin) { apartat = ""; history.replaceState(null, "", "./"); }
 					// amics i configuració no hi són al compte demo (és compartit per tothom)
 					$("apartats").hidden = esDemo();
 					$("apartat-amics").hidden = esDemo();
@@ -1326,6 +1328,7 @@
 					if (esDemo()) { if (temaActual.tema !== VERMELL || temaActual.mantenir) aplicaTema(VERMELL, false); }
 					else api("api/account/settings").then((c) => { recordaGrafiques(c.hiddenCharts); recordaTema(c.theme, c.keepIcon); if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon); }).catch(() => {});
 					if (apartat === "configuracio") await carregaConfiguracio().catch((err) => error(err.message));
+					if (apartat === "admin") await carregaAdmin();
 				} else {
 					$("qui").hidden = true;
 					$("avis-demo").hidden = true;
@@ -1337,14 +1340,11 @@
 			// ---- panell d'admin ----
 			let soc = null;   // usuari de la sessió
 
-			$("correu-admin").onclick = async () => {
-				error();
+			// és a /app/admin (el servidor no la serveix a qui no és admin): s'hi arriba clicant el correu
+			async function carregaAdmin() {
 				$("admin-estat").textContent = "";
-				mostraVista("admin");
-				atura();
 				await Promise.all([carregaUsuaris(), carregaEstat(), carregaCorreu()]).catch((err) => error(err.message));
-			};
-			$("tanca-admin").onclick = () => { error(); inicia(); };
+			}
 
 			// mostra una contrasenya provisional perquè es pugui copiar i passar
 			function mostraContrasenya(text, email, password) {

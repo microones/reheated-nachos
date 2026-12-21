@@ -115,6 +115,7 @@ Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (
 | `/app/amics?amic=<id>` | el perfil d'un amic |
 | `/app/configuracio` | foto i nom, què veuen els teus amics, notificacions, exportar les dades i l'enllaç per canviar la contrasenya |
 | `/app/canvia-contrasenya` | canvi de contrasenya |
+| `/app/admin` | el panell d'admin (només per als admins; als altres, el servidor els porta a `/app/`). S'hi arriba clicant el teu correu a baix de tot, i es pot desar a les adreces d'interès |
 | `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
 | `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss), `durada_segons`, `valoracio` (1-5, buida si no se n'ha fet) i `comentari` (el markdown tal qual) |
 
@@ -143,7 +144,7 @@ Tot el correu és a `correu.ts`:
 - **Límits**: com a molt 3 correus al dia a una mateixa adreça; 10 peticions que envien correu al dia per IP; 400 correus al dia en total (Gmail en deixa uns 500). En passar del 80 %, s'envia una alerta al remitent (un cop al dia). El que passa dels límits no s'envia, però la resposta és la mateixa.
 - **Bots**: els formularis tenen un camp amagat que només omplen els bots; la IP que l'omple queda bloquejada 24 hores (i se li respon com si hagués anat bé). També es bloqueja la IP que fa més de 30 peticions que envien correu en una hora. Una IP bloquejada no pot fer res d'entrar, registrar-se ni de contrasenyes. No es poden fer servir correus d'un sol ús (mailinator i companyia).
 
-Els comptes que ja existien abans del registre es van marcar com a confirmats, i els que crea un admin també ho estan. Els admins també poden crear comptes des del panell d'admin (si ets admin, clicant el teu correu a baix de tot) o al servidor:
+Els comptes que ja existien abans del registre es van marcar com a confirmats, i els que crea un admin també ho estan. Els admins també poden crear comptes des del panell d'admin (`/app/admin`: si ets admin, clicant el teu correu a baix de tot) o al servidor:
 
 ```bash
 bun run crea-usuari.ts [--admin] correu@exemple.cat "Nom"
