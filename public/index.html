@@ -615,7 +615,7 @@
 					<p class="llegenda" id="llegenda-periode"></p>
 					<div class="grafica-caixa"><div id="grafica-periode"></div></div>
 					<p id="resum-periode"></p>
-					<details class="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
+					<details class="dades-grafica" id="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
 				</div>
 				<table id="taula-etiquetes" class="caixa-taula"><tbody id="estad-taula"></tbody></table>
 
@@ -888,10 +888,11 @@
 			}
 			if (!PAGINES.includes(apartat) || (apartat === "amics" && !new URLSearchParams(location.search).get("amic"))) apartat = "";
 
-			// desplegables: estadístiques obert per defecte; es recorda si l'obres o el tanques.
-			// #amics o #estadistiques a l'adreça l'obren
-			for (const nom of ["estadistiques", "amics"]) {
-				const d = $("apartat-" + nom);
+			// desplegables de la pàgina principal: cada dispositiu recorda quins tens oberts i quins tancats
+			// (sense res desat, com venen: estadístiques obert, la resta tancats). #amics o #estadistiques a l'adreça l'obren
+			for (const [id, nom] of [["apartat-estadistiques", "estadistiques"], ["apartat-amics", "amics"], ["dades-grafica", "dades-grafica"],
+				["filtres", "filtres"], ["tots-amics", "tots-amics"], ["enviades", "enviades"]]) {
+				const d = $(id);
 				const desat = localStorage.getItem("obert-" + nom);
 				if (desat !== null) d.open = desat === "1";
 				if (location.hash === "#" + nom) d.open = true;

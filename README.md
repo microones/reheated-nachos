@@ -16,6 +16,8 @@ A més, literalment es poden reescalfar natxos!
 ## L'app (v1.0)
 Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses una etiqueta i el poses a escalfar (▶) fins que l'atures (■). Entremig el pots posar en pausa (❚❚) i reprendre'l (▶): el temps en pausa no compta. Si l'atures abans de 10 segons de temps efectiu (sense comptar les pauses), el plat no es desa. L'estat de la pausa es desa al servidor, així que es manté entre dispositius. Just a sota hi ha el quadre "darrer plat escalfat", amb el dibuix del plat, l'etiqueta, el temps i els botons per valorar-lo, comentar-lo, editar-lo o esborrar-lo. Més avall hi ha els apartats **estadístiques** (obert per defecte) i **amics**, que es despleguen a la mateixa pàgina i recorden si els has deixat oberts o tancats. A baix de tot hi ha la caixeta cap a la configuració.
 
+A la pàgina principal, cada dispositiu recorda quins desplegables tens oberts i quins tancats (estadístiques, amics, filtres, dades de la gràfica, tots els amics i pendents de resposta); sense res desat, estadístiques surt obert i la resta tancats.
+
 Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www.better-auth.com). Sense framework ni compilació: `server.ts` serveix l'API i `public/index.html`.
 
 ### Gràfiques d'estadístiques
