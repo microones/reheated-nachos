@@ -1,10 +1,12 @@
 import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
 import { avatarApi, avatarImage, friendsApi, settingsApi } from "./social";
+import { POMODORO_FOOD, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries } from "./pomodoro";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
 
-const FOODS = ["natxos"];
+// "pomodoro" is heated in blocks with a countdown (see pomodoro.ts)
+const FOODS = ["natxos", POMODORO_FOOD];
 // sections of the app, each at /app/<name>: same page, the browser shows the matching view.
 // To add one: put its name here, and a <section id="vista-<name>"> plus an entry in APARTATS in index.html
 const SECTIONS = ["estadistiques", "amics", "configuracio", "canvia-contrasenya"];
@@ -15,7 +17,7 @@ db.exec("CREATE UNIQUE INDEX IF NOT EXISTS timer_user_import ON timer (userId, i
 
 type Timer = { id: number; label: string; startedAt: number; endedAt: number | null };
 // finished timers in the list also carry their private Markdown comment and their rating (1-5)
-type Finished = Timer & { comment: string; rating: number | null };
+type Finished = Timer & { food: string; comment: string; rating: number | null };
 const MAX_COMMENT = 20_000;
 // the running timer also carries its pause state
 type Running = Timer & { food?: string; pausedAt: number | null; pausedMs: number; comment?: string };
@@ -99,7 +101,7 @@ const q = {
     "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   // the latest finished timer (the "darrer plat escalfat" box), whatever order the list is in
   last: db.query<Finished, [string]>(
-    "SELECT id, label, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt DESC LIMIT 1"),
+    "SELECT id, label, food, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt DESC LIMIT 1"),
   start: db.query<Timer, [string, string, string, number]>(
     "INSERT INTO timer (userId, label, food, startedAt) VALUES (?, ?, ?, ?) RETURNING id, label, startedAt, endedAt"),
   // a paused timer ends when it was paused; time spent paused never counts
@@ -112,12 +114,12 @@ const q = {
   resume: db.query<Running, [number, string]>(
     "UPDATE timer SET pausedMs = pausedMs + MAX(0, ?1 - pausedAt), pausedAt = NULL WHERE userId = ?2 AND endedAt IS NULL AND pausedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, pausedAt, pausedMs"),
   edit: db.query<Finished, [string, number, number, number, string]>(
-    "UPDATE timer SET label = ?, startedAt = ?, endedAt = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, comment, rating"),
+    "UPDATE timer SET label = ?, startedAt = ?, endedAt = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, food, startedAt, endedAt, comment, rating"),
   // also while the timer is running (it can be written from the main page)
   comment: db.query<Finished, [string, number, string]>(
-    "UPDATE timer SET comment = ? WHERE id = ? AND userId = ? RETURNING id, label, startedAt, endedAt, comment, rating"),
+    "UPDATE timer SET comment = ? WHERE id = ? AND userId = ? RETURNING id, label, food, startedAt, endedAt, comment, rating"),
   rate: db.query<Finished, [number | null, number, string]>(
-    "UPDATE timer SET rating = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, startedAt, endedAt, comment, rating"),
+    "UPDATE timer SET rating = ? WHERE id = ? AND userId = ? AND endedAt IS NOT NULL RETURNING id, label, food, startedAt, endedAt, comment, rating"),
   exportAll: db.query<{ label: string; food: string; startedAt: number; endedAt: number; comment: string; rating: number | null }, [string]>(
     "SELECT label, food, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   remove: db.query<{ id: number }, [number, string]>(
@@ -163,7 +165,7 @@ async function adminApi(req: Request, path: string): Promise<Response> {
   if (!me.isAdmin) return json({ error: "No tens permís" }, 403);
   if (me.mustChangePassword) return json({ error: "Abans has de canviar la contrasenya" }, 403);
 
-  if (req.method === "GET" && path === "/api/admin/users") return json(listUsers.all(Date.now() - 7 * 86_400_000));
+  if (req.method === "GET" && path === "/api/admin/users") { advanceEveryone(); return json(listUsers.all(Date.now() - 7 * 86_400_000)); }
   if (req.method === "POST" && path === "/api/admin/users") {
     const { email, name } = await readBody(req);
     if (typeof email !== "string") return json({ error: "Falta el correu" }, 400);
@@ -244,6 +246,7 @@ const softDelete = db.transaction((id: string, oldEmail: string, now: number) =>
   db.query("DELETE FROM friendship WHERE userA = ? OR userB = ?").run(id, id);
   db.query("DELETE FROM avatar WHERE userId = ?").run(id);
   db.query("DELETE FROM timer WHERE userId = ? AND endedAt IS NULL").run(id);
+  endSeries(id);
   db.query("DELETE FROM session WHERE userId = ?").run(id);
   db.query("DELETE FROM account WHERE userId = ?").run(id);
   db.query("UPDATE user SET email = ?, name = 'compte eliminat', isAdmin = 0, updatedAt = ? WHERE id = ?")
@@ -280,6 +283,10 @@ async function timersApi(req: Request, path: string): Promise<Response> {
   if ((session.user as { mustChangePassword?: boolean }).mustChangePassword) {
     return json({ error: "Abans has de canviar la contrasenya" }, 403);
   }
+  // a pomodoro going on: the blocks that have ended are saved and the next ones started before anything else
+  advance(userId);
+  // the series, if there is one: { blocks, blockMs, breakMs, done, label, food, breakEndsAt } (breakEndsAt: in a break)
+  const pomodoro = () => planOf(userId) ?? null;
 
   // every finished timer, for the stats (grouped in the browser, in the viewer's time zone)
   // every finished timer (for the charts); with the same filters as /api/timers, only the ones that match
@@ -303,22 +310,38 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const where = ["userId = ?", "endedAt IS NOT NULL", ...f.where].join(" AND ");
     const args = [userId, ...f.args];
     const recent = db.query<Finished, (string | number)[]>(
-      `SELECT id, label, startedAt, endedAt, comment, rating FROM timer WHERE ${where} ORDER BY ${f.order}, startedAt DESC LIMIT ?`).all(...args, limit);
+      `SELECT id, label, food, startedAt, endedAt, comment, rating FROM timer WHERE ${where} ORDER BY ${f.order}, startedAt DESC LIMIT ?`).all(...args, limit);
     // how many match and their time in total (for "mostra'n més" and the summary of the filters)
     const sum = db.query<{ n: number; ms: number | null }, (string | number)[]>(
       `SELECT COUNT(*) AS n, SUM(endedAt - startedAt) AS ms FROM timer WHERE ${where}`).get(...args);
-    return json({ running: q.running.get(userId), recent, last: q.last.get(userId) ?? null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0 });
+    return json({ running: q.running.get(userId), pomodoro: pomodoro(), recent, last: q.last.get(userId) ?? null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0 });
   }
   if (req.method === "POST" && path === "/api/timers/start") {
-    if (q.running.get(userId)) return json({ error: "Ja hi ha un cronòmetre en marxa" }, 409);
-    const { label, food = "natxos" } = await readBody(req);
+    if (q.running.get(userId) || pomodoro()) return json({ error: "Ja hi ha un cronòmetre en marxa" }, 409);
+    const body = await readBody(req);
+    const { label, food = "natxos" } = body;
     if (typeof food !== "string" || !FOODS.includes(food)) return json({ error: "Aquest menjar no existeix" }, 400);
-    return json(q.start.get(userId, cleanLabel(label), food, Date.now()), 201);
+    // the pomodoro always comes with its blocks; the other dishes never do
+    if (food !== POMODORO_FOOD) {
+      if (body.pomodoro !== undefined) return json({ error: "Aquest menjar no va per blocs" }, 400);
+      return json(q.start.get(userId, cleanLabel(label), food, Date.now()), 201);
+    }
+    const plan = readPlan(body.pomodoro);
+    if (typeof plan === "string") return json({ error: plan }, 400);
+    const t = db.transaction(() => {
+      startSeries(userId, plan, cleanLabel(label), food);
+      return q.start.get(userId, cleanLabel(label), food, Date.now());
+    })();
+    return json({ ...t, pomodoro: pomodoro() }, 201);
   }
   if (req.method === "POST" && path === "/api/timers/stop") {
     const { label } = await readBody(req);
+    // stopping a pomodoro ends the whole series (the blocks already done stay saved)
+    const series = pomodoro();
+    if (series) endSeries(userId);
     // under MIN_MS of time worked (pauses don't count), the timer isn't kept
     const r = q.running.get(userId);
+    if (!r && series) return json({ seriesEnded: true });
     if (r && (r.pausedAt ?? Date.now()) - r.pausedMs - r.startedAt < MIN_MS) {
       q.discard.get(r.id, userId);
       return json({ discarded: true });
@@ -329,13 +352,17 @@ async function timersApi(req: Request, path: string): Promise<Response> {
   if (req.method === "POST" && (path === "/api/timers/pause" || path === "/api/timers/resume")) {
     const t = (path.endsWith("pause") ? q.pause : q.resume).get(Date.now(), userId);
     if (t) return json(t);
+    if (pomodoro()) return json({ error: "Durant el descans no es pot posar en pausa" }, 409);
     return q.running.get(userId)
       ? json({ error: path.endsWith("pause") ? "Ja està en pausa" : "No està en pausa" }, 409)
       : json({ error: "No hi ha cap cronòmetre en marxa" }, 409);
   }
   if (req.method === "POST" && path === "/api/timers/label") {
     const { label } = await readBody(req);
+    // a pomodoro keeps the label for its next blocks (also during a break)
+    if (pomodoro()) relabelSeries(userId, cleanLabel(label));
     const t = q.relabel.get(cleanLabel(label), userId);
+    if (!t && pomodoro()) return json({ label: cleanLabel(label) });
     return t ? json(t) : json({ error: "No hi ha cap cronòmetre en marxa" }, 409);
   }
 

@@ -8,6 +8,9 @@ Els `.svg` són els originals (escalen sense perdre qualitat); els `.png` són e
 | `logo-complet` | "reheated nachos" amb el fum sobre "reheated" i el natxo darrere de "nachos" |
 | `icona` | natxo amb fum a sobre (la del favicon) |
 | `fum`, `natxo` | els dibuixos sols |
+| `tomaquet-original.jpg` | el dibuix a mà del tomàquet (foto) |
+| `tomaquet.py` | en treu el paper i fa les imatges del plat tomàquet: en color, en blanc i negre i dins del microones (amb el fum dels natxos) |
+| `natxos-color.py` | fa els natxos ja escalfats, en color (daurats, en un bol negre), a partir del seu microones escalfant |
 
 Cada logo té una versió amb transparència i una `-fons-blanc`.
 

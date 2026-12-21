@@ -20,6 +20,15 @@ A la pàgina principal, cada dispositiu recorda quins desplegables tens oberts i
 
 Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www.better-auth.com). Sense framework ni compilació: `server.ts` serveix l'API i `public/index.html`.
 
+### Pomodoro
+Un plat més del selector, el tomàquet, que s'escalfa per blocs (mode pomodoro; internament el plat es diu `pomodoro`): en triar-lo, a sota s'escriu quants blocs, de quants minuts, i quants minuts de descans entre bloc i bloc (0 = sense descans). Els números es recorden en aquest dispositiu (com el menjar triat). Amb ▶ comença un compte enrere del primer bloc ("bloc 1 de 4"); en acabar, ve el compte enrere del descans (en gris, amb els tomàquets en blanc i negre) i després el bloc següent. Cada bloc es desa com un plat a part: 4 blocs de 50 minuts són 4 plats de 50 minuts. Dins d'un bloc es pot posar en pausa (allarga el bloc, la pausa no compta); al descans, no. El ■ acaba la sèrie abans d'hora en qualsevol moment: el bloc a mitges es desa com sempre (si passa dels 10 segons) i els blocs ja fets es queden.
+
+Tot ho porta el servidor (`pomodoro.ts`): no cal tenir l'app oberta perquè la sèrie continuï. Cada cop que algú demana l'estat (tu, els teus amics, el panell d'admin), es desen els blocs que ja han acabat i es comencen els que toquen. El servidor només accepta de 1 a 12 blocs, d'1 a 240 minuts, i de 0 a 60 minuts de descans (enters). Amb les notificacions activades, la del plat en marxa diu quin bloc és i quant en queda, o quan torna a començar després del descans; quan es passa d'un bloc al descans o al revés amb la pàgina en segon pla, avisa amb so.
+
+Cada plat surt de tres maneres: per triar-lo al selector, en blanc i negre; escalfant-se, dins del microones i del color del tema (o vermell, amb "mantenir icona original"); i ja escalfat, amb els seus colors de debò (el tomàquet vermell i verd; els natxos daurats, en un bol negre), sigui quin sigui el tema. Ja escalfat surt a la caixa del "darrer plat escalfat" i, en petit, a l'esquerra de cada fila de "tots els plats" (sense el nom del plat).
+
+El tomàquet és un dibuix a mà (`logos/tomaquet-original.jpg`). `logos/tomaquet.py` en treu el paper (PNG transparent) i fa les tres versions: `public/tomaquet-color.png`, `public/tomaquet.png` (blanc i negre) i `public/microones-reheating-pomodoro-a-ma-bw-1.webp` (tot vermell, sobre el plat del microones i amb el mateix fum dels natxos). Els natxos en color (`public/natxos-color.png`) surten del seu microones escalfant amb `logos/natxos-color.py`, que els pinta daurats i el bol de sota, negre.
+
 ### Gràfiques d'estadístiques
 A l'apartat estadístiques de la pàgina principal, dibuixades en SVG sense cap llibreria i amb la paleta de l'app (vermell, negre i grisos):
 

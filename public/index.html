@@ -62,6 +62,16 @@
 			#menjar:disabled { cursor: default; color: #888; border-color: #bbb; }
 			#menjar .fletxa, .caixa .fletxa { margin-left: auto; }
 			#menjar img, #menjars img, .caixa svg { width: 24px; height: 24px; }
+			/* pomodoro: els tres números en caixetes petites, en una fila (al mòbil, si no hi cap, baixa) */
+			#pomodoro-config { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35em 0.4em; margin: 0.5em 0; }
+			#pomodoro-config[hidden] { display: none; }
+			#pomodoro-config .grup { display: inline-flex; align-items: center; gap: 0.4em; white-space: nowrap; }
+			@media (max-width: 600px) { #pomodoro-config .separador { display: none; } #pomodoro-config { gap: 0.4em 1em; } }
+			#pomodoro-config input { width: 3.4em; height: 2.1em; padding: 0 0.3em; margin: 0; box-sizing: border-box; text-align: center; font: inherit; border: 1px solid #000; border-radius: 0; -moz-appearance: textfield; }
+			#pomodoro-config input::-webkit-inner-spin-button, #pomodoro-config input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+			#pomodoro-config input:invalid { border-color: #fb2d2e; }
+			#pomodoro-estat { margin: -0.4em 0 0.4em; font-variant-numeric: tabular-nums; }
+			#rellotge.en-descans { color: #888; }
 			/* les caixetes dels apartats: com el botó del selector de plats, però són enllaços */
 			.caixa { border: 1px solid #000; color: inherit; text-decoration: none; text-align: left; margin: 0.5em 0; }
 			#apartats { margin-top: 0.5em; }
@@ -81,6 +91,10 @@
 			/* darrer plat escalfat */
 			#darrer { border: 1px solid #000; padding: 0.6em 0.8em 0.7em; margin: 1.6em 0 0.8em; text-align: left; }
 			#darrer .titol-darrer { margin: 0 0 0.3em; font-size: 0.85em; color: #888; }
+			/* el dibuix del plat a la llista; a la caixa del darrer plat ja hi és en gran */
+			td.plat { width: 1%; padding-right: 0.2em; line-height: 0; }
+			td.plat img { width: 28px; height: 28px; display: block; }
+			#darrer-plat td.plat { display: none; }
 			.darrer-cos { display: flex; gap: 0.9em; align-items: center; }
 			.darrer-cos > img { width: 64px; height: 64px; flex: none; }
 			.darrer-cos > table { flex: 1; min-width: 0; }
@@ -493,14 +507,15 @@
 				#taula thead th:not([data-col]) { display: none; }
 				#taula tr.plat, #taula tr.edicio {
 					display: grid;
-					grid-template-columns: minmax(0, 1fr) auto;
-					grid-template-areas: "data temps" "etiqueta accions";
+					grid-template-columns: auto minmax(0, 1fr) auto;
+					grid-template-areas: "plat data temps" "plat etiqueta accions";
 					align-items: center;
 					column-gap: 0.6em;
 					padding: 0.45em 0;
 					border-top: 1px solid #eee;
 				}
 				#taula tr.plat td, #taula tr.edicio td { padding: 0 0.2em; border: 0; }
+				#taula td.plat { grid-area: plat; width: auto; }
 				#taula td.data { grid-area: data; color: #888; }
 				#taula td.etiqueta { grid-area: etiqueta; overflow-wrap: anywhere; }
 				#taula td.temps { grid-area: temps; }
@@ -562,6 +577,8 @@
 		<section id="vista-app" hidden>
 			<img id="microones" src="microones-a-ma-bw-1.webp?v=2" alt="Un microones buit dibuixat a mà" width="1400" height="881">
 			<div id="rellotge">00:00:00</div>
+			<!-- pomodoro en marxa: quin bloc és, o el descans -->
+			<p id="pomodoro-estat" class="gris" hidden></p>
 			<form id="form-crono">
 				<div class="controls">
 					<!-- al mòbil, play/stop i pausa baixen a una fila pròpia -->
@@ -580,6 +597,13 @@
 						</button>
 						<ul id="menjars" role="listbox" hidden></ul>
 					</div>
+					<!-- pomodoro: quants blocs, de quants minuts, i el descans entre blocs -->
+					<p id="pomodoro-config" hidden>
+						<span class="grup"><input type="number" id="pomo-blocs" min="1" max="12" step="1" inputmode="numeric" aria-label="blocs"> blocs de
+							<input type="number" id="pomo-minuts" min="1" max="240" step="1" inputmode="numeric" aria-label="minuts de cada bloc"> min</span>
+						<span class="gris separador">|</span>
+						<span class="grup">descans <input type="number" id="pomo-descans" min="0" max="60" step="1" inputmode="numeric" aria-label="minuts de descans"> min</span>
+					</p>
 				</div>
 			</form>
 
@@ -587,7 +611,7 @@
 			<div id="darrer" hidden>
 				<p class="titol-darrer">darrer plat escalfat</p>
 				<div class="darrer-cos">
-					<img src="natxos.png" alt="" width="96" height="96">
+					<img id="darrer-icona" src="natxos-color.png?v=3" alt="" width="96" height="96">
 					<table><tbody id="darrer-plat"></tbody></table>
 				</div>
 			</div>
@@ -685,6 +709,7 @@
 			<table id="taula" hidden>
 				<!-- clicant el nom d'una columna s'ordena per aquesta columna; tornant-hi a clicar, a l'inrevés -->
 				<thead id="capcalera-plats"><tr>
+					<th class="plat"></th>
 					<th data-col="data"><button type="button" class="ordena">data<span class="sentit"></span></button></th>
 					<th data-col="etiqueta"><button type="button" class="ordena">etiqueta<span class="sentit"></span></button></th>
 					<th data-col="temps" class="temps"><button type="button" class="ordena">temps<span class="llarg"> total</span><span class="sentit"></span></button></th>
@@ -829,7 +854,11 @@
 
 		<script>
 			const $ = (id) => document.getElementById(id);
-			let enMarxa = null;     // cronòmetre actiu {id, label, startedAt, pausedAt, pausedMs}
+			let enMarxa = null;     // cronòmetre actiu {id, label, food, startedAt, pausedAt, pausedMs}
+			// pomodoro en marxa (del servidor): { blocks, blockMs, breakMs, done, label, food, breakEndsAt }.
+			// Amb un bloc en marxa, enMarxa és el bloc; en un descans, enMarxa és null i breakEndsAt diu quan s'acaba
+			let pomodoro = null;
+			const enDescans = () => !enMarxa && !!pomodoro;
 			let tic = null;
 
 			const missatges = {
@@ -916,10 +945,10 @@
 			// el microones escalfant: un dibuix en blanc i negre amb el menjar vermell. Cada píxel és una barreja
 			// d'un gris i el vermell; es treu quant vermell té i aquest tros es canvia pel color del tema
 			const MICROONES_ESCALFANT = "microones-reheating-nachos-a-ma-bw-1.webp?v=2";
-			let imatgeMicroones = null;
-			async function pintaMicroones(color) {
-				imatgeMicroones ??= new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = MICROONES_ESCALFANT; });
-				const img = await imatgeMicroones;
+			const imatgesMicroones = {};
+			async function pintaMicroones(src, color) {
+				imatgesMicroones[src] ??= new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+				const img = await imatgesMicroones[src];
 				const cv = document.createElement("canvas"); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
 				const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
 				const dades = cx.getImageData(0, 0, cv.width, cv.height), px = dades.data;
@@ -952,11 +981,11 @@
 				const anteriors = Object.values(iconesTema);
 				const noves = colorIcones === VERMELL ? {} : Object.fromEntries(await Promise.all([
 					...["fum.svg", "natxo.svg", "icona.svg"].map(async (n) => [n, await pintaSvg(n, colorIcones)]),
-					pintaMicroones(colorIcones).then((u) => [MICROONES_ESCALFANT, u], () => [MICROONES_ESCALFANT, MICROONES_ESCALFANT])]));
+					...MENJARS.map((m) => pintaMicroones(m.escalfant, colorIcones).then((u) => [m.escalfant, u], () => [m.escalfant, m.escalfant]))]));
 				if (temaActual.tema !== tema || temaActual.mantenir !== mantenir) { for (const u of Object.values(noves)) if (u.startsWith("blob:")) URL.revokeObjectURL(u); return; }   // n'ha arribat un altre mentrestant
 				iconesTema = noves;
 				for (const img of document.querySelectorAll("img[data-icona]")) img.src = srcIcona(img.dataset.icona);
-				if (enMarxa) $("microones").src = srcIcona(MICROONES_ESCALFANT);
+				if (enMarxa || pomodoro) $("microones").src = srcIcona(menjarDe(enMarxa ? enMarxa.food : pomodoro.food).escalfant);
 				// la icona de la pestanya: l'SVG pintat, o els fitxers de sempre
 				$("favicon-ico").href = iconesTema["icona.svg"] || "favicon.ico";
 				$("favicon-png").href = iconesTema["icona.svg"] || "favicon.png";
@@ -1149,20 +1178,40 @@
 				await inicia();
 			};
 
-			// ---- menjar (desplegable amb icones; de moment només natxos) ----
-			const MENJARS = [{ id: "natxos", nom: "natxos", icona: "natxos.png" }];
-			let menjar = MENJARS[0].id;
-			function triaMenjar(id) {
-				menjar = id;
-				const m = MENJARS.find((x) => x.id === id);
+			// ---- menjar (desplegable amb icones) ----
+			// cada plat, de tres maneres: per triar-lo (icona, en blanc i negre), escalfant-se (el microones amb el plat
+			// dins, del color del tema) i ja escalfat (color, amb els seus colors de debò, sigui quin sigui el tema).
+			// El tomàquet va per blocs (pomodoro; al servidor el plat es diu així)
+			const MENJARS = [
+				{ id: "natxos", nom: "natxos", icona: "natxos.png", color: "natxos-color.png?v=3", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
+				{ id: "pomodoro", nom: "tomàquet", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
+			];
+			const menjarDe = (id) => MENJARS.find((x) => x.id === id) || MENJARS[0];
+			// es recorda l'últim menjar triat en aquest dispositiu
+			let menjar = menjarDe(localStorage.getItem("menjar")).id;
+			function triaMenjar(id, recorda) {
+				menjar = menjarDe(id).id;
+				if (recorda) localStorage.setItem("menjar", menjar);
+				const m = menjarDe(menjar);
+				mostraConfigPomodoro();
 				$("menjar").querySelector("img").src = m.icona;
 				$("menjar").querySelector("span").textContent = m.nom;
 				$("menjars").replaceChildren(...MENJARS.map((x) => {
 					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: x.icona, alt: "" }), x.nom);
-					li.onclick = () => { triaMenjar(x.id); tancaMenjars(); $("menjar").focus(); };
+					li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); };
 					return li;
 				}));
 			}
+			// els números del pomodoro: els últims que s'han fet servir en aquest dispositiu (si no, 4 de 25 amb 5 de descans)
+			const POMO_CAMPS = [["pomo-blocs", "blocks", 4], ["pomo-minuts", "minutes", 25], ["pomo-descans", "breakMinutes", 5]];
+			{
+				let desat = {};
+				try { desat = JSON.parse(localStorage.getItem("pomodoro")) || {}; } catch {}
+				for (const [id, camp, def] of POMO_CAMPS) $(id).value = Number.isInteger(desat[camp]) ? desat[camp] : def;
+			}
+			const planPomodoro = () => Object.fromEntries(POMO_CAMPS.map(([id, camp]) => [camp, Number($(id).value)]));
+			// la fila només surt amb el pomodoro triat i res en marxa
+			function mostraConfigPomodoro() { $("pomodoro-config").hidden = menjar !== "pomodoro" || !!(enMarxa || pomodoro); }
 			function tancaMenjars() { $("menjars").hidden = true; $("menjar").ariaExpanded = "false"; }
 			$("menjar").onclick = () => {
 				const obre = $("menjars").hidden;
@@ -1173,31 +1222,50 @@
 			document.addEventListener("keydown", (e) => { if (e.key === "Escape") tancaMenjars(); });
 
 			// ---- cronòmetre ----
+			let demanatEnAcabar = 0;
 			function pinta() {
 				// el temps en pausa no compta; si està en pausa, el rellotge es queda on era
-				$("rellotge").textContent = duracio(enMarxa ? (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs : 0);
+				const fet = enMarxa ? (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs : 0;
+				// pomodoro: compte enrere del bloc o del descans
+				const queda = !pomodoro ? null : enMarxa ? pomodoro.blockMs - fet : pomodoro.breakEndsAt - Date.now();
+				$("rellotge").textContent = duracio(queda === null ? fet : Math.max(0, Math.ceil(queda / 1000) * 1000));
+				// en arribar a zero, el servidor desa el bloc i passa al descans o al bloc següent (com a molt un cop cada 3 s)
+				if (queda !== null && queda <= 0 && Date.now() - demanatEnAcabar > 3000) {
+					demanatEnAcabar = Date.now();
+					carrega().catch(() => {});
+				}
 			}
 			function atura() { clearInterval(tic); tic = null; }
 
 			function mostraEstat() {
 				atura();
-				const pausa = !!(enMarxa && enMarxa.pausedAt);
+				const pausa = !!(enMarxa && enMarxa.pausedAt), descans = enDescans(), actiu = !!(enMarxa || pomodoro);
 				$("rellotge").classList.toggle("en-marxa", !!enMarxa && !pausa);
 				$("rellotge").classList.toggle("en-pausa", pausa);
-				$("microones").classList.toggle("en-pausa", pausa);
+				$("rellotge").classList.toggle("en-descans", descans);
+				// en pausa i al descans del pomodoro, el plat es queda al microones en blanc i negre
+				$("microones").classList.toggle("en-pausa", pausa || descans);
+				$("pomodoro-estat").hidden = !pomodoro;
+				if (pomodoro) $("pomodoro-estat").textContent = descans
+					? "descans | després, bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks
+					: "bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks;
 				// en pausa, el botó de pausa passa a ser el play que reprèn
 				$("boto-pausa").innerHTML = pausa ? PLAY : PAUSA;
 				$("boto-pausa").title = $("boto-pausa").ariaLabel = pausa ? "continua" : "pausa";
 				$("boto-pausa").disabled = !enMarxa;
-				$("boto-crono").innerHTML = enMarxa ? STOP : PLAY;
-				$("boto-crono").title = $("boto-crono").ariaLabel = enMarxa ? "atura" : "comença";
-				$("microones").src = enMarxa ? srcIcona(MICROONES_ESCALFANT) : "microones-a-ma-bw-1.webp?v=2";
-				$("microones").alt = enMarxa ? "Un microones dibuixat a mà escalfant natxos" : "Un microones buit dibuixat a mà";
-				// mentre escalfa, no es pot canviar el menjar
-				$("menjar").disabled = !!enMarxa;
-				if (enMarxa) tancaMenjars();
-				if (enMarxa) $("etiqueta").value = enMarxa.label;
-				if (enMarxa && !pausa) tic = setInterval(pinta, 250);
+				// el stop també acaba un pomodoro abans d'hora (també durant el descans)
+				$("boto-crono").innerHTML = actiu ? STOP : PLAY;
+				$("boto-crono").title = $("boto-crono").ariaLabel = actiu ? "atura" : "comença";
+				const plat = actiu ? menjarDe(enMarxa ? enMarxa.food : pomodoro.food) : null;
+				$("microones").src = plat ? srcIcona(plat.escalfant) : "microones-a-ma-bw-1.webp?v=2";
+				$("microones").alt = plat ? "Un microones dibuixat a mà escalfant " + plat.dins : "Un microones buit dibuixat a mà";
+				// mentre escalfa, no es pot canviar el menjar (i el selector mostra el que s'escalfa)
+				if (plat && plat.id !== menjar) triaMenjar(plat.id);
+				$("menjar").disabled = actiu;
+				if (actiu) tancaMenjars();
+				if (actiu) $("etiqueta").value = enMarxa ? enMarxa.label : pomodoro.label;
+				mostraConfigPomodoro();
+				if ((enMarxa && !pausa) || descans) tic = setInterval(pinta, 250);
 				mostraComentariActiu();
 				pinta();
 			}
@@ -1352,7 +1420,7 @@
 				}, () => tr.remove());
 				tr.canvis = editor.canvis;
 				tr.enfoca = editor.enfoca;
-				tr.append(el("td", { colSpan: 4 }, editor));
+				tr.append(el("td", { colSpan: 5 }, editor));
 				return tr;
 			}
 
@@ -1433,6 +1501,7 @@
 				const tr = el("tr", { className: "plat" });
 				tr.dataset.id = t.id;
 				tr.append(
+					tdPlat(t),
 					td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
 					td(t.label ? "etiqueta" : "etiqueta gris", t.label || "—"),
 					td("temps", el("span", { className: "llarg" }, duracio(t.endedAt - t.startedAt)), el("span", { className: "curt" }, curta(t.endedAt - t.startedAt))),
@@ -1444,6 +1513,9 @@
 				);
 				return tr;
 			}
+
+			// a l'esquerra de cada plat, el seu dibuix ja escalfat (en color); el nom del plat no hi surt
+			const tdPlat = (t) => td("plat", el("img", { src: menjarDe(t.food).color, alt: menjarDe(t.food).nom, title: menjarDe(t.food).nom, width: 28, height: 28 }));
 
 			function filaEdicio(t) {
 				const inici = el("input", { type: "datetime-local", value: perInput(t.startedAt) });
@@ -1467,7 +1539,7 @@
 				};
 				for (const i of [inici, etiqueta, durada]) i.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
 				tr.className = "edicio";
-				tr.append(td("data", inici), td("etiqueta", etiqueta), td("temps", durada), td("accions", boto("desa", desa), " ", boto("cancel·la", cancel)));
+				tr.append(tdPlat(t), td("data", inici), td("etiqueta", etiqueta), td("temps", durada), td("accions", boto("desa", desa), " ", boto("cancel·la", cancel)));
 				setTimeout(() => etiqueta.focus());
 				return tr;
 			}
@@ -1523,6 +1595,7 @@
 			// el darrer plat acabat, al quadre de sota el microones
 			function mostraDarrer(t) {
 				$("darrer").hidden = !t;
+				if (t) $("darrer-icona").src = menjarDe(t.food).color;   // ja escalfat: amb els seus colors
 				$("darrer-plat").replaceChildren(...(t ? [filaNormal(t)] : []));
 			}
 
@@ -1622,12 +1695,13 @@
 				// amb filtres, les gràfiques es fan només amb els plats que hi passen (totsElsCronos són sempre tots:
 				// en surten les etiquetes del filtre i el que compten els amics)
 				const filtre = parametresFiltres();
-				const [{ running, recent, last, total, totalMs }, tots, filtrats] = await Promise.all([
+				const [{ running, pomodoro: serie, recent, last, total, totalMs }, tots, filtrats] = await Promise.all([
 					api("api/timers?limit=" + quants + "&sort=" + ordre.col + "&dir=" + ordre.dir + "&" + filtre), api("api/timers/all"),
 					filtre.size ? api("api/timers/all?" + filtre) : null]);
 				cronosFiltrats = filtrats;
 				enMarxa = running;
-				if (!running) $("etiqueta").value = "";
+				pomodoro = serie;
+				if (!running && !serie) $("etiqueta").value = "";
 				mostraEstat();
 				mostraDarrer(last);
 				totsElsCronos = tots;
@@ -1642,27 +1716,34 @@
 			const potNotificar = () => "Notification" in window && "serviceWorker" in navigator;
 			const notificacionsActives = () => potNotificar() && localStorage.getItem("notificacions") === "1" && Notification.permission === "granted";
 			let estatNotificat = null;   // id del plat i si està en pausa, tal com es va enviar l'últim cop
-			async function enviaNotificacio(nomesSiHiEs) {
+			// el que es mostra a la notificació: el plat en marxa (amb el pomodoro, si en forma part) o el descans
+			const cronoNotificacio = () => enMarxa ? { ...enMarxa, pomodoro } : pomodoro ? { descans: true, food: pomodoro.food, label: pomodoro.label, pomodoro } : null;
+			async function enviaNotificacio(nomesSiHiEs, avisa = false) {
 				if (!potNotificar()) return;
 				const reg = await navigator.serviceWorker.ready;
-				if (reg.active) reg.active.postMessage({ tipus: "crono", crono: notificacionsActives() ? enMarxa : null, nomesSiHiEs });
+				if (reg.active) reg.active.postMessage({ tipus: "crono", crono: notificacionsActives() ? cronoNotificacio() : null, nomesSiHiEs, avisa });
 			}
 			// surt (o canvia) quan el plat comença, es pausa o continua; desapareix quan s'atura.
 			// En obrir la pàgina només es refresca si ja hi era (si l'havies tancat, no torna a sortir)
 			function actualitzaNotificacio() {
-				const clau = enMarxa ? enMarxa.id + (enMarxa.pausedAt ? "p" : "r") : "";
+				const clau = enMarxa ? enMarxa.id + (enMarxa.pausedAt ? "p" : "r") : pomodoro ? "descans" + pomodoro.done : "";
 				const primer = estatNotificat === null;
 				if (!primer && clau === estatNotificat) return;
+				// pomodoro: en passar d'un bloc al descans o al revés, la notificació avisa (amb so)
+				const canviPomodoro = !primer && !!pomodoro && /^\d+r$|^descans/.test(estatNotificat) && clau !== "" && estatNotificat !== "";
 				estatNotificat = clau;
-				enviaNotificacio(primer && !!enMarxa).catch(() => {});
+				enviaNotificacio(primer && !!(enMarxa || pomodoro), canviPomodoro && document.visibilityState !== "visible").catch(() => {});
 			}
 			// el temps escalfat de la notificació s'actualitza cada minut mentre la pàgina és oberta
-			setInterval(() => { if (enMarxa && !enMarxa.pausedAt && notificacionsActives()) enviaNotificacio(true).catch(() => {}); }, 60000);
+			setInterval(() => { if (((enMarxa && !enMarxa.pausedAt) || pomodoro) && notificacionsActives()) enviaNotificacio(true).catch(() => {}); }, 60000);
+			// pomodoro amb la pàgina en segon pla: els temporitzadors van lents, però cada minut es mira si ha
+			// acabat el bloc o el descans, perquè la notificació avisi
+			setInterval(() => { if (pomodoro && document.visibilityState !== "visible") pinta(); }, 30000);
 			if ("serviceWorker" in navigator) {
 				// s'ha fet servir un botó de la notificació: es torna a carregar l'estat
 				navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.tipus === "crono-canviat" && soc) carrega().catch(() => {}); });
 			}
-			// en tornar a la pàgina, l'estat pot haver canviat des d'un altre lloc
+			// en tornar a la pàgina, l'estat pot haver canviat des d'un altre lloc (o pot haver acabat un bloc)
 			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && soc && !$("vista-app").hidden) carrega().catch(() => {}); });
 
 			// ---- estadístiques ----
@@ -2073,13 +2154,21 @@
 				e.preventDefault();
 				error();
 				const label = $("etiqueta").value;
-				if (enMarxa && e.submitter !== $("boto-crono")) { $("etiqueta").blur(); return; }   // Enter: només desa l'etiqueta (onchange)
+				const actiu = enMarxa || pomodoro;
+				if (actiu && e.submitter !== $("boto-crono")) { $("etiqueta").blur(); return; }   // Enter: només desa l'etiqueta (onchange)
 				try {
-					if (enMarxa) {
+					if (actiu) {
 						// un comentari a mig escriure es desa abans d'aturar
 						if (editorActiu() && editorActiu().canvis()) await editorActiu().desa();
 						const r = await api("api/timers/stop", { label });
 						if (r.discarded) avis("menys de 10 segons: aquest plat no s'ha desat.");
+					}
+					else if (menjar === "pomodoro") {
+						// els números han de ser enters dins dels límits (els mateixos que comprova el servidor)
+						for (const [id] of POMO_CAMPS) if (!$(id).checkValidity() || $(id).value === "") { $(id).focus(); return error("Revisa els blocs del pomodoro."); }
+						const plan = planPomodoro();
+						localStorage.setItem("pomodoro", JSON.stringify(plan));
+						await api("api/timers/start", { label, food: menjar, pomodoro: plan });
 					}
 					else await api("api/timers/start", { label, food: menjar });
 					await carrega();
@@ -2096,8 +2185,12 @@
 
 			// desa l'etiqueta si es canvia mentre el cronòmetre corre
 			$("etiqueta").onchange = () => {
-				if (enMarxa) api("api/timers/label", { label: $("etiqueta").value })
-					.then(() => { if (enMarxa) { enMarxa.label = $("etiqueta").value.trim(); enviaNotificacio(true).catch(() => {}); } })
+				if (enMarxa || pomodoro) api("api/timers/label", { label: $("etiqueta").value })
+					.then(() => {
+						if (enMarxa) enMarxa.label = $("etiqueta").value.trim();
+						if (pomodoro) pomodoro.label = $("etiqueta").value.trim();
+						enviaNotificacio(true).catch(() => {});
+					})
 					.catch((err) => error(err.message));
 			};
 

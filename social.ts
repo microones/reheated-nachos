@@ -8,6 +8,7 @@
 //   Comments and ratings are never shared.
 // - The demo account has no friends section.
 import { auth, db, DEMO_EMAIL } from "./auth";
+import { advance } from "./pomodoro";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS friend_request (
@@ -139,7 +140,10 @@ async function me(req: Request): Promise<Me | Response> {
 }
 
 // the running timer as a friend may see it (only if they share it; the label only if they share labels)
+// (first brings their pomodoro up to date, if they have one going: the blocks and the stats that come after
+// it in the same answer are then right too)
 function liveOf(userId: string, s: Settings) {
+  advance(userId);
   if (!s.shareLive) return null;
   const r = q.running.get(userId);
   if (!r) return null;
