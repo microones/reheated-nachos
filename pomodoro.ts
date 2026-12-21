@@ -12,6 +12,9 @@
 // Nothing needs to be awake for the series to go on: advance() works out, from the clock, which
 // blocks have ended (and saves them) and starts the next ones. It is called before anything reads
 // or changes the running timer, so the state is always up to date.
+//
+// Popcorn ("crispetes") is the same without breaks: a single timer with a length (timer.targetMs),
+// a countdown. advance() also ends it, exactly when it reaches its length (pauses don't count).
 import { db } from "./auth";
 
 db.exec(`
@@ -52,9 +55,13 @@ const hasColumn = (table: string, col: string) =>
 const newColumns = !hasColumn("timer", "sessioId");
 if (newColumns) db.exec("ALTER TABLE timer ADD COLUMN sessioId INTEGER REFERENCES sessio(id) ON DELETE CASCADE");
 db.exec("CREATE INDEX IF NOT EXISTS timer_sessio ON timer (sessioId) WHERE sessioId IS NOT NULL");
+if (!hasColumn("timer", "targetMs")) db.exec("ALTER TABLE timer ADD COLUMN targetMs INTEGER");
 if (!hasColumn("pomodoro", "sessioId")) db.exec("ALTER TABLE pomodoro ADD COLUMN sessioId INTEGER");
 
 export const POMODORO_FOOD = "pomodoro";
+export const POPCORN_FOOD = "crispetes";
+// minutes of a popcorn timer (whole numbers)
+export const POPCORN_MINUTES = [1, 240] as const;
 // limits of a series (whole numbers)
 export const LIMITS = { blocks: [1, 12], minutes: [1, 240], breakMinutes: [0, 60] } as const;
 
@@ -83,7 +90,13 @@ const q = {
   close: db.query<null, [number, number]>("UPDATE timer SET endedAt = startedAt + ?, pausedAt = NULL, pausedMs = 0 WHERE id = ?"),
   start: db.query<{ id: number; label: string; startedAt: number; endedAt: number | null }, [string, string, string, number, number]>(
     "INSERT INTO timer (userId, label, food, startedAt, sessioId) VALUES (?, ?, ?, ?, ?) RETURNING id, label, startedAt, endedAt"),
-  everyone: db.query<{ userId: string }, []>("SELECT userId FROM pomodoro"),
+  everyone: db.query<{ userId: string }, []>(
+    "SELECT userId FROM pomodoro UNION SELECT userId FROM timer WHERE endedAt IS NULL AND targetMs IS NOT NULL"),
+  // popcorn: the running timer with a length, if it has reached it (not while paused)
+  popcornDone: db.query<{ id: number; targetMs: number }, [string, number]>(
+    "SELECT id, targetMs FROM timer WHERE userId = ? AND endedAt IS NULL AND targetMs IS NOT NULL AND pausedAt IS NULL AND startedAt + pausedMs + targetMs <= ?"),
+  startTimed: db.query<{ id: number; label: string; startedAt: number; endedAt: number | null; targetMs: number }, [string, string, string, number, number]>(
+    "INSERT INTO timer (userId, label, food, startedAt, targetMs) VALUES (?, ?, ?, ?, ?) RETURNING id, label, startedAt, endedAt, targetMs"),
 };
 
 // checks the numbers sent to start a series; returns the plan or an error message
@@ -96,6 +109,15 @@ export function readPlan(v: unknown): { blocks: number; blockMs: number; breakMs
   }
   return { blocks: o.blocks as number, blockMs: (o.minutes as number) * 60_000, breakMs: (o.breakMinutes as number) * 60_000 };
 }
+
+// checks the minutes sent to start a popcorn timer; returns its length (ms) or an error message
+export function readMinutes(v: unknown): number | string {
+  const [min, max] = POPCORN_MINUTES;
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) return "Minuts de les crispetes no vàlids";
+  return v * 60_000;
+}
+export const startPopcorn = (userId: string, label: string, food: string, targetMs: number, now = Date.now()) =>
+  q.startTimed.get(userId, label, food, now, targetMs)!;
 
 // starts a series: its session, its plan and its first block (returned)
 export const startSeries = db.transaction((userId: string, plan: { blocks: number; blockMs: number; breakMs: number }, label: string, food: string, now = Date.now()) => {
@@ -121,6 +143,8 @@ export function relabelSeries(userId: string, label: string) {
 // brings the series up to `now`: saves the blocks that have ended, goes through the breaks and
 // starts the blocks that are due (several, if nobody looked for a while)
 export const advance = db.transaction((userId: string, now = Date.now()) => {
+  const done = q.popcornDone.get(userId, now);
+  if (done) q.close.run(done.targetMs, done.id);
   for (let guard = 0; guard < 100; guard++) {
     const p = q.plan.get(userId);
     if (!p) return;

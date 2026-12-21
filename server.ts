@@ -1,12 +1,12 @@
 import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
 import { avatarApi, avatarImage, friendsApi, settingsApi } from "./social";
-import { POMODORO_FOOD, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries, stepsOf, tidySessions } from "./pomodoro";
+import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries, stepsOf, tidySessions } from "./pomodoro";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
 
-// "pomodoro" is heated in blocks with a countdown (see pomodoro.ts)
-const FOODS = ["natxos", POMODORO_FOOD];
+// "pomodoro" is heated in blocks with a countdown, and "crispetes" with a single countdown (see pomodoro.ts)
+const FOODS = ["natxos", POMODORO_FOOD, POPCORN_FOOD];
 // sections of the app, each at /app/<name>: same page, the browser shows the matching view.
 // To add one: put its name here, and a <section id="vista-<name>"> plus an entry in APARTATS in index.html
 const SECTIONS = ["estadistiques", "amics", "configuracio", "canvia-contrasenya"];
@@ -43,7 +43,7 @@ type Timer = { id: number; label: string; startedAt: number; endedAt: number | n
 type Finished = Timer & { food: string; comment: string; rating: number | null };
 const MAX_COMMENT = 20_000;
 // the running timer also carries its pause state
-type Running = Timer & { food?: string; pausedAt: number | null; pausedMs: number; comment?: string };
+type Running = Timer & { food?: string; pausedAt: number | null; pausedMs: number; comment?: string; targetMs?: number | null };
 
 // ---- the list of finished timers ("tots els plats"): sortable by column and filterable ----
 // The SQL is always put together from the fixed fragments below; every value the user sends is
@@ -135,7 +135,7 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
 
 const q = {
   running: db.query<Running, [string]>(
-    "SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, comment FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+    "SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, comment, targetMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   all: db.query<{ label: string; startedAt: number; endedAt: number }, [string]>(
     "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   // the latest finished item (the "darrer plat escalfat" box), whatever order the list is in
@@ -392,11 +392,15 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const body = await readBody(req);
     const { label, food = "natxos" } = body;
     if (typeof food !== "string" || !FOODS.includes(food)) return json({ error: "Aquest menjar no existeix" }, 400);
-    // the pomodoro always comes with its blocks; the other dishes never do
-    if (food !== POMODORO_FOOD) {
-      if (body.pomodoro !== undefined) return json({ error: "Aquest menjar no va per blocs" }, 400);
-      return json(q.start.get(userId, cleanLabel(label), food, Date.now()), 201);
+    // the pomodoro always comes with its blocks, and the popcorn with its minutes; the other dishes, never
+    if (food !== POMODORO_FOOD && body.pomodoro !== undefined) return json({ error: "Aquest menjar no va per blocs" }, 400);
+    if (food !== POPCORN_FOOD && body.minutes !== undefined) return json({ error: "Aquest menjar no té temporitzador" }, 400);
+    if (food === POPCORN_FOOD) {
+      const ms = readMinutes(body.minutes);
+      if (typeof ms === "string") return json({ error: ms }, 400);
+      return json(startPopcorn(userId, cleanLabel(label), food, ms), 201);
     }
+    if (food !== POMODORO_FOOD) return json(q.start.get(userId, cleanLabel(label), food, Date.now()), 201);
     const plan = readPlan(body.pomodoro);
     if (typeof plan === "string") return json({ error: plan }, 400);
     const t = startSeries(userId, plan, cleanLabel(label), food);

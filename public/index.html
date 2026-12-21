@@ -63,6 +63,12 @@
 			#menjar .fletxa, .caixa .fletxa { margin-left: auto; }
 			#menjar img, #menjars img, .caixa svg { width: 24px; height: 24px; }
 			/* pomodoro: els tres números en caixetes petites, en una fila (al mòbil, si no hi cap, baixa) */
+			#crispetes-config { display: flex; justify-content: center; margin: 0.5em 0; }
+			#crispetes-config[hidden] { display: none; }
+			#crispetes-config input { width: 3.4em; height: 2.1em; padding: 0 0.3em; margin: 0; box-sizing: border-box; text-align: center; font: inherit; border: 1px solid #000; border-radius: 0; -moz-appearance: textfield; }
+			#crispetes-config input::-webkit-inner-spin-button, #crispetes-config input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+			#crispetes-config input:invalid { border-color: #fb2d2e; }
+			#crispetes-config .grup { display: inline-flex; align-items: center; gap: 0.4em; }
 			#pomodoro-config { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35em 0.4em; margin: 0.5em 0; }
 			#pomodoro-config[hidden] { display: none; }
 			#pomodoro-config .grup { display: inline-flex; align-items: center; gap: 0.4em; white-space: nowrap; }
@@ -638,6 +644,10 @@
 						</button>
 						<ul id="menjars" role="listbox" hidden></ul>
 					</div>
+					<!-- crispetes: el temporitzador, de quants minuts -->
+					<p id="crispetes-config" class="config-plat" hidden>
+						<span class="grup"><input type="number" id="crispetes-minuts" min="1" max="240" step="1" inputmode="numeric" aria-label="minuts del temporitzador"> min</span>
+					</p>
 					<!-- pomodoro: quants blocs, de quants minuts, i el descans entre blocs -->
 					<p id="pomodoro-config" hidden>
 						<span class="grup"><input type="number" id="pomo-blocs" min="1" max="12" step="1" inputmode="numeric" aria-label="blocs"> blocs de
@@ -1029,11 +1039,11 @@
 				const anteriors = Object.values(iconesTema);
 				const noves = colorIcones === VERMELL ? {} : Object.fromEntries(await Promise.all([
 					...["fum.svg", "natxo.svg", "icona.svg"].map(async (n) => [n, await pintaSvg(n, colorIcones)]),
-					...MENJARS.map((m) => pintaMicroones(m.escalfant, colorIcones).then((u) => [m.escalfant, u], () => [m.escalfant, m.escalfant]))]));
+					...IMATGES_ESCALFANT.map((im) => pintaMicroones(im, colorIcones).then((u) => [im, u], () => [im, im]))]));
 				if (temaActual.tema !== tema || temaActual.mantenir !== mantenir) { for (const u of Object.values(noves)) if (u.startsWith("blob:")) URL.revokeObjectURL(u); return; }   // n'ha arribat un altre mentrestant
 				iconesTema = noves;
 				for (const img of document.querySelectorAll("img[data-icona]")) img.src = srcIcona(img.dataset.icona);
-				if (enMarxa || pomodoro) $("microones").src = srcIcona(menjarDe(enMarxa ? enMarxa.food : pomodoro.food).escalfant);
+				if (enMarxa || pomodoro) $("microones").src = srcIcona(imatgeEscalfant());
 				// la icona de la pestanya: l'SVG pintat, o els fitxers de sempre
 				$("favicon-ico").href = iconesTema["icona.svg"] || "favicon.ico";
 				$("favicon-png").href = iconesTema["icona.svg"] || "favicon.png";
@@ -1158,8 +1168,8 @@
 								try { mostraContrasenya("nova contrasenya per a", u.email, (await api("api/admin/users/" + u.id + "/reset", {})).password); await carregaUsuaris(); }
 								catch (err) { error(err.message); }
 							})),
-							" | ",
-							boto("esborra", () => confirma("esborrar " + u.email + " amb tots els seus plats?", async () => {
+							" ",
+							icona(BROSSA, "esborra", () => confirma("esborrar " + u.email + " amb tots els seus plats?", async () => {
 								try { await api("api/admin/users/" + u.id + "/delete", {}); $("admin-estat").textContent = "s'ha esborrat " + u.email + "."; await carregaUsuaris(); }
 								catch (err) { error(err.message); }
 							})));
@@ -1257,11 +1267,25 @@
 			// ---- menjar (desplegable amb icones) ----
 			// cada plat, de tres maneres: per triar-lo (icona, en blanc i negre), escalfant-se (el microones amb el plat
 			// dins, del color del tema) i ja escalfat (color, amb els seus colors de debò, sigui quin sigui el tema).
-			// El tomàquet va per blocs (pomodoro; al servidor el plat es diu així)
+			// El tomàquet va per blocs (pomodoro; al servidor el plat es diu així). Les crispetes, amb un temporitzador:
+			// al microones, la bossa s'unfla (etapes: al principi, als 5 minuts i quan se n'ha fet el 66 %)
 			const MENJARS = [
 				{ id: "natxos", nom: "natxos", icona: "natxos.png", color: "natxos-color.png?v=5", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
 				{ id: "pomodoro", nom: "tomàquet", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
+				{ id: "crispetes", nom: "crispetes", icona: "crispetes.png", color: "crispetes-color.png", escalfant: "microones-reheating-crispetes-1.webp", dins: "una bossa de crispetes",
+					etapes: ["microones-reheating-crispetes-1.webp", "microones-reheating-crispetes-2.webp", "microones-reheating-crispetes-3.webp"] },
 			];
+			// totes les imatges del microones escalfant (les del tema es pinten totes d'un cop)
+			const IMATGES_ESCALFANT = [...new Set(MENJARS.flatMap((m) => [m.escalfant, ...(m.etapes || [])]))];
+			// la imatge del microones ara mateix: amb les crispetes, la bossa segons com de fetes estan
+			function imatgeEscalfant() {
+				const plat = enMarxa || pomodoro ? menjarDe(enMarxa ? enMarxa.food : pomodoro.food) : null;
+				if (!plat) return null;
+				if (!plat.etapes || !enMarxa || !enMarxa.targetMs) return plat.escalfant;
+				const fet = (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs;
+				const etapa = fet >= 0.66 * enMarxa.targetMs ? 2 : fet >= 5 * 60_000 ? 1 : 0;
+				return plat.etapes[etapa];
+			}
 			const menjarDe = (id) => MENJARS.find((x) => x.id === id) || MENJARS[0];
 			// es recorda l'últim menjar triat en aquest dispositiu
 			let menjar = menjarDe(localStorage.getItem("menjar")).id;
@@ -1301,7 +1325,12 @@
 			}
 			const planPomodoro = () => Object.fromEntries(POMO_CAMPS.map(([id, camp]) => [camp, Number($(id).value)]));
 			// la fila només surt amb el pomodoro triat i res en marxa
-			function mostraConfigPomodoro() { $("pomodoro-config").hidden = menjar !== "pomodoro" || !!(enMarxa || pomodoro); }
+			function mostraConfigPomodoro() {
+				$("pomodoro-config").hidden = menjar !== "pomodoro" || !!(enMarxa || pomodoro);
+				$("crispetes-config").hidden = menjar !== "crispetes" || !!(enMarxa || pomodoro);
+			}
+			// els minuts de les crispetes: els últims que s'han fet servir en aquest dispositiu (si no, 25)
+			$("crispetes-minuts").value = Number(localStorage.getItem("crispetes")) || 25;
 			function tancaMenjars() { $("menjars").hidden = true; $("menjar").ariaExpanded = "false"; }
 			$("menjar").onclick = () => {
 				const obre = $("menjars").hidden;
@@ -1313,15 +1342,22 @@
 
 			// ---- cronòmetre ----
 			let demanatEnAcabar = 0;
+			let crispetesFetes = null;   // el temporitzador de les crispetes acaba d'arribar a zero (per avisar-ne)
 			function pinta() {
 				// el temps en pausa no compta; si està en pausa, el rellotge es queda on era
 				const fet = enMarxa ? (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs : 0;
 				// pomodoro: compte enrere del bloc o del descans
-				const queda = !pomodoro ? null : enMarxa ? pomodoro.blockMs - fet : pomodoro.breakEndsAt - Date.now();
+				// crispetes: compte enrere del temporitzador
+				const queda = enMarxa && enMarxa.targetMs ? enMarxa.targetMs - fet
+					: !pomodoro ? null : enMarxa ? pomodoro.blockMs - fet : pomodoro.breakEndsAt - Date.now();
+				// la bossa de crispetes s'unfla
+				const im = imatgeEscalfant();
+				if (im && $("microones").dataset.escalfant !== im) { $("microones").dataset.escalfant = im; $("microones").src = srcIcona(im); }
 				$("rellotge").textContent = duracio(queda === null ? fet : Math.max(0, Math.ceil(queda / 1000) * 1000));
 				// en arribar a zero, el servidor desa el bloc i passa al descans o al bloc següent (com a molt un cop cada 3 s)
 				if (queda !== null && queda <= 0 && Date.now() - demanatEnAcabar > 3000) {
 					demanatEnAcabar = Date.now();
+					if (enMarxa && enMarxa.targetMs) crispetesFetes = { food: enMarxa.food, label: enMarxa.label, targetMs: enMarxa.targetMs };
 					carrega().catch(() => {});
 				}
 			}
@@ -1347,7 +1383,8 @@
 				$("boto-crono").innerHTML = actiu ? STOP : PLAY;
 				$("boto-crono").title = $("boto-crono").ariaLabel = actiu ? "atura" : "comença";
 				const plat = actiu ? menjarDe(enMarxa ? enMarxa.food : pomodoro.food) : null;
-				$("microones").src = plat ? srcIcona(plat.escalfant) : "microones-a-ma-bw-1.webp?v=2";
+				$("microones").dataset.escalfant = plat ? imatgeEscalfant() : "";
+				$("microones").src = plat ? srcIcona(imatgeEscalfant()) : "microones-a-ma-bw-1.webp?v=2";
 				$("microones").alt = plat ? "Un microones dibuixat a mà escalfant " + plat.dins : "Un microones buit dibuixat a mà";
 				// mentre escalfa, no es pot canviar el menjar (i el selector mostra el que s'escalfa)
 				triaMenjar(plat ? plat.id : menjar);
@@ -1880,13 +1917,21 @@
 				// pomodoro: en passar d'un bloc al descans o al revés, la notificació avisa (amb so)
 				const canviPomodoro = !primer && !!pomodoro && /^\d+r$|^descans/.test(estatNotificat) && clau !== "" && estatNotificat !== "";
 				estatNotificat = clau;
+				// les crispetes s'han acabat soles: la notificació ho diu (amb so si no mires la pàgina)
+				const fetes = crispetesFetes;
+				crispetesFetes = null;
+				if (fetes && clau === "" && !primer) {
+					if (notificacionsActives()) navigator.serviceWorker.ready.then((reg) => reg.active && reg.active.postMessage({
+						tipus: "crono", crono: { fetes: true, ...fetes }, nomesSiHiEs: false, avisa: document.visibilityState !== "visible" })).catch(() => {});
+					return;
+				}
 				enviaNotificacio(primer && !!(enMarxa || pomodoro), canviPomodoro && document.visibilityState !== "visible").catch(() => {});
 			}
 			// el temps escalfat de la notificació s'actualitza cada minut mentre la pàgina és oberta
 			setInterval(() => { if (((enMarxa && !enMarxa.pausedAt) || pomodoro) && notificacionsActives()) enviaNotificacio(true).catch(() => {}); }, 60000);
 			// pomodoro amb la pàgina en segon pla: els temporitzadors van lents, però cada minut es mira si ha
 			// acabat el bloc o el descans, perquè la notificació avisi
-			setInterval(() => { if (pomodoro && document.visibilityState !== "visible") pinta(); }, 30000);
+			setInterval(() => { if ((pomodoro || (enMarxa && enMarxa.targetMs)) && document.visibilityState !== "visible") pinta(); }, 30000);
 			if ("serviceWorker" in navigator) {
 				// s'ha fet servir un botó de la notificació: es torna a carregar l'estat
 				navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.tipus === "crono-canviat" && soc) carrega().catch(() => {}); });
@@ -2332,6 +2377,12 @@
 						const plan = planPomodoro();
 						localStorage.setItem("pomodoro", JSON.stringify(plan));
 						await api("api/timers/start", { label, food: menjar, pomodoro: plan });
+					}
+					else if (menjar === "crispetes") {
+						const c = $("crispetes-minuts");
+						if (!c.checkValidity() || c.value === "") { c.focus(); return error("Revisa els minuts de les crispetes."); }
+						localStorage.setItem("crispetes", c.value);
+						await api("api/timers/start", { label, food: menjar, minutes: Number(c.value) });
 					}
 					else await api("api/timers/start", { label, food: menjar });
 					await carrega();

@@ -10,7 +10,7 @@ self.addEventListener("fetch", () => {});
 // Els botons (Chrome; Firefox i Safari no en tenen) pausen, continuen o aturen el plat sense obrir l'app.
 const ETIQUETA = "crono";
 const url = (ruta) => new URL(ruta, self.registration.scope).href;
-const NOMS = { natxos: "natxos", pomodoro: "tomàquet" };
+const NOMS = { natxos: "natxos", pomodoro: "tomàquet", crispetes: "crispetes" };
 const dos = (n) => String(n).padStart(2, "0");
 const hora = (ms) => { const d = new Date(ms); return dos(d.getHours()) + ":" + dos(d.getMinutes()); };
 // "42 min", "1 h 05 min"
@@ -29,6 +29,13 @@ async function mostra(crono, nomesSiHiEs, avisa) {
 	const plat = NOMS[crono.food] || crono.food || "natxos";
 	const p = crono.pomodoro;
 	const comuns = { tag: ETIQUETA, icon: url("icona-192.png"), badge: url("insignia-96.png"), renotify: !!avisa, silent: !avisa, requireInteraction: true };
+	// les crispetes s'han acabat soles (el temporitzador ha arribat a zero)
+	if (crono.fetes) {
+		await self.registration.showNotification(plat + " fetes" + (crono.label ? " | " + crono.label : ""), {
+			...comuns, requireInteraction: false, body: temps(crono.targetMs), data: { crono },
+		});
+		return;
+	}
 	// pomodoro en descans: quan torna a començar; només es pot aturar
 	if (crono.descans) {
 		await self.registration.showNotification("descans" + (crono.label ? " | " + crono.label : ""), {
@@ -43,7 +50,9 @@ async function mostra(crono, nomesSiHiEs, avisa) {
 	const pausat = !!crono.pausedAt;
 	const fet = (crono.pausedAt ?? Date.now()) - crono.startedAt - crono.pausedMs;
 	// pomodoro: quin bloc és i quant en queda
-	const cos = p
+	const cos = crono.targetMs
+		? (pausat ? "en pausa, " : "") + "en queden " + temps(Math.max(0, crono.targetMs - fet) + 59_999)
+		: p
 		? "bloc " + (p.done + 1) + " de " + p.blocks + " | " + (pausat ? "en pausa, " : "") + "en queden " + temps(Math.max(0, p.blockMs - fet) + 59_999)
 		: pausat ? temps(fet) + " escalfat" : "des de les " + hora(crono.startedAt) + " | " + temps(fet);
 	await self.registration.showNotification((pausat ? "en pausa: " : "escalfant ") + plat + (crono.label ? " | " + crono.label : ""), {
