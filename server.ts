@@ -127,6 +127,7 @@ async function adminApi(req: Request, path: string): Promise<Response> {
     if (!target) return json({ error: "Aquest usuari no existeix" }, 404);
     if (id === me.id) return json({ error: "No ho pots fer amb el teu propi compte" }, 400);
     if (target.email === DEMO_EMAIL) return json({ error: "El compte demo està protegit" }, 403);
+    if (action === "reset" && target.email.endsWith("@" + DELETED_EMAIL_DOMAIN)) return json({ error: "Aquest compte està eliminat" }, 400);
     if (action === "reset") return json({ password: await resetPassword(id) });
     // deletes the user; sessions, accounts and timers go with it (ON DELETE CASCADE)
     const ctx = await auth.$context;
@@ -169,6 +170,52 @@ async function passwordApi(req: Request): Promise<Response> {
   await ctx.internalAdapter.updateUser(session.user.id, { mustChangePassword: false });
   const res = json({ ok: true });
   for (const c of headers.getSetCookie()) res.headers.append("set-cookie", c);
+  return res;
+}
+
+// ---- deleting your own account (soft delete) ----
+// The data stays (timers, settings), still under the same user id, but the email is replaced by
+// eliminat-<id>@eliminat.invalid, so the real email is never linked to it again. Everything that
+// lets anybody sign in or find the account goes: sessions, the password, friends, friend requests
+// (sent, and received at that email), the photo and the timer that was running.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS deleted_user (
+    userId    TEXT    PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
+    deletedAt INTEGER NOT NULL
+  );
+`);
+export const DELETED_EMAIL_DOMAIN = "eliminat.invalid";
+const softDelete = db.transaction((id: string, oldEmail: string, now: number) => {
+  db.query("DELETE FROM friend_request WHERE fromId = ? OR toEmail = ?").run(id, oldEmail);
+  db.query("DELETE FROM friendship WHERE userA = ? OR userB = ?").run(id, id);
+  db.query("DELETE FROM avatar WHERE userId = ?").run(id);
+  db.query("DELETE FROM timer WHERE userId = ? AND endedAt IS NULL").run(id);
+  db.query("DELETE FROM session WHERE userId = ?").run(id);
+  db.query("DELETE FROM account WHERE userId = ?").run(id);
+  db.query("UPDATE user SET email = ?, name = 'compte eliminat', isAdmin = 0, updatedAt = ? WHERE id = ?")
+    .run(`eliminat-${id}@${DELETED_EMAIL_DOMAIN}`, new Date(now).toISOString(), id);
+  db.query("INSERT OR REPLACE INTO deleted_user (userId, deletedAt) VALUES (?, ?)").run(id, now);
+});
+
+async function deleteAccountApi(req: Request): Promise<Response> {
+  if (req.method !== "POST") return json({ error: "No trobat" }, 404);
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) return json({ error: "No has iniciat sessió" }, 401);
+  const u = session.user as typeof session.user & { isAdmin?: boolean };
+  if (u.email === DEMO_EMAIL) return json({ error: "El compte demo no es pot eliminar" }, 403);
+  // so the app is never left without anybody who can open the admin panel
+  if (u.isAdmin) return json({ error: "Un compte d'administrador no es pot eliminar des d'aquí" }, 403);
+  const { password } = await readBody(req);
+  if (typeof password !== "string" || !password) return json({ error: "Falta la contrasenya" }, 400);
+  const ctx = await auth.$context;
+  const hash = (await ctx.internalAdapter.findAccounts(u.id)).find((a) => a.providerId === "credential")?.password;
+  if (!hash || !(await ctx.password.verify({ hash, password }))) return json({ error: "La contrasenya no és correcta." }, 400);
+  softDelete(u.id, u.email, Date.now());
+  // the session cookie is now worthless; clear it in the browser too
+  const res = json({ ok: true });
+  // (over https Better Auth uses the __Secure- name, which can only be cleared with Secure)
+  res.headers.append("set-cookie", "better-auth.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
+  res.headers.append("set-cookie", "__Secure-better-auth.session_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
   return res;
 }
 
@@ -340,6 +387,7 @@ Bun.serve({
     if (path.startsWith("/api/admin/")) return adminApi(req, path);
     if (path.startsWith("/api/timers")) return timersApi(req, path);
     if (path === "/api/account/password") return passwordApi(req);
+    if (path === "/api/account/delete") return deleteAccountApi(req);
     if (path === "/api/account/settings") return settingsApi(req);
     if (path === "/api/account/avatar") return avatarApi(req);
     const avatar = path.match(/^\/api\/avatar\/([\w-]+)$/);

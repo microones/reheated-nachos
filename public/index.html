@@ -294,6 +294,11 @@
 			/* accions de baix: no gaire amples a l'ordinador */
 			.botons-config { max-width: 22em; margin: 2.5em auto 0; }
 			.botons-config .caixa { font: inherit; cursor: pointer; background: #fff; }
+			.caixa.perill, button.perill { border-color: #f0302a; color: #f0302a; }
+			.caixa.perill { margin-top: 1.5em; }
+			.caixa.perill:hover, button.perill:hover { background: #fff0ef; }
+			#form-elimina { text-align: left; }
+			#form-elimina input { width: 100%; box-sizing: border-box; }
 			#foto-config .buida { display: inline-flex; align-items: center; justify-content: center; }
 			#foto-config .buida svg { width: 55%; height: 55%; }
 			.viu.en-pausa { color: #888; }
@@ -688,6 +693,12 @@
 					<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M18 5l2 2"/></svg>
 					<span>canviar contrasenya</span><span class="fletxa">›</span>
 				</a>
+				<button type="button" class="caixa perill" id="elimina-compte"><svg viewBox="0 0 24 24" fill="none" stroke="#f0302a" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span>eliminar compte permanentment</span></button>
+				<form id="form-elimina" hidden>
+					<p>Escriu la contrasenya per confirmar-ho. No es pot desfer.</p>
+					<p><input name="contrasenya" type="password" placeholder="contrasenya" autocomplete="current-password" required aria-label="contrasenya"></p>
+					<p><button class="perill">elimina el compte</button> <button type="button" class="enllac" id="cancela-elimina">cancel·la</button></p>
+				</form>
 			</div>
 		</section>
 
@@ -2059,6 +2070,19 @@
 				$("sense-notificacions").hidden = potNotificar();
 				posaDesat(await api("api/account/settings"));
 			}
+
+			// eliminar el compte: cal tornar a escriure la contrasenya
+			$("elimina-compte").onclick = () => { $("form-elimina").hidden = false; $("elimina-compte").hidden = true; $("form-elimina").contrasenya.focus(); };
+			$("cancela-elimina").onclick = () => { $("form-elimina").reset(); $("form-elimina").hidden = true; $("elimina-compte").hidden = false; };
+			$("form-elimina").onsubmit = async (e) => {
+				e.preventDefault();
+				error();
+				try {
+					await api("api/account/delete", { password: e.target.contrasenya.value });
+					desat = null;
+					location.href = "./";
+				} catch (err) { error(err.message); }
+			};
 
 			$("form-canvia").onsubmit = async (e) => {
 				e.preventDefault();
