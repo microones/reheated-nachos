@@ -30,10 +30,12 @@ A l'apartat estadístiques de la pàgina principal, dibuixades en SVG sense cap 
 Com la taula, cada sessió compta al dia on comença, excepte a la vista per dia, on es reparteix entre les hores que ocupa.
 
 ### Valoració
-A "darrers plats", l'estrella buida de cada sessió desplega cinc estrelles per valorar-la d'1 a 5; la creu la treu. Un cop valorada, a l'ordinador s'hi veuen les cinc estrelles (les triades, plenes) i al mòbil, per estalviar espai, el número i una estrella plena ("4★").
+A "tots els plats", clicant el nom d'una columna (data, etiqueta o temps total) la taula s'ordena per aquesta columna, i tornant-hi a clicar, a l'inrevés; la fletxa (▴ ascendent, ▾ descendent) marca l'ordre actual, que es recorda. L'ordre el fa el servidor (`GET /api/timers?sort=data|etiqueta|temps&dir=asc|desc`), així "mostra'n 10 més" segueix el mateix ordre. Les etiquetes buides van sempre al final. Per defecte, els més nous primer.
+
+A "tots els plats", l'estrella buida de cada sessió desplega cinc estrelles per valorar-la d'1 a 5; la creu la treu. Un cop valorada, a l'ordinador s'hi veuen les cinc estrelles (les triades, plenes) i al mòbil, per estalviar espai, el número i una estrella plena ("4★").
 
 ### Comentaris
-Mentre el plat s'escalfa, la icona de bafarada que hi ha al costat de l'etiqueta obre el mateix quadre a la pantalla d'inici (si s'atura amb un comentari a mig escriure, es desa sol). Un cop acabada, a "darrers plats", la icona de bafarada (al costat del llapis) obre sota la sessió un quadre per escriure'n un comentari en markdown; a sota s'hi veu el text ja formatat mentre escrius (títols, **negreta**, *cursiva*, ~~ratllat~~, llistes, tasques `- [ ]`, cites, `codi`, blocs de codi i enllaços). Desa amb "desa" o Cmd/Ctrl+Enter. Si el plat ja té comentari, la bafarada l'obre per llegir-lo, ja formatat i dins d'una caixa, amb un llapis per editar-lo ("cancel·la" torna a la lectura). Els comentaris són privats: només els veu qui els ha escrit (tampoc l'admin). Al compte demo, com la resta de dades, són compartits per tothom qui prova la demo.
+Mentre el plat s'escalfa, la icona de bafarada que hi ha al costat de l'etiqueta obre el mateix quadre a la pantalla d'inici (si s'atura amb un comentari a mig escriure, es desa sol). Un cop acabada, a "tots els plats", la icona de bafarada (al costat del llapis) obre sota la sessió un quadre per escriure'n un comentari en markdown; a sota s'hi veu el text ja formatat mentre escrius (títols, **negreta**, *cursiva*, ~~ratllat~~, llistes, tasques `- [ ]`, cites, `codi`, blocs de codi i enllaços). Desa amb "desa" o Cmd/Ctrl+Enter. Si el plat ja té comentari, la bafarada l'obre per llegir-lo, ja formatat i dins d'una caixa, amb un llapis per editar-lo ("cancel·la" torna a la lectura). Els comentaris són privats: només els veu qui els ha escrit (tampoc l'admin). Al compte demo, com la resta de dades, són compartits per tothom qui prova la demo.
 
 ### Amics
 A l'apartat amics de la pàgina principal (no hi és al compte demo, que és compartit):
@@ -64,14 +66,14 @@ A la configuració, "el plat en marxa, en una notificació" (per dispositiu: es 
 Un microones compartit per escalfar plats amb amics alhora. Està tot descrit a [docs/temporitzadors-conjunts.md](docs/temporitzadors-conjunts.md).
 
 ### Mòbil
-Per sota de 600 px d'amplada la pantalla d'inici posa l'etiqueta i el comentari en una fila i play/stop i pausa, grans, en una altra; a "darrers plats" cada plat ocupa dues línies (data i temps; etiqueta i icones) perquè res no surti de la pantalla.
+Per sota de 600 px d'amplada la pantalla d'inici posa l'etiqueta i el comentari en una fila i play/stop i pausa, grans, en una altra; a "tots els plats" cada plat ocupa dues línies (data i temps; etiqueta i icones) perquè res no surti de la pantalla, i les capçaleres per ordenar queden en una fila a sobre.
 
 ### Rutes
 Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (o porten a) el formulari d'entrada.
 
 | ruta | què hi ha |
 | --- | --- |
-| `/app/` | el microones, el selector de plats, el comptador i els botons; el darrer plat escalfat; els apartats desplegables estadístiques (per dia, setmana, mes i any, total i per etiqueta, i els darrers plats, que es poden valorar de 1 a 5 estrelles, comentar, editar o esborrar) i amics (sol·licituds, qui escalfa ara mateix, llistat amb cercador i pendents) |
+| `/app/` | el microones, el selector de plats, el comptador i els botons; el darrer plat escalfat; els apartats desplegables estadístiques (per dia, setmana, mes i any, total i per etiqueta, i tots els plats, que es poden ordenar per columna, valorar de 1 a 5 estrelles, comentar, editar o esborrar) i amics (sol·licituds, qui escalfa ara mateix, llistat amb cercador i pendents) |
 | `/app/estadistiques`, `/app/amics` | adreces d'abans: porten a `/app/` amb l'apartat obert |
 | `/app/amics?amic=<id>` | el perfil d'un amic |
 | `/app/configuracio` | nom visible, foto, què veuen els teus amics, notificacions, exportar les dades i canvi de contrasenya |

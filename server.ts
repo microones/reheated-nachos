@@ -20,14 +20,30 @@ const MAX_COMMENT = 20_000;
 // the running timer also carries its pause state
 type Running = Timer & { food?: string; pausedAt: number | null; pausedMs: number; comment?: string };
 
+// the list of finished timers, sortable by column: one prepared query per column and direction.
+// Only these fixed strings ever reach the SQL; ties keep the newest first. LIMIT -1 = no limit in SQLite
+const SORT_COLUMNS = {
+  data: "startedAt",
+  // empty labels always go last, and case doesn't matter
+  etiqueta: "label = '' , label COLLATE NOCASE",
+  temps: "endedAt - startedAt",
+} as const;
+type SortColumn = keyof typeof SORT_COLUMNS;
+const sortedTimers = Object.fromEntries(Object.entries(SORT_COLUMNS).flatMap(([name, expr]) => (["asc", "desc"] as const).map((dir) => {
+  // the direction applies to every part of the expression except the "empty labels last" flag
+  const order = expr.split(" , ").map((part, i, all) => all.length > 1 && i === 0 ? part : `${part} ${dir.toUpperCase()}`).join(", ");
+  return [`${name}:${dir}`, db.query<Finished, [string, number]>(
+    `SELECT id, label, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY ${order}, startedAt DESC LIMIT ?`)];
+}))) as Record<`${SortColumn}:${"asc" | "desc"}`, ReturnType<typeof db.query<Finished, [string, number]>>>;
+
 const q = {
   running: db.query<Running, [string]>(
     "SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, comment FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   all: db.query<{ label: string; startedAt: number; endedAt: number }, [string]>(
     "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
-  // LIMIT -1 = no limit in SQLite
-  recent: db.query<Finished, [string, number]>(
-    "SELECT id, label, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt DESC LIMIT ?"),
+  // the latest finished timer (the "darrer plat escalfat" box), whatever order the list is in
+  last: db.query<Finished, [string]>(
+    "SELECT id, label, startedAt, endedAt, comment, rating FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt DESC LIMIT 1"),
   finished: db.query<{ n: number }, [string]>(
     "SELECT COUNT(*) AS n FROM timer WHERE userId = ? AND endedAt IS NOT NULL"),
   start: db.query<Timer, [string, string, string, number]>(
@@ -169,10 +185,15 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     return json(q.all.all(userId));
   }
   if (req.method === "GET" && path === "/api/timers") {
-    // ?limit=N: how many of the latest finished timers to send (0 = all of them)
-    const n = Number(new URL(req.url).searchParams.get("limit") ?? 10);
+    // ?limit=N: how many finished timers to send (0 = all of them)
+    // ?sort=data|etiqueta|temps and ?dir=asc|desc: the order of the list (default: newest first)
+    const params = new URL(req.url).searchParams;
+    const n = Number(params.get("limit") ?? 10);
     const limit = Number.isSafeInteger(n) && n > 0 ? n : -1;
-    return json({ running: q.running.get(userId), recent: q.recent.all(userId, limit), total: q.finished.get(userId)?.n ?? 0 });
+    const sort = params.get("sort") ?? "data", dir = params.get("dir") ?? "desc";
+    const query = sortedTimers[`${sort}:${dir}` as keyof typeof sortedTimers];
+    if (!query) return json({ error: "Ordre no vàlid" }, 400);
+    return json({ running: q.running.get(userId), recent: query.all(userId, limit), last: q.last.get(userId) ?? null, total: q.finished.get(userId)?.n ?? 0 });
   }
   if (req.method === "POST" && path === "/api/timers/start") {
     if (q.running.get(userId)) return json({ error: "Ja hi ha un cronòmetre en marxa" }, 409);
