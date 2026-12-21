@@ -136,8 +136,8 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
 const q = {
   running: db.query<Running, [string]>(
     "SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, comment, targetMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
-  all: db.query<{ label: string; startedAt: number; endedAt: number }, [string]>(
-    "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
+  all: db.query<{ label: string; food: string; startedAt: number; endedAt: number }, [string]>(
+    "SELECT label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   // the latest finished item (the "darrer plat escalfat" box), whatever order the list is in
   last: db.query<Item, [string]>(`SELECT * FROM ${ITEMS} ORDER BY startedAt DESC LIMIT 1`),
   start: db.query<Timer, [string, string, string, number]>(
@@ -362,8 +362,8 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     if (typeof f === "string") return json({ error: f }, 400);
     if (!f.where.length) return json(q.all.all(userId));
     // the timers of the items that match (all the blocks of a session that matches)
-    return json(db.query<{ label: string; startedAt: number; endedAt: number }, (string | number)[]>(
-      `SELECT t.label, t.startedAt, t.endedAt FROM timer t JOIN (SELECT id, sessio FROM ${ITEMS} WHERE ${f.where.join(" AND ")}) i
+    return json(db.query<{ label: string; food: string; startedAt: number; endedAt: number }, (string | number)[]>(
+      `SELECT t.label, t.food, t.startedAt, t.endedAt FROM timer t JOIN (SELECT id, sessio FROM ${ITEMS} WHERE ${f.where.join(" AND ")}) i
          ON (i.sessio = 0 AND t.id = i.id) OR (i.sessio = 1 AND t.sessioId = i.id)
        WHERE t.userId = ?1 AND t.endedAt IS NOT NULL ORDER BY t.startedAt`)
       .all(userId, ...f.args));

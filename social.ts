@@ -69,6 +69,9 @@ for (const [col, def] of [["theme", `TEXT NOT NULL DEFAULT '${DEFAULT_THEME}'`],
 if (!hasColumn("settings", "hideEmail")) {
   db.exec("ALTER TABLE settings ADD COLUMN hideEmail INTEGER NOT NULL DEFAULT 0; UPDATE settings SET shareLabels = 1");
 }
+// the charts of the stats one doesn't want to see (only for oneself): a comma-separated list of CHARTS
+export const CHARTS = ["temps", "plats", "etiquetes", "calendari"] as const;
+if (!hasColumn("settings", "hiddenCharts")) db.exec("ALTER TABLE settings ADD COLUMN hiddenCharts TEXT NOT NULL DEFAULT ''");
 // the nickname that ownerId gives targetId (only ownerId sees it)
 db.exec(`
   CREATE TABLE IF NOT EXISTS friend_nickname (
@@ -94,8 +97,8 @@ const q = {
   deleteAvatar: db.query<null, [string]>("DELETE FROM avatar WHERE userId = ?"),
   settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number; hideEmail: number }, [string]>(
     "SELECT shareStats, shareLabels, shareLive, hideEmail FROM settings WHERE userId = ?"),
-  theme: db.query<{ theme: string; keepIcon: number }, [string]>("SELECT theme, keepIcon FROM settings WHERE userId = ?"),
-  saveTheme: db.query<null, [string, string, number]>("UPDATE settings SET theme = ?2, keepIcon = ?3 WHERE userId = ?1"),
+  theme: db.query<{ theme: string; keepIcon: number; hiddenCharts: string }, [string]>("SELECT theme, keepIcon, hiddenCharts FROM settings WHERE userId = ?"),
+  saveTheme: db.query<null, [string, string, number, string]>("UPDATE settings SET theme = ?2, keepIcon = ?3, hiddenCharts = ?4 WHERE userId = ?1"),
   saveSettings: db.query<null, [string, number, number, number, number]>(
     `INSERT INTO settings (userId, shareStats, shareLabels, shareLive, hideEmail) VALUES (?1, ?2, ?3, ?4, ?5)
      ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4, hideEmail = ?5`),
@@ -138,8 +141,8 @@ const q = {
   sentToday: db.query<{ n: number }, [string, number]>("SELECT COUNT(*) AS n FROM friend_request WHERE fromId = ? AND createdAt > ?"),
   // what a friend may see of someone: finished timers (no comments or ratings), the running one,
   // and the time since a given moment (for "this week, together, you have...")
-  timers: db.query<{ label: string; startedAt: number; endedAt: number }, [string]>(
-    "SELECT label, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
+  timers: db.query<{ label: string; food: string; startedAt: number; endedAt: number }, [string]>(
+    "SELECT label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   running: db.query<{ label: string; food: string; startedAt: number; pausedAt: number | null; pausedMs: number }, [string]>(
     "SELECT label, food, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   since: db.query<{ ms: number | null }, [string, number]>(
@@ -154,7 +157,8 @@ const RECENT_MS = 8 * 86_400_000;
 
 function themeOf(userId: string) {
   const t = q.theme.get(userId);
-  return { theme: t && isThemeColour(t.theme) ? t.theme : DEFAULT_THEME, keepIcon: !!t?.keepIcon };
+  return { theme: t && isThemeColour(t.theme) ? t.theme : DEFAULT_THEME, keepIcon: !!t?.keepIcon,
+    hiddenCharts: (t?.hiddenCharts ?? "").split(",").filter((c) => (CHARTS as readonly string[]).includes(c)) };
 }
 
 export function settingsOf(userId: string): Settings {
@@ -259,6 +263,8 @@ export async function settingsApi(req: Request): Promise<Response> {
   const body = await readBody(req);
   if (body.theme !== undefined && !isThemeColour(body.theme)) return json({ error: "Color no vàlid" }, 400);
   if (body.keepIcon !== undefined && typeof body.keepIcon !== "boolean") return json({ error: "Valor no vàlid" }, 400);
+  if (body.hiddenCharts !== undefined && !(Array.isArray(body.hiddenCharts) && body.hiddenCharts.every((c) => (CHARTS as readonly unknown[]).includes(c))))
+    return json({ error: "Gràfiques no vàlides" }, 400);
   if (body.name !== undefined) {
     const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
     if (!name) return json({ error: "El nom no pot quedar buit" }, 400);
@@ -272,7 +278,8 @@ export async function settingsApi(req: Request): Promise<Response> {
   const t = themeOf(u.id);
   if (typeof body.theme === "string") t.theme = body.theme;
   if (typeof body.keepIcon === "boolean") t.keepIcon = body.keepIcon;
-  q.saveTheme.run(u.id, t.theme, +t.keepIcon);
+  if (Array.isArray(body.hiddenCharts)) t.hiddenCharts = CHARTS.filter((c) => (body.hiddenCharts as unknown[]).includes(c));
+  q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","));
   return json({ name: q.userById.get(u.id)?.name ?? u.name, email: u.email, avatar: avatarOf(u.id), ...s, ...t });
 }
 

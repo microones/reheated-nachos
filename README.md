@@ -42,6 +42,7 @@ A l'apartat estadístiques de la pàgina principal, dibuixades en SVG sense cap 
 
 - **El període triat**: una barra vermella per franja (hores del dia, dies de la setmana o del mes, mesos de l'any). Una ratlleta negra marca a quina altura va arribar el període anterior. A "tot", des del mes del primer plat fins ara: una barra per mes (o per any, si són més de 3 anys), sense període anterior; a sota, el total, quants plats i la mitjana dels dies que n'has escalfat, i el mapa de calor és el d'aquest any. Passant-hi per sobre amb el ratolí (o amb el tabulador) es veu el detall en un quadre a sobre de la gràfica, que no la tapa; amb un clic o un toc el quadre es queda fixat fins que es toca un altre punt o fora de la gràfica (al mòbil és l'única manera: tocar les gràfiques no selecciona text ni obre menús del navegador). Al mapa de calor, el dia assenyalat es marca amb una vora negra. "dades de la gràfica" ho mostra tot en una taula.
 - **Resum**: total del període i diferència amb l'anterior (↑/↓, temps i %). Si el període encara no s'ha acabat, es compara amb l'anterior fins al mateix moment.
+- **Quesitos**: dos, l'un al costat de l'altre (al mòbil, l'un sota l'altre), del període triat. "Plats": quin plat s'ha escalfat (de l'etiqueta triada, si n'hi ha), amb el dibuix del plat a la llegenda i a la bafarada. "Etiquetes": com es reparteix el temps entre les etiquetes ("sense etiqueta" en un to molt clar; no surt al perfil d'un amic que no comparteix les etiquetes). Les porcions van de la més grossa a la més petita, sempre en tons del color del tema; amb més de sis, a partir de la sisena s'ajunten a "altres (N)", en un altre to clar. A sota, la llegenda amb el temps i el %. Passant-hi el ratolí o tocant una porció, surt una bafarada amb el nom (i el dibuix del plat), el temps i el %. Necessiten saber el plat de cada registre: `/api/timers/all` i les estadístiques dels amics ara també porten `food`.
 - **Plats escalfats**: mapa de calor de l'any del període triat, un quadret per dia (gris si no hi ha res; quatre vermells: < 1 h, 1–2 h, 2–4 h, 4 h o més).
 
 **Per etiqueta**: la taula de TOTAL i etiquetes fa de selector. Tocant una etiqueta, a cada barra la seva part queda en vermell i la resta en gris, i la ratlleta, el resum i el mapa de calor passen a ser només d'aquella etiqueta. TOTAL ho torna a mostrar tot.
@@ -49,7 +50,7 @@ A l'apartat estadístiques de la pàgina principal, dibuixades en SVG sense cap 
 Com la taula, cada sessió compta al dia on comença, excepte a la vista per dia, on es reparteix entre les hores que ocupa.
 
 ### Valoració
-A "tots els plats", el desplegable "filtres" (tancat per defecte) filtra per cada columna:
+A "tots els plats" de primer en surten 5 ("mostra'n 10 més" o "mostra'ls tots" en mostren més). A "tots els plats", el desplegable "filtres" (tancat per defecte) filtra per cada columna:
 
 - **Data**: "des de" i "fins a" (tots dos dies inclosos), o les dreceres tot (sense límits), avui, aquesta setmana, aquest mes i aquest any; la que correspon a les dates triades surt en negreta.
 - **Etiqueta**: una llista tancada amb les teves etiquetes (de més a menys usada) i "sense etiqueta".
@@ -82,6 +83,7 @@ A l'apartat amics de la pàgina principal (no hi és al compte demo, que és com
 A `/app/configuracio` (tampoc al compte demo). Tot es desa d'un cop amb "desa els canvis", que surt a dalt (i s'hi queda enganxat) només si hi ha canvis sense desar; si surts de la pàgina amb canvis pendents, el navegador avisa.
 
 - **Perfil**: la foto i el nom junts. La foto es tria clicant-la o amb "tria una foto"/"canvia la foto", i es pot treure; el nom és el que veuen els teus amics.
+- **Gràfiques**: quatre botons, un per gràfica (temps, plats, etiquetes i calendari); negre = es veu. Per defecte, totes. Es desa al compte (`settings.hiddenCharts`, les que no es volen veure) i serveix també per a les estadístiques dels amics; la taula de TOTAL i etiquetes surt sempre.
 - **Què veuen els teus amics**: les teves estadístiques, les etiquetes dels plats, el plat que escalfes ara mateix i el teu correu electrònic (tot activat per defecte). Si treus el correu, els teus amics no el veuen enlloc (ni a la llista, ni al perfil, ni a les sol·licituds que els envies). Les etiquetes abans venien desactivades: quan es va afegir l'opció del correu, es van activar per a tothom.
 - **Notificacions**: "el plat en marxa" (vegeu més avall).
 - **A baix**, sense capçalera: "exporta les dades" (tots els plats en un fitxer CSV) i "canviar contrasenya", que porta a `/app/canvia-contrasenya` (cal la contrasenya actual; tanca la sessió als altres dispositius).
