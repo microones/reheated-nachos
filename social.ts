@@ -48,6 +48,16 @@ const MAX_REQUESTS_PER_DAY = 30;
 const MAX_AVATAR_BYTES = 300_000;
 
 type Settings = { shareStats: boolean; shareLabels: boolean; shareLive: boolean };
+
+// colour theme of the app (only for oneself, never shown to friends): any colour, always stored as
+// lowercase "#rrggbb". keepIcon = the logo, the icons and the heating food stay red whatever the theme
+export const DEFAULT_THEME = "#f0302a";
+const isThemeColour = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/.test(v);
+for (const [col, def] of [["theme", `TEXT NOT NULL DEFAULT '${DEFAULT_THEME}'`], ["keepIcon", "INTEGER NOT NULL DEFAULT 0"]]) {
+  if (!db.query<{ name: string }, []>("PRAGMA table_info(settings)").all().some((c) => c.name === col)) {
+    db.exec(`ALTER TABLE settings ADD COLUMN ${col} ${def}`);
+  }
+}
 type Me = { id: string; email: string; name: string };
 
 const q = {
@@ -59,6 +69,8 @@ const q = {
   deleteAvatar: db.query<null, [string]>("DELETE FROM avatar WHERE userId = ?"),
   settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number }, [string]>(
     "SELECT shareStats, shareLabels, shareLive FROM settings WHERE userId = ?"),
+  theme: db.query<{ theme: string; keepIcon: number }, [string]>("SELECT theme, keepIcon FROM settings WHERE userId = ?"),
+  saveTheme: db.query<null, [string, string, number]>("UPDATE settings SET theme = ?2, keepIcon = ?3 WHERE userId = ?1"),
   saveSettings: db.query<null, [string, number, number, number]>(
     `INSERT INTO settings (userId, shareStats, shareLabels, shareLive) VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4`),
@@ -98,6 +110,11 @@ const q = {
 
 // a friend counts as "actiu recentment" if they heated something in the last 8 days
 const RECENT_MS = 8 * 86_400_000;
+
+function themeOf(userId: string) {
+  const t = q.theme.get(userId);
+  return { theme: t && isThemeColour(t.theme) ? t.theme : DEFAULT_THEME, keepIcon: !!t?.keepIcon };
+}
 
 export function settingsOf(userId: string): Settings {
   const s = q.settings.get(userId);
@@ -177,9 +194,11 @@ export async function avatarImage(req: Request, id: string): Promise<Response> {
 export async function settingsApi(req: Request): Promise<Response> {
   const u = await me(req);
   if (u instanceof Response) return u;
-  if (req.method === "GET") return json({ name: u.name, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id) });
+  if (req.method === "GET") return json({ name: u.name, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id) });
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
   const body = await readBody(req);
+  if (body.theme !== undefined && !isThemeColour(body.theme)) return json({ error: "Color no vàlid" }, 400);
+  if (body.keepIcon !== undefined && typeof body.keepIcon !== "boolean") return json({ error: "Valor no vàlid" }, 400);
   if (body.name !== undefined) {
     const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
     if (!name) return json({ error: "El nom no pot quedar buit" }, 400);
@@ -190,7 +209,11 @@ export async function settingsApi(req: Request): Promise<Response> {
     if (typeof body[k] === "boolean") s[k] = body[k] as boolean;
   }
   q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive);
-  return json({ name: q.userById.get(u.id)?.name ?? u.name, email: u.email, avatar: avatarOf(u.id), ...s });
+  const t = themeOf(u.id);
+  if (typeof body.theme === "string") t.theme = body.theme;
+  if (typeof body.keepIcon === "boolean") t.keepIcon = body.keepIcon;
+  q.saveTheme.run(u.id, t.theme, +t.keepIcon);
+  return json({ name: q.userById.get(u.id)?.name ?? u.name, email: u.email, avatar: avatarOf(u.id), ...s, ...t });
 }
 
 // ---- /api/friends/* ----

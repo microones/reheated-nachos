@@ -6,10 +6,12 @@
 		<title>reheated nachos</title>
 		<link rel="manifest" href="manifest.webmanifest">
 		<meta name="theme-color" content="#ffffff">
-		<link rel="icon" href="favicon.ico" sizes="any">
-		<link rel="icon" type="image/png" href="favicon.png">
+		<link rel="icon" href="favicon.ico" sizes="any" id="favicon-ico">
+		<link rel="icon" type="image/png" href="favicon.png" id="favicon-png">
 		<link rel="apple-touch-icon" href="icona-180.png">
 		<style>
+			/* color del tema (es canvia a la configuració); el vermell dels errors i d'esborrar no hi entra */
+			:root { --tema: #f0302a; --tema-clar: #fff0ef; }
 			body {
 				max-width: 680px;
 				margin: 0 auto;
@@ -168,7 +170,7 @@
 				line-height: 1.2;
 				letter-spacing: 1px;
 			}
-			#rellotge.en-marxa { color: #fb2d2e; }
+			#rellotge.en-marxa { color: var(--tema); }
 			/* en pausa: els natxos es queden al microones però en blanc i negre, i el rellotge gris parpelleja */
 			#microones.en-pausa { filter: grayscale(1); }
 			#rellotge.en-pausa { color: #888; animation: parpelleja 1.6s ease-in-out infinite; }
@@ -214,7 +216,7 @@
 			.parella label { display: inline-flex; align-items: center; gap: 0.4em; }
 			.treu-filtres { text-align: right; margin: 0.3em 0 0; }
 			#resum-filtres { text-align: left; margin: 0 0 0.4em; }
-			#avis-filtres { text-align: left; margin: 0 0 0.5em; color: #f0302a; }
+			#avis-filtres { text-align: left; margin: 0 0 0.5em; color: var(--tema); }
 			@media (max-width: 600px) {
 				.fila-filtre { grid-template-columns: minmax(0, 1fr); }
 				/* al mòbil, llistes, dates i text ocupen tota l'amplada */
@@ -249,7 +251,7 @@
 			}
 			button.icona:hover { background: none; }
 			button.icona svg { width: 15px; height: 15px; display: block; }
-			button.icona:hover svg { stroke: #fb2d2e; }
+			button.icona:hover svg { stroke: var(--tema); }
 			tr.a-esborrar td:not(.accions) { color: #fb2d2e; text-decoration: line-through; }
 			tr.a-esborrar button.icona:first-child svg { stroke: #fb2d2e; }
 			#qui { margin-top: 3em; }
@@ -263,7 +265,7 @@
 			#cerca-amic { width: 100%; box-sizing: border-box; margin: 0.5em 0 0.3em; }
 			#entre-tots { margin: 0 0 0.5em; }
 			#apartat-amics #rebudes h3, #apartat-amics #ara-mateix h3 { margin-top: 0.3em; }
-			.viu { color: #f0302a; font-variant-numeric: tabular-nums; }
+			.viu { color: var(--tema); font-variant-numeric: tabular-nums; }
 			/* llista d'amics: foto (o la inicial) a l'esquerra; nom i estat a la dreta, centrats amb la foto */
 			.llista-amics { list-style: none; margin: 0; padding: 0; }
 			.llista-amics > li { display: flex; align-items: center; gap: 0.7em; padding: 0.45em 0.2em; }
@@ -280,8 +282,8 @@
 			}
 			.inicial { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #000; box-sizing: border-box; background: #fff; color: #888; line-height: 1; text-transform: uppercase; }
 			/* "en directe": un quadret vermell que emet ones, com el microones */
-			.en-directe { position: relative; display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.75em 0.12em 0.3em; background: #f0302a; vertical-align: middle; }
-			.en-directe::before, .en-directe::after { content: ""; position: absolute; inset: 0; border: 1px solid #f0302a; animation: ona 2s ease-out infinite; }
+			.en-directe { position: relative; display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.75em 0.12em 0.3em; background: var(--tema); vertical-align: middle; }
+			.en-directe::before, .en-directe::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--tema); animation: ona 2s ease-out infinite; }
 			.en-directe::after { animation-delay: 1s; }
 			@keyframes ona { from { transform: scale(1); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
 			@media (prefers-reduced-motion: reduce) { .en-directe::before, .en-directe::after { animation: none; opacity: 0; } }
@@ -323,10 +325,18 @@
 			#accions-foto { margin: 0.4em 0 0; }
 			#foto-config { flex: none; line-height: 0; }
 			#foto-config .foto { cursor: pointer; }
+			/* tema: un quadret de cada color; el triat, amb un marc */
+			/* tema: un quadrat del color triat (obre el selector del sistema) i el codi al costat */
+			#temes { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4em 1em; margin: 0.3em 0 0.5em; }
+			.tria-color { display: inline-flex; align-items: center; gap: 0.6em; cursor: pointer; font-variant-numeric: tabular-nums; }
+			.tria-color input { width: 2.6em; height: 2.1em; padding: 0; border: 1px solid #000; border-radius: 0; background: #fff; cursor: pointer; }
+			.tria-color input::-webkit-color-swatch-wrapper { padding: 3px; }
+			.tria-color input::-webkit-color-swatch { border: 0; border-radius: 0; }
+			.tria-color input::-moz-color-swatch { border: 0; border-radius: 0; }
 			/* desar: enganxat a dalt mentre hi ha canvis sense desar */
 			#barra-desa { position: sticky; top: 0; z-index: 5; background: #fff; margin: 0; padding: 0.5em 0; }
 			button.principal { background: #000; color: #fff; border-color: #000; }
-			button.principal:hover { background: #f0302a; border-color: #f0302a; }
+			button.principal:hover { background: var(--tema); border-color: var(--tema); }
 			/* accions de baix: no gaire amples a l'ordinador */
 			.botons-config { max-width: 22em; margin: 2.5em auto 0; }
 			.botons-config .caixa { font: inherit; cursor: pointer; background: #fff; }
@@ -338,10 +348,10 @@
 			#foto-config .buida { display: inline-flex; align-items: center; justify-content: center; }
 			#foto-config .buida svg { width: 55%; height: 55%; }
 			.viu.en-pausa { color: #888; }
-			.insignia { display: inline-block; min-width: 1.4em; line-height: 1.4em; border-radius: 0.7em; background: #f0302a; color: #fff; font-size: 0.8em; text-align: center; }
+			.insignia { display: inline-block; min-width: 1.4em; line-height: 1.4em; border-radius: 0.7em; background: var(--tema); color: #fff; font-size: 0.8em; text-align: center; }
 			.opcions { text-align: left; width: fit-content; margin: 0 auto; }
 			.opcions label { cursor: pointer; }
-			.opcions input { width: auto; margin: 0 0.4em 0 0; accent-color: #f0302a; }
+			.opcions input { width: auto; margin: 0 0.4em 0 0; accent-color: var(--tema); }
 			#admin-estat { border: 1px solid #000; padding: 0.4em 0.6em; }
 			#admin-estat code { font-size: 1.1em; user-select: all; }
 			#usuaris td.accions { font-size: 0.9em; }
@@ -445,7 +455,7 @@
 			tr.triable:focus { outline: none; }
 			tr.triable:focus-visible td { outline: 1px solid #000; outline-offset: -1px; }
 			tr.triable[aria-pressed="true"] td { background: #f2f2f2; }
-			tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 #f0302a; }
+			tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(--tema); }
 			#resum-periode { margin: 0.4em 0 0; text-align: left; }
 			.dades-grafica { text-align: left; font-size: 0.9em; margin-top: 0.3em; }
 			.dades-grafica summary { cursor: pointer; }
@@ -503,7 +513,7 @@
 		</style>
 	</head>
 	<body>
-		<h1><span class="fum">reheated<img src="fum.svg" alt="" width="164" height="127"></span> <span class="titol-natxos">nachos<img src="natxo.svg" alt="" width="290" height="267"></span></h1>
+		<h1><span class="fum">reheated<img src="fum.svg" data-icona="fum.svg" alt="" width="164" height="127"></span> <span class="titol-natxos">nachos<img src="natxo.svg" data-icona="natxo.svg" alt="" width="290" height="267"></span></h1>
 		<p id="avis-demo" class="gris" hidden><small>mode demo | les dades són compartides amb tothom qui prova la demo</small></p>
 		<p id="error" role="alert"></p>
 
@@ -775,6 +785,14 @@
 				<p><label><input type="checkbox" id="notificacions">el plat en marxa</label></p>
 				<p id="sense-notificacions" class="gris" hidden>aquest navegador no en permet.</p>
 			</div>
+			<h3>tema</h3>
+			<div id="temes">
+				<label class="tria-color"><input type="color" id="color-tema" value="#f0302a" aria-label="color del tema"><span id="codi-tema">#f0302a</span></label>
+				<button type="button" class="enllac" id="tema-original" hidden>torna al vermell</button>
+			</div>
+			<div class="opcions" id="fila-mantenir" hidden>
+				<p><label><input type="checkbox" id="mantenir-icona">mantenir icona original</label></p>
+			</div>
 			<!-- les accions que no necessiten capçalera, a baix -->
 			<div class="botons-config">
 				<a class="caixa" id="exporta" href="api/timers/export" download>
@@ -782,7 +800,7 @@
 					<span>exporta les dades</span><span class="fletxa">›</span>
 				</a>
 				<a class="caixa" href="canvia-contrasenya">
-					<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M18 5l2 2"/></svg>
+					<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="2.5" y="8" width="8" height="8"/><path d="M10.5 12H21.5M18 12v4M21.5 12v3M6.5 11.5v1"/></svg>
 					<span>canviar contrasenya</span><span class="fletxa">›</span>
 				</a>
 				<button type="button" class="caixa perill" id="elimina-compte"><svg viewBox="0 0 24 24" fill="none" stroke="#f0302a" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span>eliminar compte permanentment</span></button>
@@ -880,6 +898,76 @@
 				d.addEventListener("toggle", () => localStorage.setItem("obert-" + nom, d.open ? "1" : "0"));
 			}
 
+			// ---- tema de color ----
+			// el color del tema és qualsevol #rrggbb; el de sempre és aquest vermell
+			const VERMELL = "#f0302a";
+			const esColor = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/.test(c);
+			// barreja dos colors #rrggbb (t = quant del segon)
+			const barreja = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
+			// el logo, el fum i la icona de la pestanya són SVG vermells: es tornen a pintar amb el color del tema
+			const svgsOriginals = {};
+			let iconesTema = {};   // nom del fitxer -> URL de la versió pintada (buit = els originals)
+			async function pintaSvg(nom, color) {
+				svgsOriginals[nom] ??= fetch(nom).then((r) => r.text());
+				const text = (await svgsOriginals[nom]).replaceAll(VERMELL, color);
+				return URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+			}
+			// el microones escalfant: un dibuix en blanc i negre amb el menjar vermell. Cada píxel és una barreja
+			// d'un gris i el vermell; es treu quant vermell té i aquest tros es canvia pel color del tema
+			const MICROONES_ESCALFANT = "microones-reheating-nachos-a-ma-bw-1.webp?v=2";
+			let imatgeMicroones = null;
+			async function pintaMicroones(color) {
+				imatgeMicroones ??= new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = MICROONES_ESCALFANT; });
+				const img = await imatgeMicroones;
+				const cv = document.createElement("canvas"); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+				const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
+				const dades = cx.getImageData(0, 0, cv.width, cv.height), px = dades.data;
+				const T = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+				const R = [245, 30, 30];   // el vermell del dibuix
+				for (let i = 0; i < px.length; i += 4) {
+					const gb = (px[i + 1] + px[i + 2]) / 2;
+					const a = Math.min(1, (px[i] - gb) / (R[0] - R[1]));
+					if (a <= 0.02) continue;   // gris: es queda igual
+					const gris = a >= 0.98 ? 0 : Math.max(0, Math.min(255, (gb - a * R[1]) / (1 - a)));
+					for (let k = 0; k < 3; k++) px[i + k] = Math.round(a * T[k] + (1 - a) * gris);
+				}
+				cx.putImageData(dades, 0, 0);
+				const blob = await new Promise((ok) => cv.toBlob(ok, "image/webp", 0.9));
+				return URL.createObjectURL(blob);
+			}
+			const srcIcona = (nom) => iconesTema[nom] || nom;
+			const imgFum = () => { const i = el("img", { src: srcIcona("fum.svg"), alt: "", className: "fum-viu" }); i.dataset.icona = "fum.svg"; return i; };
+			let temaActual = { tema: VERMELL, mantenir: false };
+			async function aplicaTema(tema, mantenir) {
+				if (!esColor(tema)) tema = VERMELL;
+				temaActual = { tema, mantenir };
+				const color = tema;
+				document.documentElement.style.setProperty("--tema", color);
+				document.documentElement.style.setProperty("--tema-clar", barreja(color, "#ffffff", 0.92));
+				COLOR_ACTUAL = color;
+				CALOR = ["#ebebeb", barreja(color, "#ffffff", 0.45), color, barreja(color, "#000000", 0.3), barreja(color, "#000000", 0.6)];
+				// les icones i el menjar que s'escalfa: del color del tema, o vermells si es vol mantenir l'original
+				const colorIcones = mantenir ? VERMELL : color;
+				const anteriors = Object.values(iconesTema);
+				const noves = colorIcones === VERMELL ? {} : Object.fromEntries(await Promise.all([
+					...["fum.svg", "natxo.svg", "icona.svg"].map(async (n) => [n, await pintaSvg(n, colorIcones)]),
+					pintaMicroones(colorIcones).then((u) => [MICROONES_ESCALFANT, u], () => [MICROONES_ESCALFANT, MICROONES_ESCALFANT])]));
+				if (temaActual.tema !== tema || temaActual.mantenir !== mantenir) { for (const u of Object.values(noves)) if (u.startsWith("blob:")) URL.revokeObjectURL(u); return; }   // n'ha arribat un altre mentrestant
+				iconesTema = noves;
+				for (const img of document.querySelectorAll("img[data-icona]")) img.src = srcIcona(img.dataset.icona);
+				if (enMarxa) $("microones").src = srcIcona(MICROONES_ESCALFANT);
+				// la icona de la pestanya: l'SVG pintat, o els fitxers de sempre
+				$("favicon-ico").href = iconesTema["icona.svg"] || "favicon.ico";
+				$("favicon-png").href = iconesTema["icona.svg"] || "favicon.png";
+				for (const u of anteriors) if (u.startsWith("blob:")) URL.revokeObjectURL(u);
+				if (totsElsCronos.length && !$("vista-app").hidden) mostraEstadistiques();
+			}
+			// es recorda a cada dispositiu, perquè surti bé de seguida (abans que respongui el servidor)
+			function recordaTema(tema, mantenir) {
+				if (tema === VERMELL && !mantenir) localStorage.removeItem("tema");
+				else localStorage.setItem("tema", JSON.stringify({ tema, mantenir }));
+			}
+
 			// ---- sessió ----
 			// contrasenya amb què s'acaba d'entrar: així no cal tornar-la a escriure per canviar-la
 			let contrasenyaLogin = null;
@@ -914,6 +1002,9 @@
 					await carrega();
 					if (location.hash === "#amics" && !esDemo()) $("apartat-amics").scrollIntoView();
 					if (!esDemo()) await carregaAmics().catch((err) => error(err.message));
+					// el tema desat al compte (el demo, que és de tothom, sempre té el de sempre)
+					if (esDemo()) { if (temaActual.tema !== VERMELL || temaActual.mantenir) aplicaTema(VERMELL, false); }
+					else api("api/account/settings").then((c) => { recordaTema(c.theme, c.keepIcon); if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon); }).catch(() => {});
 					if (apartat === "configuracio") await carregaConfiguracio().catch((err) => error(err.message));
 				} else {
 					$("qui").hidden = true;
@@ -1052,6 +1143,8 @@
 				// sense sessió, la notificació ja no té sentit
 				if (potNotificar()) navigator.serviceWorker.ready.then((reg) => reg.active && reg.active.postMessage({ tipus: "crono", crono: null })).catch(() => {});
 				await api("api/auth/sign-out", {}).catch(() => {});
+				recordaTema(VERMELL, false);
+				aplicaTema(VERMELL, false);
 				await inicia();
 			};
 
@@ -1097,7 +1190,7 @@
 				$("boto-pausa").disabled = !enMarxa;
 				$("boto-crono").innerHTML = enMarxa ? STOP : PLAY;
 				$("boto-crono").title = $("boto-crono").ariaLabel = enMarxa ? "atura" : "comença";
-				$("microones").src = enMarxa ? "microones-reheating-nachos-a-ma-bw-1.webp?v=2" : "microones-a-ma-bw-1.webp?v=2";
+				$("microones").src = enMarxa ? srcIcona(MICROONES_ESCALFANT) : "microones-a-ma-bw-1.webp?v=2";
 				$("microones").alt = enMarxa ? "Un microones dibuixat a mà escalfant natxos" : "Un microones buit dibuixat a mà";
 				// mentre escalfa, no es pot canviar el menjar
 				$("menjar").disabled = !!enMarxa;
@@ -1682,9 +1775,11 @@
 			const SVGNS = "http://www.w3.org/2000/svg";
 			const sv = (tag, attrs = {}) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 			// vermell = el que es mira; gris clar = la resta; ratlleta negra = el període anterior
-			const COLOR_ACTUAL = "#f0302a", COLOR_RESTA = "#d9d9d9", COLOR_ANTERIOR = "#000", COLOR_GRAELLA = "#e8e8e8";
+			let COLOR_ACTUAL = "#f0302a";   // el color del tema
+			const COLOR_RESTA = "#d9d9d9", COLOR_ANTERIOR = "#000", COLOR_GRAELLA = "#e8e8e8";
 			// mapa de calor: buit i quatre vermells, del més clar al més fosc (validats: un sol to, esglaons visibles)
-			const CALOR = ["#ebebeb", "#f2918c", "#f0302a", "#a91d18", "#5e0d0a"];
+			// (amb un altre tema, els mateixos esglaons fets amb el seu color: vegeu aplicaTema)
+			let CALOR = ["#ebebeb", "#f2918c", "#f0302a", "#a91d18", "#5e0d0a"];
 			const LLINDARS = [60, 120, 240];   // minuts: < 1 h, 1-2 h, 2-4 h, 4 h o més
 			const nivellCalor = (min) => min <= 0 ? 0 : 1 + LLINDARS.filter((l) => min >= l).length;
 			// "sempre" no té període anterior amb què comparar
@@ -2042,7 +2137,7 @@
 
 			// la foto d'algú (si en té) en un quadret de `mida` px; amb `viu`, el fum del logo a sobre
 			function foto(id, versio, mida, viu) {
-				const fum = () => el("img", { src: "fum.svg", alt: "", className: "fum-viu" });
+				const fum = () => imgFum();
 				if (!versio) return viu ? fum() : null;
 				const img = el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(id) + "?v=" + versio, alt: "", width: mida, height: mida });
 				return viu ? el("span", { className: "amb-foto" }, img, fum()) : img;
@@ -2056,7 +2151,7 @@
 				const img = f.avatar
 					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(f.id) + "?v=" + f.avatar, alt: "", width: mida, height: mida })
 					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...f.name.trim()][0] || "?");
-				const quadre = el("span", { className: "amb-foto" }, img, ...(f.live ? [el("img", { src: "fum.svg", alt: "", className: "fum-viu" })] : []));
+				const quadre = el("span", { className: "amb-foto" }, img, ...(f.live ? [imgFum()] : []));
 				const estat = f.live ? estatViu(f.live) : el("span", { className: "gris" }, f.weekMs ? hm(f.weekMs) + " aquesta setmana" : "");
 				estat.classList.add("estat");
 				return el("li", { className: f.live ? "escalfant" : "" }, quadre, el("span", { className: "qui" },
@@ -2213,7 +2308,22 @@
 				nom: $("nom-config").value.trim(),
 				...Object.fromEntries(COMPARTITS.map(([id, camp]) => [camp, $(id).checked])),
 				notificacions: $("notificacions").checked,
+				tema: temaTriat(),
+				mantenir: temaTriat() !== VERMELL && $("mantenir-icona").checked,
 			});
+			const temaTriat = () => $("color-tema").value.toLowerCase();
+			// en moure el selector es veu de seguida (es desa amb "desa els canvis")
+			function canviTema() {
+				const t = temaTriat();
+				$("codi-tema").textContent = t;
+				// "mantenir icona original" i "torna al vermell" només tenen sentit si el color no és el vermell
+				$("fila-mantenir").hidden = $("tema-original").hidden = t === VERMELL;
+				aplicaTema(t, t !== VERMELL && $("mantenir-icona").checked);
+				marcaCanvis();
+			}
+			$("color-tema").oninput = canviTema;
+			$("tema-original").onclick = () => { $("color-tema").value = VERMELL; canviTema(); };
+			$("mantenir-icona").onchange = canviTema;
 			const hiHaCanvis = () => !!desat && (fotoNova !== undefined || JSON.stringify(estatConfig()) !== JSON.stringify(desat.estat));
 			function marcaCanvis() { $("barra-desa").hidden = !hiHaCanvis(); }
 			addEventListener("beforeunload", (e) => { if (apartat === "configuracio" && hiHaCanvis()) e.preventDefault(); });
@@ -2266,7 +2376,9 @@
 				botoDesa.disabled = true;
 				try {
 					// nom i què es comparteix
-					const c = await api("api/account/settings", { name: ara.nom, ...Object.fromEntries(COMPARTITS.map(([, camp]) => [camp, ara[camp]])) });
+					const c = await api("api/account/settings", { name: ara.nom, ...Object.fromEntries(COMPARTITS.map(([, camp]) => [camp, ara[camp]])),
+						theme: ara.tema, keepIcon: ara.tema !== VERMELL && ara.mantenir });
+					recordaTema(c.theme, c.keepIcon);
 					// la foto
 					if (fotoNova === null) {
 						const r = await fetch("api/account/avatar", { method: "DELETE", credentials: "same-origin" });
@@ -2303,6 +2415,11 @@
 			function posaDesat(c) {
 				$("nom-config").value = c.name;
 				for (const [id, camp] of COMPARTITS) $(id).checked = c[camp];
+				$("color-tema").value = c.theme;
+				$("codi-tema").textContent = c.theme;
+				$("mantenir-icona").checked = c.keepIcon;
+				$("fila-mantenir").hidden = $("tema-original").hidden = c.theme === VERMELL;
+				if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon);
 				$("notificacions").checked = notificacionsActives();
 				desat = { avatar: c.avatar, estat: estatConfig() };
 				pintaFotoConfig();
@@ -2347,6 +2464,8 @@
 			// caixeta cap a la configuració, a baix de la pàgina principal
 			$("apartats").replaceChildren(el("a", { className: "caixa", href: CONFIGURACIO.ruta, innerHTML: CONFIGURACIO.icona },
 				el("span", {}, CONFIGURACIO.nom), el("span", { className: "fletxa" }, "›")));
+			// el tema recordat en aquest dispositiu (al final: fa servir variables de les gràfiques)
+			try { const t = JSON.parse(localStorage.getItem("tema")); if (t) aplicaTema(t.tema, !!t.mantenir); } catch {}
 			inicia();
 			// permet instal·lar-la com a app (PWA)
 			if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
