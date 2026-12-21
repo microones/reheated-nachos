@@ -8,9 +8,12 @@
 		<meta name="theme-color" content="#ffffff" id="color-barra">
 		<!-- mode fosc: el del sistema, o el que s'hagi triat en aquest dispositiu (abans de pintar res, perquè no faci pampallugues) -->
 		<script>
+			// el mode fosc està fet però apagat: tothom veu el clar, i a la configuració no hi ha el selector.
+			// Per posar-lo en marxa, true
+			const MODE_FOSC = false;
 			(() => {
 				const triat = localStorage.getItem("aparenca");
-				const fosc = triat === "fosc" || (triat !== "clar" && matchMedia("(prefers-color-scheme: dark)").matches);
+				const fosc = MODE_FOSC && (triat === "fosc" || (triat !== "clar" && matchMedia("(prefers-color-scheme: dark)").matches));
 				document.documentElement.classList.toggle("fosc", fosc);
 				document.getElementById("color-barra").content = fosc ? "#151515" : "#ffffff";
 			})();
@@ -185,6 +188,7 @@
 			.pestanyes { display: flex; margin: 0 0 0.6em; }
 			/* configuració: quines gràfiques es veuen (un botó per gràfica, negre = es veu) */
 			#tria-aparenca { display: flex; justify-content: center; margin: 0.6em 0 0.4em; }
+			#tria-aparenca[hidden] { display: none; }
 			#tria-aparenca button { padding: 0.3em 0.8em; color: var(--gris); border-color: var(--gris-mig); }
 			#tria-aparenca button + button { border-left: 0; }
 			#tria-aparenca button[aria-pressed="true"] { background: var(--text); color: var(--fons); border-color: var(--text); }
@@ -1083,7 +1087,7 @@
 				<p><label><input type="checkbox" id="mantenir-icona">mantenir icona original</label></p>
 			</div>
 			<!-- clar o fosc: d'aquest dispositiu, i es veu i es desa de seguida -->
-			<p id="tria-aparenca" role="group" aria-label="aparença">
+			<p id="tria-aparenca" role="group" aria-label="aparença" hidden>
 				<button type="button" data-aparenca="sistema">com el sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="fosc">fosc</button>
 			</p>
 			<!-- les accions que no necessiten capçalera, a baix -->
@@ -1252,7 +1256,7 @@
 			const sistemaFosc = matchMedia("(prefers-color-scheme: dark)");
 			function aplicaAparenca() {
 				const triat = localStorage.getItem("aparenca");
-				const fosc = triat === "fosc" || (triat !== "clar" && sistemaFosc.matches);
+				const fosc = MODE_FOSC && (triat === "fosc" || (triat !== "clar" && sistemaFosc.matches));
 				document.documentElement.classList.toggle("fosc", fosc);
 				$("color-barra").content = fosc ? "#151515" : "#ffffff";
 				if (fosc !== temaActual.fosc) { canviaDibuixos(); aplicaTema(temaActual.tema, temaActual.mantenir); }
@@ -1271,6 +1275,7 @@
 				aplicaAparenca();
 			};
 			marcaAparenca();
+			$("tria-aparenca").hidden = !MODE_FOSC;
 			async function aplicaTema(tema, mantenir) {
 				if (!esColor(tema)) tema = VERMELL;
 				temaActual = { tema, mantenir, fosc: esFosc() };
