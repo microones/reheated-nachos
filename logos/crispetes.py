@@ -111,7 +111,7 @@ for j in range(fum.height):
         if rr - (gg + bb) / 2 < 25:
             px[i, j] = (255, 255, 255)
 
-ESC = 0.5          # la mateixa escala per a les tres: així es veu com creix
+ESC = 0.75         # la mateixa escala per a les tres: així es veu com creix
 for n, bossa in enumerate(bosses, 1):
     a = bossa.resize((round(bossa.width * ESC), round(bossa.height * ESC)), Image.LANCZOS)
     x, y = 438 - a.width // 2, 664 - a.height      # centrada al plat, asseguda a sobre

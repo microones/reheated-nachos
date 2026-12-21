@@ -1272,8 +1272,8 @@
 			const MENJARS = [
 				{ id: "natxos", nom: "natxos", icona: "natxos.png", color: "natxos-color.png?v=5", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
 				{ id: "pomodoro", nom: "tomàquet", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
-				{ id: "crispetes", nom: "crispetes", icona: "crispetes.png", color: "crispetes-color.png", escalfant: "microones-reheating-crispetes-1.webp", dins: "una bossa de crispetes",
-					etapes: ["microones-reheating-crispetes-1.webp", "microones-reheating-crispetes-2.webp", "microones-reheating-crispetes-3.webp"] },
+				{ id: "crispetes", nom: "crispetes", icona: "crispetes.png", color: "crispetes-color.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
+					etapes: ["microones-reheating-crispetes-1.webp?v=2", "microones-reheating-crispetes-2.webp?v=2", "microones-reheating-crispetes-3.webp?v=2"] },
 			];
 			// totes les imatges del microones escalfant (les del tema es pinten totes d'un cop)
 			const IMATGES_ESCALFANT = [...new Set(MENJARS.flatMap((m) => [m.escalfant, ...(m.etapes || [])]))];
