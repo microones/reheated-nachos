@@ -240,6 +240,27 @@
 			#rellotge.en-marxa { color: var(--tema); }
 			/* en pausa: els natxos es queden al microones però en blanc i negre, i el rellotge gris parpelleja */
 			#microones.en-pausa { filter: grayscale(1); }
+			#microones.amb-receptes { cursor: pointer; }
+			/* receptes preferides: una caixa sota el microones, com el selector de plats */
+			#receptes { list-style: none; padding: 0; margin: 0.3em auto 0.6em; max-width: 24em; border: 1px solid var(--text); text-align: left; background: var(--fons); }
+			#receptes li { display: flex; align-items: center; gap: 0.5em; padding: 0.35em 0.6em; cursor: pointer; }
+			#receptes li + li { border-top: 1px solid var(--gris-clar); }
+			#receptes li:hover { background: var(--gris-fons); }
+			#receptes li img { width: 24px; height: 24px; flex: none; }
+			#receptes .nom-recepta { overflow-wrap: anywhere; }
+			#receptes .text-recepta { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.5em; }
+			#receptes .detall-recepta { color: var(--gris); font-size: 0.85em; margin-left: auto; white-space: nowrap; }
+			/* al mòbil, el detall sota el nom */
+			@media (max-width: 600px) {
+				#receptes .text-recepta { flex-direction: column; gap: 0; }
+				#receptes .detall-recepta { margin-left: 0; white-space: normal; }
+			}
+			#receptes li.desa-recepta { color: var(--gris); }
+			#receptes li.desa-recepta svg, #receptes button svg { width: 14px; height: 14px; }
+			#receptes button { border: 0; background: none; padding: 0.2em; cursor: pointer; color: var(--gris); display: inline-flex; }
+			#receptes button:hover { color: var(--text); }
+			#icona-so { display: inline-flex; vertical-align: -0.15em; margin-right: 0.35em; }
+			#icona-so svg { width: 1.05em; height: 1.05em; }
 			#rellotge.en-pausa { color: var(--gris); animation: parpelleja 1.6s ease-in-out infinite; }
 			@keyframes parpelleja { 50% { opacity: 0.3; } }
 			@media (prefers-reduced-motion: reduce) { #rellotge.en-pausa { animation: none; } }
@@ -774,6 +795,8 @@
 
 		<section id="vista-app" hidden>
 			<img id="microones" src="microones-a-ma-bw-1.webp?v=2" alt="Un microones buit dibuixat a mà" width="1400" height="881">
+			<!-- les receptes preferides: surten clicant el microones (quan no s'escalfa res) -->
+			<ul id="receptes" hidden></ul>
 			<div id="rellotge">00:00:00</div>
 			<!-- pomodoro en marxa: quin bloc és, o el descans -->
 			<p id="pomodoro-estat" class="gris" hidden></p>
@@ -1041,6 +1064,10 @@
 				<p><label><input type="checkbox" id="comparteix-etiquetes">les etiquetes dels plats</label></p>
 				<p><label><input type="checkbox" id="comparteix-viu">el plat que escalfes ara mateix</label></p>
 				<p><label><input type="checkbox" id="comparteix-correu">el teu correu electrònic</label></p>
+			</div>
+			<h3>so</h3>
+			<div class="opcions">
+				<p><label><input type="checkbox" id="so"><span id="icona-so" aria-hidden="true"></span>en acabar o aturar el plat</label></p>
 			</div>
 			<h3>notificacions</h3>
 			<div class="opcions">
@@ -1739,6 +1766,20 @@
 			document.addEventListener("click", (e) => { if (!e.target.closest(".desplegable")) tancaMenjars(); });
 			document.addEventListener("keydown", (e) => { if (e.key === "Escape") tancaMenjars(); });
 
+			// ---- sons: el ding (s'atura el plat, o s'acaba el descans del pomodoro) i els pips llargs (s'acaba el
+			// temps sense que hi facis res: el temporitzador de les crispetes o un bloc del pomodoro). D'aquest dispositiu,
+			// encesos si no s'han apagat a la configuració
+			const SONS = { ding: new Audio("so-ding.mp3"), acabat: new Audio("so-acabat.mp3") };
+			for (const a of Object.values(SONS)) a.preload = "auto";
+			const soActiu = () => localStorage.getItem("so") !== "0";
+			function sona(nom) {
+				if (!soActiu()) return;
+				const a = SONS[nom];
+				a.currentTime = 0;
+				a.play().catch(() => {});   // sense haver tocat la pàgina, el navegador no deixa
+			}
+			let sonatPer = null;   // a quin final ja s'ha sonat (perquè soni un cop)
+
 			// ---- cronòmetre ----
 			let demanatEnAcabar = 0;
 			let crispetesFetes = null;   // el temporitzador de les crispetes acaba d'arribar a zero (per avisar-ne)
@@ -1754,13 +1795,19 @@
 				if (im && $("microones").dataset.escalfant !== im) { $("microones").dataset.escalfant = im; $("microones").src = srcIcona(im); }
 				$("rellotge").textContent = duracio(queda === null ? fet : Math.max(0, Math.ceil(queda / 1000) * 1000));
 				// en arribar a zero, el servidor desa el bloc i passa al descans o al bloc següent (com a molt un cop cada 3 s)
+				// el so, un cop per final (i no si fa més de 5 minuts que s'ha acabat: el dispositiu dormia)
+				if (queda !== null && queda <= 0 && queda > -5 * 60_000) {
+					const final = enMarxa ? "bloc " + enMarxa.startedAt : "descans " + pomodoro.breakEndsAt;
+					if (final !== sonatPer) { sonatPer = final; sona(enMarxa ? "acabat" : "ding"); }
+				}
 				if (queda !== null && queda <= 0 && Date.now() - demanatEnAcabar > 3000) {
 					demanatEnAcabar = Date.now();
 					if (enMarxa && enMarxa.targetMs) crispetesFetes = { food: enMarxa.food, label: enMarxa.label, targetMs: enMarxa.targetMs };
 					carrega().catch(() => {});
 				}
 			}
-			function atura() { clearInterval(tic); tic = null; }
+			let avisFi = null;   // per pintar (i sonar) just quan s'acaba el temps, encara que la pàgina sigui en segon pla
+			function atura() { clearInterval(tic); tic = null; clearTimeout(avisFi); }
 
 			function mostraEstat() {
 				atura();
@@ -1792,6 +1839,15 @@
 				if (actiu) $("etiqueta").value = enMarxa ? enMarxa.label : pomodoro.label;
 				mostraConfigPomodoro();
 				if ((enMarxa && !pausa) || descans) tic = setInterval(pinta, 250);
+				// (en segon pla, els intervals van molt més lents; un sol temporitzador, no)
+				const fet = enMarxa ? Date.now() - enMarxa.startedAt - enMarxa.pausedMs : 0;
+				const queda = pausa ? null : enMarxa && enMarxa.targetMs ? enMarxa.targetMs - fet : pomodoro ? (enMarxa ? pomodoro.blockMs - fet : pomodoro.breakEndsAt - Date.now()) : null;
+				if (queda !== null && queda > 0) avisFi = setTimeout(pinta, queda + 50);
+				const ambReceptes = !actiu && !esDemo();
+				$("microones").classList.toggle("amb-receptes", ambReceptes);
+				$("microones").tabIndex = ambReceptes ? 0 : -1;
+				$("microones").title = ambReceptes ? "receptes" : "";
+				if (actiu) tancaReceptes();
 				mostraComentariActiu();
 				pinta();
 			}
@@ -1811,6 +1867,9 @@
 			const SI = svg('<path d="M2.5 8.5l3.5 3.5 7.5-8"/>');
 			const NO = svg('<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>');
 			const MES = svg('<path d="M8 2.5v11M2.5 8h11"/>');
+			// l'altaveu de l'opció del so, amb ones o creuat
+			const SO_ENCES = svg('<path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d="M10.5 5.5c.9 1.4.9 3.6 0 5M12.5 3.5c1.9 2.5 1.9 6.5 0 9"/>');
+			const SO_APAGAT = svg('<path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d="M10.5 6l4 4M14.5 6l-4 4"/>');
 			const BROSSA = svg('<path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.8 9h6.4l.8-9M6.7 7v4.5M9.3 7v4.5"/>');
 
 			const el = (tag, props = {}, ...fills) => { const e = Object.assign(document.createElement(tag), props); e.append(...fills); return e; };
@@ -2939,6 +2998,7 @@
 						// un comentari a mig escriure es desa abans d'aturar
 						if (editorActiu() && editorActiu().canvis()) await editorActiu().desa();
 						const r = await api("api/timers/stop", { label });
+						sona("ding");
 						if (r.discarded) avis("menys de 10 segons: aquest plat no s'ha desat.");
 					}
 					else if (menjar === "pomodoro") {
@@ -2958,6 +3018,74 @@
 					await carrega();
 				} catch (err) { error(err.message); await carrega().catch(() => {}); }
 			};
+
+			// ---- receptes preferides: clicant el microones (quan no s'escalfa res), la llista; triar-ne una posa el plat,
+			// l'etiqueta i els números, a punt per començar. A sota, desar el que hi ha ara
+			let receptes = null;   // del servidor, quan s'obre la llista per primer cop
+			const detallRecepta = (r) => r.food === "pomodoro" ? r.blocks + " × " + r.minutes + " min | " + (r.breakMinutes ? r.breakMinutes + " min de descans" : "sense descans")
+				: r.food === "crispetes" ? r.minutes + " min" : "";
+			function tancaReceptes() { $("receptes").hidden = true; $("microones").ariaExpanded = "false"; }
+			function pintaReceptes() {
+				const files = receptes.map((r) => {
+					const m = menjarDe(r.food);
+					const treu = el("button", { type: "button", title: "treu-la", ariaLabel: "treu la recepta", innerHTML: BROSSA });
+					treu.onclick = async (e) => {
+						e.stopPropagation();
+						try { receptes = await api("api/recipes/" + r.id + "/delete", {}); pintaReceptes(); } catch (err) { error(err.message); }
+					};
+					const li = el("li", { tabIndex: 0, role: "button" }, el("img", { src: iconaSelector(m), alt: m.nom }),
+						el("span", { className: "text-recepta" }, el("span", { className: "nom-recepta" }, r.label || m.nom), el("span", { className: "detall-recepta" }, detallRecepta(r))), treu);
+					li.onclick = () => posaRecepta(r);
+					li.onkeydown = (e) => { if (e.target === li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); posaRecepta(r); } };
+					return li;
+				});
+				const desa = el("li", { className: "desa-recepta", tabIndex: 0, role: "button" });
+				desa.innerHTML = MES;
+				desa.append(el("span", { className: "text-recepta" }, el("span", { className: "nom-recepta" }, "desa " + ($("etiqueta").value.trim() || menjarDe(menjar).nom)), el("span", { className: "detall-recepta" }, detallRecepta(receptaActual()))));
+				desa.onclick = desaRecepta;
+				desa.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); desaRecepta(); } };
+				$("receptes").replaceChildren(...files, desa);
+			}
+			// el que hi ha triat ara, com a recepta
+			function receptaActual() {
+				const r = { food: menjar, label: $("etiqueta").value.trim() };
+				if (menjar === "pomodoro") Object.assign(r, planPomodoro());
+				if (menjar === "crispetes") r.minutes = Number($("crispetes-minuts").value);
+				return r;
+			}
+			async function desaRecepta() {
+				error();
+				const r = receptaActual();
+				if (menjar === "pomodoro" && POMO_CAMPS.some(([id]) => !$(id).checkValidity() || $(id).value === "")) return error("Revisa els blocs del pomodoro.");
+				if (menjar === "crispetes" && (!$("crispetes-minuts").checkValidity() || $("crispetes-minuts").value === "")) return error("Revisa els minuts de les crispetes.");
+				try {
+					receptes = await api("api/recipes", { food: r.food, label: r.label,
+						...(r.food === "pomodoro" ? { pomodoro: { blocks: r.blocks, minutes: r.minutes, breakMinutes: r.breakMinutes } } : {}),
+						...(r.food === "crispetes" ? { minutes: r.minutes } : {}) });
+					pintaReceptes();
+				} catch (err) { error(err.message); }
+			}
+			function posaRecepta(r) {
+				triaMenjar(r.food, true);
+				$("etiqueta").value = r.label;
+				if (r.food === "pomodoro") { $("pomo-blocs").value = r.blocks; $("pomo-minuts").value = r.minutes; $("pomo-descans").value = r.breakMinutes; }
+				if (r.food === "crispetes") $("crispetes-minuts").value = r.minutes;
+				tancaReceptes();
+				$("boto-crono").focus();
+			}
+			async function obreReceptes() {
+				if (enMarxa || pomodoro || esDemo()) return;
+				if (!$("receptes").hidden) return tancaReceptes();
+				error();
+				try { receptes ??= await api("api/recipes"); } catch (err) { return error(err.message); }
+				pintaReceptes();
+				$("receptes").hidden = false;
+				$("microones").ariaExpanded = "true";
+			}
+			$("microones").onclick = obreReceptes;
+			$("microones").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); obreReceptes(); } };
+			document.addEventListener("click", (e) => { if (!e.target.closest("#receptes, #microones")) tancaReceptes(); });
+			document.addEventListener("keydown", (e) => { if (e.key === "Escape") tancaReceptes(); });
 
 			$("boto-pausa").onclick = async () => {
 				if (!enMarxa) return;
@@ -3308,6 +3436,7 @@
 				correu: $("correu-config").value.trim().toLowerCase(),
 				...Object.fromEntries(COMPARTITS.map(([id, camp]) => [camp, $(id).checked])),
 				notificacions: $("notificacions").checked,
+				so: $("so").checked,
 				grafiques: [...document.querySelectorAll("#tria-grafiques button")].filter((b) => b.ariaPressed !== "true").map((b) => b.dataset.grafica),
 				tema: temaTriat(),
 				mantenir: temaTriat() !== VERMELL && $("mantenir-icona").checked,
@@ -3376,6 +3505,12 @@
 			$("correu-config").oninput = marcaCanvis;
 			for (const [id] of COMPARTITS) $(id).onchange = marcaCanvis;
 			$("notificacions").onchange = marcaCanvis;
+			// en encendre'l, se sent el ding (i la icona canvia de seguida)
+			$("so").onchange = () => {
+				$("icona-so").innerHTML = $("so").checked ? SO_ENCES : SO_APAGAT;
+				if ($("so").checked) { SONS.ding.currentTime = 0; SONS.ding.play().catch(() => {}); }
+				marcaCanvis();
+			};
 
 			$("desa-config").onclick = async () => {
 				error();
@@ -3415,6 +3550,8 @@
 							errNotif = permis === "denied" ? "El navegador té les notificacions bloquejades per a aquesta web. Les pots permetre a la configuració del navegador." : "Cal permetre les notificacions.";
 						}
 					} else if (!ara.notificacions) localStorage.removeItem("notificacions");
+					// el so (d'aquest dispositiu)
+					if (ara.so) localStorage.removeItem("so"); else localStorage.setItem("so", "0");
 					// sense esperar: si el service worker no arriba a estar a punt, no ha d'aturar el desar
 					enviaNotificacio(false).catch(() => {});
 					// el correu nou: l'enllaç hi va, i no canvia fins que s'hi clica (fins llavors, es queda el d'ara)
@@ -3437,6 +3574,8 @@
 				$("fila-mantenir").hidden = $("tema-original").hidden = c.theme === VERMELL;
 				if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon);
 				$("notificacions").checked = notificacionsActives();
+				$("so").checked = soActiu();
+				$("icona-so").innerHTML = soActiu() ? SO_ENCES : SO_APAGAT;
 				for (const b of document.querySelectorAll("#tria-grafiques button")) b.ariaPressed = String(!c.hiddenCharts.includes(b.dataset.grafica));
 				recordaGrafiques(c.hiddenCharts);
 				desat = { avatar: c.avatar, estat: estatConfig() };

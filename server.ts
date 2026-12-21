@@ -371,6 +371,7 @@ const softDelete = db.transaction((id: string, oldEmail: string, now: number) =>
   db.query("DELETE FROM friend_request WHERE fromId = ? OR toEmail = ?").run(id, oldEmail);
   db.query("DELETE FROM friendship WHERE userA = ? OR userB = ?").run(id, id);
   db.query("DELETE FROM avatar WHERE userId = ?").run(id);
+  db.query("DELETE FROM recipe WHERE userId = ?").run(id);
   endSeries(id, now);
   db.query("DELETE FROM timer WHERE userId = ? AND endedAt IS NULL").run(id);
   tidySessions(id);
@@ -380,6 +381,62 @@ const softDelete = db.transaction((id: string, oldEmail: string, now: number) =>
     .run(`eliminat-${id}@${DELETED_EMAIL_DOMAIN}`, new Date(now).toISOString(), id);
   db.query("INSERT OR REPLACE INTO deleted_user (userId, deletedAt) VALUES (?, ?)").run(id, now);
 });
+
+// ---- favourite recipes: a dish with everything needed to start it again (label; blocks and break; minutes) ----
+// The main page lists them when the microwave is clicked. Only the owner sees them.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS recipe (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId       TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    food         TEXT    NOT NULL,
+    label        TEXT    NOT NULL DEFAULT '',
+    blocks       INTEGER,            -- pomodoro
+    minutes      INTEGER,            -- pomodoro (each block) and popcorn (the timer)
+    breakMinutes INTEGER,            -- pomodoro
+    createdAt    INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS recipe_user ON recipe (userId, createdAt);
+`);
+const MAX_RECIPES = 20;
+type Recipe = { id: number; food: string; label: string; blocks: number | null; minutes: number | null; breakMinutes: number | null };
+const recipesOf = db.query<Recipe, [string]>("SELECT id, food, label, blocks, minutes, breakMinutes FROM recipe WHERE userId = ? ORDER BY createdAt, id");
+
+async function recipesApi(req: Request, path: string): Promise<Response> {
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) return json({ error: "Cal iniciar sessió" }, 401);
+  const userId = session.user.id;
+  if (req.method === "GET" && path === "/api/recipes") return json(recipesOf.all(userId));
+  if (req.method !== "POST") return json({ error: "No trobat" }, 404);
+  if (session.user.email === DEMO_EMAIL) return json({ error: "Al compte demo no es poden desar receptes" }, 403);
+  const del = path.match(/^\/api\/recipes\/(\d+)\/delete$/);
+  if (del) {
+    db.query("DELETE FROM recipe WHERE id = ? AND userId = ?").run(Number(del[1]), userId);
+    return json(recipesOf.all(userId));
+  }
+  if (path !== "/api/recipes") return json({ error: "No trobat" }, 404);
+  // the same checks as starting the dish
+  const body = await readBody(req);
+  const { food } = body;
+  if (typeof food !== "string" || !FOODS.includes(food)) return json({ error: "Aquest menjar no existeix" }, 400);
+  let blocks: number | null = null, minutes: number | null = null, breakMinutes: number | null = null;
+  if (food === POMODORO_FOOD) {
+    const plan = readPlan(body.pomodoro);
+    if (typeof plan === "string") return json({ error: plan }, 400);
+    [blocks, minutes, breakMinutes] = [plan.blocks, plan.blockMs / 60_000, plan.breakMs / 60_000];
+  } else if (food === POPCORN_FOOD) {
+    const ms = readMinutes(body.minutes);
+    if (typeof ms === "string") return json({ error: ms }, 400);
+    minutes = ms / 60_000;
+  }
+  const label = cleanLabel(body.label);
+  const list = recipesOf.all(userId);
+  // the same recipe twice is pointless: it stays once
+  if (list.some((r) => r.food === food && r.label === label && r.blocks === blocks && r.minutes === minutes && r.breakMinutes === breakMinutes)) return json(list);
+  if (list.length >= MAX_RECIPES) return json({ error: `Com a molt ${MAX_RECIPES} receptes` }, 400);
+  db.query("INSERT INTO recipe (userId, food, label, blocks, minutes, breakMinutes, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(userId, food, label, blocks, minutes, breakMinutes, Date.now());
+  return json(recipesOf.all(userId), 201);
+}
 
 async function deleteAccountApi(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
@@ -691,6 +748,7 @@ Bun.serve({
     if (path === "/api/account/password") return passwordApi(req);
     if (path === "/api/account/delete") return deleteAccountApi(req);
     if (path === "/api/account/settings") return settingsApi(req);
+    if (path === "/api/recipes" || path.startsWith("/api/recipes/")) return recipesApi(req, path);
     if (path === "/api/account/avatar") return avatarApi(req);
     const avatar = path.match(/^\/api\/avatar\/([\w-]+)$/);
     if (avatar && req.method === "GET") return avatarImage(req, avatar[1]!);
@@ -715,7 +773,7 @@ Bun.serve({
       return new Response(Bun.file(new URL(`./public${path}`, import.meta.url)), { headers: { "content-type": type, "cache-control": "no-cache" } });
     }
     // images next to the page (only plain file names, no subfolders)
-    if (/^\/[\w-]+\.(webp|png|ico|svg)$/.test(path)) {
+    if (/^\/[\w-]+\.(webp|png|ico|svg|mp3)$/.test(path)) {
       const img = Bun.file(new URL(`./public${path}`, import.meta.url));
       if (await img.exists()) return new Response(img, { headers: { "cache-control": "public, max-age=86400" } });
     }
