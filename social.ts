@@ -91,7 +91,13 @@ const q = {
     "SELECT label, food, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   since: db.query<{ ms: number | null }, [string, number]>(
     "SELECT SUM(endedAt - startedAt) AS ms FROM timer WHERE userId = ? AND endedAt IS NOT NULL AND startedAt >= ?"),
+  // has heated anything since then (finished or still running)
+  activeSince: db.query<{ one: number }, [string, number]>(
+    "SELECT 1 AS one FROM timer WHERE userId = ? AND startedAt >= ? LIMIT 1"),
 };
+
+// a friend counts as "actiu recentment" if they heated something in the last 8 days
+const RECENT_MS = 8 * 86_400_000;
 
 export function settingsOf(userId: string): Settings {
   const s = q.settings.get(userId);
@@ -202,6 +208,8 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
         id: f.id, name: f.name, email: f.email, avatar: avatarOf(f.id),
         live: liveOf(f.id, s),
         weekMs: s.shareStats && Number.isSafeInteger(since) && since > 0 ? q.since.get(f.id, since)?.ms ?? 0 : null,
+        // only told if they share their stats (otherwise it would say when they use the app)
+        recent: s.shareStats ? !!q.activeSince.get(f.id, Date.now() - RECENT_MS) : false,
       };
     });
     return json({

@@ -224,7 +224,7 @@
 			.en-linia { display: flex; gap: 0.5em; justify-content: center; }
 			.en-linia input { flex: 1; min-width: 0; width: auto; max-width: 20em; margin: 0; }
 			#vista-amics h2 + .gris { margin-top: -0.4em; }
-			#cerca-amic { width: 100%; margin: 0.2em 0 0.4em; }
+			#cerca-amic { width: 100%; box-sizing: border-box; margin: 0.5em 0 0.3em; }
 			#entre-tots { margin: 0 0 0.5em; }
 			#apartat-amics #rebudes h3, #apartat-amics #ara-mateix h3 { margin-top: 0.3em; }
 			.viu { color: #f0302a; font-variant-numeric: tabular-nums; }
@@ -249,6 +249,8 @@
 			.en-directe::after { animation-delay: 1s; }
 			@keyframes ona { from { transform: scale(1); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
 			@media (prefers-reduced-motion: reduce) { .en-directe::before, .en-directe::after { animation: none; opacity: 0; } }
+			.en-directe[hidden] { display: none; }
+			#viu-amics { margin: 0 0.6em 0 0; }
 			/* desplegable petit (sol·licituds enviades): una fila amb la fletxa a la dreta */
 			details.plegable { margin: 1.2em 0 0.3em; }
 			details.plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: center; border-bottom: 1px solid #ccc; padding: 0.2em 0.2em; color: #888; }
@@ -579,7 +581,7 @@
 			</details>
 
 			<details class="apartat" id="apartat-amics">
-				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16 13.6c3.2-.4 5.5 2.4 5.5 5.4"/></svg><span>amics</span><span class="fletxa"><span id="insignia-amics"></span><span class="gir">▾</span></span></summary>
+				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16 13.6c3.2-.4 5.5 2.4 5.5 5.4"/></svg><span>amics</span><span class="fletxa"><span id="viu-amics" class="en-directe" title="hi ha amics escalfant ara mateix" hidden></span><span id="insignia-amics"></span><span class="gir">▾</span></span></summary>
 				<div class="cos-apartat">
 			<div id="llistat-amics">
 				<div id="rebudes" hidden>
@@ -592,14 +594,19 @@
 					<h3><span class="en-directe" aria-hidden="true"></span>ara mateix</h3>
 					<ul class="llista-amics" id="llista-vius"></ul>
 				</div>
-				<!-- la resta d'amics (amb el cercador, si en tens molts) -->
-				<div id="tots-amics" hidden>
-					<h3 id="compte-amics"></h3>
-					<input id="cerca-amic" type="search" placeholder="busca" aria-label="busca un amic" hidden>
-					<ul class="llista-amics" id="llista-amics"></ul>
-					<p id="cap-trobat" class="gris" hidden>cap amic amb aquest nom.</p>
+				<!-- els que han escalfat alguna cosa els darrers 8 dies (i no escalfen ara) -->
+				<div id="actius" hidden>
+					<h3>amics actius recentment</h3>
+					<ul class="llista-amics" id="llista-actius"></ul>
 				</div>
 				<p id="sense-amics" class="gris" hidden>encara no tens cap amic.</p>
+				<!-- tots els amics, amb el cercador: tancat per defecte -->
+				<details id="tots-amics" class="plegable" hidden>
+					<summary><span id="compte-amics"></span><span class="gir">▾</span></summary>
+					<input id="cerca-amic" type="search" placeholder="busca un amic" aria-label="busca un amic">
+					<ul class="llista-amics" id="llista-amics"></ul>
+					<p id="cap-trobat" class="gris" hidden>cap amic amb aquest nom.</p>
+				</details>
 				<!-- sol·licituds enviades: tancades per defecte -->
 				<details id="enviades" class="plegable" hidden>
 					<summary><span id="compte-enviades"></span><span class="gir">▾</span></summary>
@@ -1802,18 +1809,22 @@
 				// qui està escalfant ara mateix
 				const vius = amics.friends.filter((f) => f.live);
 				$("ara-mateix").hidden = vius.length === 0;
+				// a la capçalera del desplegable, perquè vingui de gust obrir-lo
+				$("viu-amics").hidden = vius.length === 0;
 				$("llista-vius").replaceChildren(...vius.map((f) => filaAmic(f, false)));
 
-				// la resta d'amics (els que escalfen ja surten a dalt); amb el cercador, tots els que coincideixen
+				// actius recentment: han escalfat alguna cosa els darrers 8 dies (els que escalfen ara ja surten a dalt)
+				const actius = amics.friends.filter((f) => f.recent && !f.live);
+				$("actius").hidden = actius.length === 0;
+				$("llista-actius").replaceChildren(...actius.map((f) => filaAmic(f, false)));
+
+				// tots els amics, plegats, amb el cercador
 				const n = amics.friends.length;
 				$("sense-amics").hidden = n > 0;
 				$("tots-amics").hidden = n === 0;
-				$("cerca-amic").hidden = n < 6;
-				const filtre = $("cerca-amic").hidden ? "" : $("cerca-amic").value.trim().toLowerCase();
-				const trobats = amics.friends.filter((f) => filtre ? f.name.toLowerCase().includes(filtre) || f.email.includes(filtre) : !f.live);
-				$("compte-amics").textContent = vius.length && !filtre ? "la resta d'amics" : "amics";
-				$("compte-amics").append(" ", el("span", { className: "gris" }, String(filtre ? trobats.length + " de " + n : trobats.length)));
-				$("tots-amics").hidden = n === 0 || (!filtre && trobats.length === 0);
+				$("compte-amics").textContent = "tots els amics: " + n;
+				const filtre = $("cerca-amic").value.trim().toLowerCase();
+				const trobats = amics.friends.filter((f) => !filtre || f.name.toLowerCase().includes(filtre) || f.email.includes(filtre));
 				$("llista-amics").replaceChildren(...trobats.map((f) => filaAmic(f, true)));
 				$("cap-trobat").hidden = trobats.length > 0 || !filtre;
 
