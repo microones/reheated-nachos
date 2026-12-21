@@ -391,6 +391,9 @@
 			table.caixa-taula { border: 1px solid #000; }
 			.grafica-caixa { position: relative; }
 			#grafica-periode svg, #calor svg { display: block; overflow: visible; }
+			/* tocar les gràfiques al mòbil no ha de seleccionar text ni obrir menús del navegador */
+			#grafica-periode svg, #calor svg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+			#grafica-periode svg rect:focus { outline: none; }
 			#grafica-periode svg.barres { max-width: 100%; height: auto; }
 			#calor { overflow-x: auto; padding-bottom: 0.3em; }
 			svg text.eix { font-size: 11px; fill: #666; font-variant-numeric: tabular-nums; }
@@ -1550,11 +1553,40 @@
 				if (!b) { b = el("div", { className: "bafarada", role: "status" }); caixa.append(b); }
 				b.replaceChildren(...linies.map(([text, cls]) => el("div", cls ? { className: cls } : {}, text)));
 				b.hidden = false;
+				// a sobre de la gràfica (fora del dibuix), alineada amb el que s'assenyala: així no tapa res de la gràfica
 				const w = caixa.clientWidth, bw = b.offsetWidth;
 				b.style.left = Math.max(0, Math.min(w - bw, x - bw / 2)) + "px";
-				b.style.top = Math.max(0, y - b.offsetHeight - 8) + "px";
+				b.style.top = -(b.offsetHeight + 6) + "px";
 			}
 			const amagaBafarada = (caixa) => { const b = caixa.querySelector(".bafarada"); if (b) b.hidden = true; };
+
+			// com surt la bafarada d'una gràfica:
+			// - amb el ratolí, en passar per sobre (i se'n va en sortir);
+			// - amb un clic o un toc, es queda fixada fins que es toca el mateix, un altre punt o fora de la gràfica.
+			//   Al mòbil és l'única manera: mantenir el dit apretat fa coses del navegador (seleccionar text, menús).
+			// `de(target)` diu quin element de la gràfica s'assenyala (o null); `mostra(element)` el mostra; `amaga()` ho treu tot
+			function bafaradesDe(svg, contenidor, de, mostra, amaga) {
+				let fixat = null;
+				const torna = () => fixat ? mostra(fixat) : amaga();
+				svg.addEventListener("pointermove", (e) => {
+					if (e.pointerType !== "mouse") return;
+					const x = de(e.target);
+					x ? mostra(x) : torna();
+				});
+				svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") torna(); });
+				svg.addEventListener("click", (e) => {
+					const x = de(e.target);
+					if (!x || x === fixat) { fixat = null; return amaga(); }
+					fixat = x;
+					mostra(x);
+				});
+				// tocar fora de la gràfica la treu
+				contenidor.classList.add("amb-bafarada");
+				contenidor.desfixa = () => { fixat = null; amaga(); };
+			}
+			document.addEventListener("click", (e) => {
+				for (const c of document.querySelectorAll(".amb-bafarada")) if (!c.contains(e.target)) c.desfixa();
+			});
 			const clau = (color, text, ratlla) => el("span", { className: "clau" }, el("i", { className: ratlla ? "ratlla" : "", style: "background:" + color }), text);
 
 			// el període triat: una barra per franja. Amb una etiqueta triada, la seva part en vermell
@@ -1618,11 +1650,12 @@
 						if (frAnt[i]) linies.push([NOMS_ANTERIOR[vista] + " (" + nomFranja(frAnt[i][0]) + "): " + hmCurt(ant[i]), "gris"]);
 						mostraBafarada(caixa, esq + sw * i + sw / 2, yDe(Math.max(tot, ant[i] || 0)), linies);
 					};
-					const amaga = () => { fons.setAttribute("visibility", "hidden"); amagaBafarada(caixa); };
-					hit.addEventListener("pointerenter", mostra); hit.addEventListener("focus", mostra);
-					hit.addEventListener("pointerleave", amaga); hit.addEventListener("blur", amaga);
+					hit.mostra = mostra;
+					hit.addEventListener("focus", mostra); hit.addEventListener("blur", amaga);
 					svg.append(hit);
 				});
+				function amaga() { fons.setAttribute("visibility", "hidden"); amagaBafarada(caixa); }
+				bafaradesDe(svg, caixa, (t) => t.closest("rect[tabindex]"), (hit) => hit.mostra(), amaga);
 				caixa.replaceChildren(svg);
 				$("llegenda-periode").replaceChildren(
 					clau(COLOR_ACTUAL, nomTriada || nomActual),
@@ -1695,14 +1728,15 @@
 					svg.append(q);
 				}
 				// bafarada amb el punter (365 quadrets no poden ser tots tabulables: el resum de sota té les xifres)
-				svg.addEventListener("pointermove", (e) => {
-					const q = e.target.closest("rect[data-text]");
-					if (!q) return amagaBafarada(caixa.parentElement);
+				// el quadret assenyalat es marca amb una vora negra
+				const marc = sv("rect", { width: c + 1, height: c + 1, fill: "none", stroke: "#000", "stroke-width": 1.2, visibility: "hidden", "pointer-events": "none" });
+				svg.append(marc);
+				bafaradesDe(svg, caixa.parentElement, (t) => t.closest("rect[data-text]"), (q) => {
+					marc.setAttribute("x", q.getAttribute("x") - 0.5); marc.setAttribute("y", q.getAttribute("y") - 0.5); marc.setAttribute("visibility", "visible");
 					const r = q.getBoundingClientRect(), base = caixa.parentElement.getBoundingClientRect();
 					mostraBafarada(caixa.parentElement, r.left - base.left + r.width / 2, r.top - base.top,
 						[[Number(q.dataset.min) ? hmCurt(Number(q.dataset.min)) : "res", "valor"], [q.dataset.text, "gris"]]);
-				});
-				svg.addEventListener("pointerleave", () => amagaBafarada(caixa.parentElement));
+				}, () => { marc.setAttribute("visibility", "hidden"); amagaBafarada(caixa.parentElement); });
 				caixa.replaceChildren(svg);
 				// l'any en curs: es veu el final (els dies més recents)
 				if (any === new Date().getFullYear()) caixa.scrollLeft = caixa.scrollWidth;
