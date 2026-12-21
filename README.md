@@ -14,12 +14,12 @@ Reheating nachos is internet-speak for producing creative work—such as a song,
 A més, literalment es poden reescalfar natxos! 
 
 ## L'app (v1.0)
-Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses una etiqueta i el poses a escalfar (▶) fins que l'atures (■). Entremig el pots posar en pausa (❚❚) i reprendre'l (▶): el temps en pausa no compta. Si l'atures abans de 10 segons de temps efectiu (sense comptar les pauses), el plat no es desa. L'estat de la pausa es desa al servidor, així que es manté entre dispositius. A baix hi ha una caixeta per a cada apartat de l'app. També hi ha la caixeta "exporta les dades", que descarrega tots els plats en un fitxer CSV.
+Una pàgina senzilla: entres amb correu i contrasenya, tries el menjar, poses una etiqueta i el poses a escalfar (▶) fins que l'atures (■). Entremig el pots posar en pausa (❚❚) i reprendre'l (▶): el temps en pausa no compta. Si l'atures abans de 10 segons de temps efectiu (sense comptar les pauses), el plat no es desa. L'estat de la pausa es desa al servidor, així que es manté entre dispositius. Just a sota hi ha el quadre "darrer plat escalfat", amb el dibuix del plat, l'etiqueta, el temps i els botons per valorar-lo, comentar-lo, editar-lo o esborrar-lo. Més avall hi ha els apartats **estadístiques** (obert per defecte) i **amics**, que es despleguen a la mateixa pàgina i recorden si els has deixat oberts o tancats. A baix de tot hi ha la caixeta cap a la configuració.
 
 Fet amb [Bun](https://bun.sh), SQLite (`bun:sqlite`) i [Better Auth](https://www.better-auth.com). Sense framework ni compilació: `server.ts` serveix l'API i `public/index.html`.
 
 ### Gràfiques d'estadístiques
-A `/app/estadistiques`, dibuixades en SVG sense cap llibreria i amb la paleta de l'app (vermell, negre i grisos):
+A l'apartat estadístiques de la pàgina principal, dibuixades en SVG sense cap llibreria i amb la paleta de l'app (vermell, negre i grisos):
 
 - **El període triat**: una barra vermella per franja (hores del dia, dies de la setmana o del mes, mesos de l'any). Una ratlleta negra marca a quina altura va arribar el període anterior. Passant-hi per sobre (o amb el tabulador) es veu el detall; "dades de la gràfica" ho mostra en una taula.
 - **Resum**: total del període i diferència amb l'anterior (↑/↓, temps i %). Si el període encara no s'ha acabat, es compara amb l'anterior fins al mateix moment.
@@ -36,7 +36,7 @@ A "darrers plats", l'estrella buida de cada sessió desplega cinc estrelles per 
 Mentre el plat s'escalfa, la icona de bafarada que hi ha al costat de l'etiqueta obre el mateix quadre a la pantalla d'inici (si s'atura amb un comentari a mig escriure, es desa sol). Un cop acabada, a "darrers plats", la icona de bafarada (al costat del llapis) obre sota la sessió un quadre per escriure'n un comentari en markdown; a sota s'hi veu el text ja formatat mentre escrius (títols, **negreta**, *cursiva*, ~~ratllat~~, llistes, tasques `- [ ]`, cites, `codi`, blocs de codi i enllaços). Desa amb "desa" o Cmd/Ctrl+Enter. Si el plat ja té comentari, la bafarada l'obre per llegir-lo, ja formatat i dins d'una caixa, amb un llapis per editar-lo ("cancel·la" torna a la lectura). Els comentaris són privats: només els veu qui els ha escrit (tampoc l'admin). Al compte demo, com la resta de dades, són compartits per tothom qui prova la demo.
 
 ### Amics
-A `/app/amics` (no hi és al compte demo, que és compartit):
+A l'apartat amics de la pàgina principal (no hi és al compte demo, que és compartit):
 
 - **Sol·licituds**: s'envien escrivint el correu a "afegeix un amic", a baix de tot de l'altra persona. La resposta és sempre "sol·licitud enviada", tant si el correu té compte com si no: així no es pot esbrinar qui fa servir l'app. Si aquella persona es dona d'alta més endavant, la veurà. Si dues persones se l'envien l'una a l'altra, ja són amigues. Les rebudes surten a dalt de tot (si no n'hi ha, no surt res) i es poden acceptar o rebutjar, i les enviades, cancel·lar. A la caixeta "amics" de la pàgina principal surt quantes en tens per respondre. Com a molt 30 sol·licituds al dia per usuari.
 - **Llistat**: "amics: N" desplega tots els amics, amb un cercador. A sobre, "ara mateix", qui està escalfant un plat (en directe: el rellotge corre i es refresca cada 20 segons) i, en col·lectiu, quant heu escalfat entre tots aquesta setmana.
@@ -46,7 +46,7 @@ A `/app/amics` (no hi és al compte demo, que és compartit):
 - **Privacitat**: un amic només veu el que tu comparteixes a la configuració. Els comentaris i les valoracions no es comparteixen mai.
 
 ### Configuració
-A `/app/configuracio` (tampoc al compte demo):
+A `/app/configuracio` (tampoc al compte demo). També hi ha la caixeta "exporta les dades", que descarrega tots els plats en un fitxer CSV:
 
 - **Foto**: tria-la, canvia-la o treu-la.
 - **Nom**: el que veuen els teus amics.
@@ -71,10 +71,10 @@ Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (
 
 | ruta | què hi ha |
 | --- | --- |
-| `/app/` | el microones, el selector de plats, el comptador i els botons; a baix, les caixetes dels apartats |
-| `/app/estadistiques` | estadístiques per dia, setmana, mes i any (total i per etiqueta) i els darrers plats, que es poden valorar (1 a 5 estrelles), comentar, editar o esborrar |
-| `/app/amics` | amics: sol·licituds, llistat amb cercador, qui escalfa ara mateix i el perfil de cada amic (`?amic=<id>`) |
-| `/app/configuracio` | nom visible, què veuen els teus amics i canvi de contrasenya |
+| `/app/` | el microones, el selector de plats, el comptador i els botons; el darrer plat escalfat; els apartats desplegables estadístiques (per dia, setmana, mes i any, total i per etiqueta, i els darrers plats, que es poden valorar de 1 a 5 estrelles, comentar, editar o esborrar) i amics (sol·licituds, qui escalfa ara mateix, llistat amb cercador i pendents) |
+| `/app/estadistiques`, `/app/amics` | adreces d'abans: porten a `/app/` amb l'apartat obert |
+| `/app/amics?amic=<id>` | el perfil d'un amic |
+| `/app/configuracio` | nom visible, foto, què veuen els teus amics, notificacions, exportar les dades i canvi de contrasenya |
 | `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
 | `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss), `durada_segons`, `valoracio` (1-5, buida si no se n'ha fet) i `comentari` (el markdown tal qual) |
 
