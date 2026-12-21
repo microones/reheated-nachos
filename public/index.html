@@ -347,13 +347,16 @@
 			@keyframes fumeja { 0%, 100% { opacity: 1; transform: translateY(0); } 50% { opacity: 0.55; transform: translateY(-12%); } }
 			@media (prefers-reduced-motion: reduce) { .fum-viu { animation: none; } }
 			#foto-perfil { margin: 0.6em 0 0.2em; }
-			#nom-amic button.icona { vertical-align: middle; }
+			/* marge igual als dos costats perquè el nom quedi centrat i el llapis tingui lloc a la dreta */
+			#nom-amic { padding: 0 1.1rem; }
+			#nom-amic .nom-amb-llapis { position: relative; display: inline-block; }
+			#nom-amic .nom-amb-llapis > button.icona { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 0.15em; }
 			#nom-amic .edita-nickname { display: inline-flex; align-items: center; gap: 0.4em; flex-wrap: wrap; justify-content: center; font-size: 0.7em; font-weight: normal; }
 			#nom-amic .edita-nickname input { width: 12em; max-width: 100%; }
 			#nom-amic .botons-nickname { white-space: nowrap; }
 			#nom-real-amic { margin-top: -0.5em; }
 			#deixa-amic.confirmant, #deixa-amic.confirmant button { color: #000; }
-			#deixa-amic.confirmant button.perill { color: #fb2d2e; }
+			button.icona.perill svg { stroke: #fb2d2e; }
 			#boto-amics-amic { font-size: 0.95em; }
 			#llista-amics-amic { margin: 0.4em 0 1em; text-align: left; border-top: 1px solid #eee; border-bottom: 1px solid #eee; }
 			#foto-meva .foto { margin-right: 0.4em; }
@@ -1143,7 +1146,7 @@
 				$("usuaris").replaceChildren(...trobats.map((u) => {
 					const tr = el("tr");
 					const accions = td("accions");
-					const confirma = (pregunta, fes) => accions.replaceChildren(pregunta + " ", boto("sí", fes), " / ", boto("no", omple));
+					const confirma = (pregunta, fes) => accions.replaceChildren(pregunta + " ", Object.assign(icona(SI, "sí", fes), { className: "icona perill" }), icona(NO, "no", omple));
 					function omple() {
 						if (u.email === "demo@microones.cat") return accions.replaceChildren(el("span", { className: "gris" }, "protegit"));
 						// (un compte eliminat ja no té ni nom ni correu de debò: no s'edita)
@@ -1193,7 +1196,7 @@
 						};
 						for (const i of [nom, correu]) i.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") tanca(); };
 						qui.replaceChildren(imatge, el("span", { className: "dades-usuari edicio-usuari" }, nom, correu));
-						accions.replaceChildren(boto("desa", desa), " | ", boto("cancel·la", tanca));
+						accions.replaceChildren(icona(SI, "desa", desa), icona(NO, "cancel·la", tanca));
 						setTimeout(() => nom.focus());
 					}
 					const darrer = u.running ? el("span", { className: "viu" }, "escalfant ara") : faTemps(u.lastAt);
@@ -1485,8 +1488,8 @@
 					text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) caixa.desa(); };
 					caixa.enfoca = () => text.focus();
 					// si ja tenia comentari, cancel·lar torna a la lectura; si no, tanca el quadre
-					const surt = t.comment ? boto("cancel·la", llegeix) : boto("tanca sense desar", enTancar);
-					caixa.replaceChildren(text, vista, el("p", { className: "botons-comentari" }, boto("desa", caixa.desa), " | ", surt));
+					const surt = t.comment ? icona(NO, "cancel·la", llegeix) : icona(NO, "tanca sense desar", enTancar);
+					caixa.replaceChildren(text, vista, el("p", { className: "botons-comentari" }, icona(SI, "desa", caixa.desa), surt));
 					pinta();
 					setTimeout(() => text.focus());
 				}
@@ -1666,7 +1669,7 @@
 				};
 				for (const i of [inici, etiqueta, durada]) i.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
 				tr.className = "edicio";
-				tr.append(tdPlat(t), td("data", inici), td("etiqueta", etiqueta), td("temps", durada), td("accions", boto("desa", desa), " ", boto("cancel·la", cancel)));
+				tr.append(tdPlat(t), td("data", inici), td("etiqueta", etiqueta), td("temps", durada), td("accions", icona(SI, "desa", desa), icona(NO, "cancel·la", cancel)));
 				setTimeout(() => etiqueta.focus());
 				return tr;
 			}
@@ -1683,7 +1686,7 @@
 				};
 				etiqueta.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
 				tr.append(tdPlat(t), td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
-					td("etiqueta", etiqueta), tdTemps(tempsDe(t)), td("accions", boto("desa", desa), " ", boto("cancel·la", cancel)));
+					td("etiqueta", etiqueta), tdTemps(tempsDe(t)), td("accions", icona(SI, "desa", desa), icona(NO, "cancel·la", cancel)));
 				setTimeout(() => etiqueta.focus());
 				return tr;
 			}
@@ -2502,7 +2505,9 @@
 			const nomDe = (f) => f.nickname || f.name;
 			// al perfil: el nom (o el nickname, amb el nom de debò a sota) i un llapis per posar-li o canviar-li el nickname
 			function pintaNomAmic(f) {
-				$("nom-amic").replaceChildren(el("span", {}, nomDe(f)), " ", icona(LLAPIS, f.nickname ? "canvia el nom que li poses" : "posa-li un nom", () => editaNickname(f)));
+				// el nom, centrat; el llapis, just a la dreta (fora del centrat)
+				$("nom-amic").replaceChildren(el("span", { className: "nom-amb-llapis" }, nomDe(f),
+					icona(LLAPIS, f.nickname ? "canvia el nom que li poses" : "posa-li un nom", () => editaNickname(f))));
 				$("nom-real-amic").textContent = f.nickname ? f.name : "";
 				$("nom-real-amic").hidden = !f.nickname;
 			}
@@ -2522,7 +2527,7 @@
 					} catch (err) { error(err.message); }
 				};
 				camp.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") tanca(); };
-				$("nom-amic").replaceChildren(el("span", { className: "edita-nickname" }, camp, el("span", { className: "botons-nickname" }, boto("desa", desa), " | ", boto("cancel·la", tanca))));
+				$("nom-amic").replaceChildren(el("span", { className: "edita-nickname" }, camp, el("span", { className: "botons-nickname" }, icona(SI, "desa", desa), icona(NO, "cancel·la", tanca))));
 				$("nom-real-amic").hidden = true;
 				setTimeout(() => { camp.focus(); camp.select(); });
 			}
@@ -2569,10 +2574,10 @@
 				$("deixa-amic").classList.toggle("confirmant", confirmantDeixar === id);
 				$("deixa-amic").replaceChildren(...(confirmantDeixar === id
 					? ["segur que vols deixar de ser amic de " + nomDe(f) + "? ",
-						Object.assign(boto("sí, deixa de ser amics", async () => {
+						Object.assign(icona(SI, "sí, deixa de ser amics", async () => {
 							try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); confirmantDeixar = null; location.href = "./#amics"; }
 							catch (err) { error(err.message); }
-						}), { className: "enllac perill" }), " | ", boto("no", () => { confirmantDeixar = null; pintaAmics(); })]
+						}), { className: "icona perill" }), icona(NO, "no", () => { confirmantDeixar = null; pintaAmics(); })]
 					: [boto("deixa de ser amics", () => { confirmantDeixar = id; pintaAmics(); })]));
 				refrescaVius();
 			}
