@@ -1,11 +1,12 @@
 # De les fotos dels dibuixos a mà de les crispetes treu les imatges del plat:
 #   public/crispetes-color.png     el plat fet (el cubell), amb els seus colors (fons transparent)
+#   public/crispetes-color-fosc.png  el mateix per al mode fosc: el que hi ha dins el traç, blanc
 #   public/crispetes.png           la icona del selector, en blanc i negre
 #   public/microones-reheating-crispetes-1.webp, -2, -3
 #                                  el microones amb la bossa unflant-se (de menys a més): tot en vermell
 #                                  (el tema el repinta) i amb el fum dels natxos
 # Ús: python3 -I logos/crispetes.py   (des de l'arrel del repo)
-from PIL import Image, ImageChops, ImageFilter, ImageMath, ImageOps
+from PIL import ImageDraw, Image, ImageChops, ImageFilter, ImageMath, ImageOps
 
 BOSSES = "logos/crispetes-bosses-original.jpg"     # les tres bosses, de dalt a baix
 CUBELL = "logos/crispetes-original.jpg"            # el cubell, sobre el paper blanc
@@ -82,6 +83,21 @@ cubell = retalla(a_color(pla, alfa), alfa)
 
 # el plat fet, en color (192 px, com els altres)
 quadrat(cubell, 192).save("public/crispetes-color.png", optimize=True)
+# per al mode fosc: el blanc del paper és transparent, i sobre el fons fosc les crispetes i les ratlles del cubell
+# es veurien negres. Es pinta de blanc el que queda tancat pel traç (s'omple des de fora, amb el traç una mica
+# engruixit perquè no s'escoli pels foradets), sota el dibuix
+def amb_dins_blanc(im):
+    a = im.getchannel("A")
+    paret = a.point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.MaxFilter(5))
+    fora = Image.new("L", (im.width + 2, im.height + 2), 0)
+    fora.paste(paret, (1, 1))
+    ImageDraw.floodfill(fora, (0, 0), 128)
+    dins = fora.crop((1, 1, im.width + 1, im.height + 1)).point(lambda v: 0 if v == 128 else 255)
+    dins = dins.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))   # sense sortir del traç
+    fons = Image.new("RGBA", im.size, (255, 255, 255, 0))
+    fons.putalpha(dins)
+    return Image.alpha_composite(fons, im)
+quadrat(amb_dins_blanc(cubell), 192).save("public/crispetes-color-fosc.png", optimize=True)
 # la icona del selector, en blanc i negre (tinta gris fosc; com més clar, més transparent)
 alfa_bn = ImageOps.invert(ImageOps.grayscale(sobre_blanc(cubell))).point(lambda v: min(255, int(v * 1.25)))
 quadrat(Image.merge("LA", (Image.new("L", cubell.size, 30), alfa_bn)), 128).save("public/crispetes.png", optimize=True)

@@ -5,13 +5,35 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<title>reheated nachos</title>
 		<link rel="manifest" href="manifest.webmanifest">
-		<meta name="theme-color" content="#ffffff">
+		<meta name="theme-color" content="#ffffff" id="color-barra">
+		<!-- mode fosc: el del sistema, o el que s'hagi triat en aquest dispositiu (abans de pintar res, perquè no faci pampallugues) -->
+		<script>
+			(() => {
+				const triat = localStorage.getItem("aparenca");
+				const fosc = triat === "fosc" || (triat !== "clar" && matchMedia("(prefers-color-scheme: dark)").matches);
+				document.documentElement.classList.toggle("fosc", fosc);
+				document.getElementById("color-barra").content = fosc ? "#151515" : "#ffffff";
+			})();
+		</script>
 		<link rel="icon" href="favicon.ico" sizes="any" id="favicon-ico">
 		<link rel="icon" type="image/png" href="favicon.png" id="favicon-png">
 		<link rel="apple-touch-icon" href="icona-180.png">
 		<style>
 			/* color del tema (es canvia a la configuració); el vermell dels errors i d'esborrar no hi entra */
-			:root { --tema: #f0302a; --tema-clar: #fff0ef; }
+			/* colors de la pàgina: clars, o foscos amb la classe "fosc" a <html> (la posa el JS segons el sistema o el que triïs) */
+			:root {
+				--tema: #f0302a; --tema-clar: #fff0ef;
+				--perill-fons: #fff0ef; --fons: #fff; --text: #000; --gris: #888; --gris-fosc: #666; --gris-mig: #bbb; --gris-clar: #e6e6e6; --gris-fons: #f4f4f4;
+				color-scheme: light;
+			}
+			:root.fosc {
+				--perill-fons: #3a1513; --fons: #151515; --text: #ececec; --gris: #8c8c8c; --gris-fosc: #a6a6a6; --gris-mig: #555; --gris-clar: #2e2e2e; --gris-fons: #222;
+				color-scheme: dark;
+			}
+			html { background: var(--fons); color: var(--text); }
+			/* els dibuixos de línia negra (el microones, les icones dels plats per triar) es veuen en blanc; els de color, no */
+			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+			/* (screen: el negre que surt del fons blanc invertit pren el color del fons, i no fa requadre) */
 			body {
 				max-width: 680px;
 				margin: 0 auto;
@@ -20,12 +42,13 @@
 				line-height: 1.7;
 				text-align: center;
 			}
-			small, .gris { color: #888; }
+			small, .gris { color: var(--gris); }
 			a, button.enllac { color: inherit; }
 			input, button { font: inherit; }
+			input, select, textarea { background-color: var(--fons); color: var(--text); }
 			input {
 				padding: 0.3em 0.5em;
-				border: 1px solid #000;
+				border: 1px solid var(--text);
 				border-radius: 0;
 				outline: none;
 				width: 16em;
@@ -34,12 +57,12 @@
 			}
 			button {
 				padding: 0.3em 1.2em;
-				border: 1px solid #000;
+				border: 1px solid var(--text);
 				border-radius: 0;
-				background: #fff;
+				background: var(--fons);
 				cursor: pointer;
 			}
-			button:hover { background: #f2f2f2; }
+			button:hover { background: var(--gris-fons); }
 			button.enllac, button.enllac:hover { border: 0; padding: 0; background: none; text-decoration: underline; }
 			form p { margin: 0.5em 0; }
 			.control { display: flex; justify-content: center; gap: 0.5em; }
@@ -57,15 +80,15 @@
 				box-sizing: border-box;
 				padding: 0.15em 0.5em;
 			}
-			#menjar { background: #fff; }
-			#menjar:hover:not(:disabled), .caixa:hover { background: #f2f2f2; }
-			#menjar:disabled { cursor: default; color: #888; border-color: #bbb; }
+			#menjar { background: var(--fons); }
+			#menjar:hover:not(:disabled), .caixa:hover { background: var(--gris-fons); }
+			#menjar:disabled { cursor: default; color: var(--gris); border-color: var(--gris-mig); }
 			#menjar .fletxa, .caixa .fletxa { margin-left: auto; }
 			#menjar img, #menjars img, .caixa svg { width: 24px; height: 24px; }
 			/* pomodoro: els tres números en caixetes petites, en una fila (al mòbil, si no hi cap, baixa) */
 			#crispetes-config { display: flex; justify-content: center; margin: 0.5em 0; }
 			#crispetes-config[hidden] { display: none; }
-			#crispetes-config input { width: 3.4em; height: 2.1em; padding: 0 0.3em; margin: 0; box-sizing: border-box; text-align: center; font: inherit; border: 1px solid #000; border-radius: 0; -moz-appearance: textfield; }
+			#crispetes-config input { width: 3.4em; height: 2.1em; padding: 0 0.3em; margin: 0; box-sizing: border-box; text-align: center; font: inherit; border: 1px solid var(--text); border-radius: 0; -moz-appearance: textfield; }
 			#crispetes-config input::-webkit-inner-spin-button, #crispetes-config input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 			#crispetes-config input:invalid { border-color: #fb2d2e; }
 			#crispetes-config .grup { display: inline-flex; align-items: center; gap: 0.4em; }
@@ -73,47 +96,50 @@
 			#pomodoro-config[hidden] { display: none; }
 			#pomodoro-config .grup { display: inline-flex; align-items: center; gap: 0.4em; white-space: nowrap; }
 			@media (max-width: 600px) { #pomodoro-config .separador { display: none; } #pomodoro-config { gap: 0.4em 1em; } }
-			#pomodoro-config input { width: 3.4em; height: 2.1em; padding: 0 0.3em; margin: 0; box-sizing: border-box; text-align: center; font: inherit; border: 1px solid #000; border-radius: 0; -moz-appearance: textfield; }
+			#pomodoro-config input { width: 3.4em; height: 2.1em; padding: 0 0.3em; margin: 0; box-sizing: border-box; text-align: center; font: inherit; border: 1px solid var(--text); border-radius: 0; -moz-appearance: textfield; }
 			#pomodoro-config input::-webkit-inner-spin-button, #pomodoro-config input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 			#pomodoro-config input:invalid { border-color: #fb2d2e; }
 			#pomodoro-estat { margin: -0.4em 0 0.4em; font-variant-numeric: tabular-nums; }
-			#rellotge.en-descans { color: #888; }
+			#rellotge.en-descans { color: var(--gris); }
 			/* les caixetes dels apartats: com el botó del selector de plats, però són enllaços */
-			.caixa { border: 1px solid #000; color: inherit; text-decoration: none; text-align: left; margin: 0.5em 0; }
+			.caixa { border: 1px solid var(--text); color: inherit; text-decoration: none; text-align: left; margin: 0.5em 0; }
 			#apartats { margin-top: 0.5em; }
 			/* apartats desplegables de la pàgina principal: la capçalera és una caixa com el selector de plats */
 			details.apartat { margin: 0.5em 0; }
 			details.apartat > summary { list-style: none; cursor: pointer; margin: 0; }
 			details.apartat > summary::-webkit-details-marker { display: none; }
 			details.apartat > summary .fletxa { display: inline-flex; align-items: center; gap: 0.5em; }
-			details.apartat[open] > summary { background: #000; color: #fff; }
-			details.apartat[open] > summary svg { stroke: #fff; }
+			details.apartat[open] > summary { background: var(--text); color: var(--fons); }
+			details.apartat[open] > summary svg { stroke: var(--fons); }
+			/* en mode fosc, la capçalera oberta no enlluerna: gris fosc amb el text clar */
+			:root.fosc details.apartat[open] > summary { background: #333; color: var(--text); }
+			:root.fosc details.apartat[open] > summary svg { stroke: var(--text); }
 			details.apartat .gir { display: inline-block; transition: transform 0.15s; }
 			details.apartat[open] > summary .gir { transform: rotate(180deg); }
-			.cos-apartat { border: 1px solid #000; border-top: 0; padding: 0.8em 0.9em 1em; text-align: left; }
+			.cos-apartat { border: 1px solid var(--text); border-top: 0; padding: 0.8em 0.9em 1em; text-align: left; }
 			@media (max-width: 600px) { .cos-apartat { padding: 0.7em 0.6em 0.9em; } }
 			.cos-apartat > :first-child { margin-top: 0; }
 			#exporta { margin: 0.3em 0; }
 			/* darrer plat escalfat */
-			#darrer { border: 1px solid #000; padding: 0.6em 0.8em 0.7em; margin: 1.6em 0 0.8em; text-align: left; }
-			#darrer .titol-darrer { margin: 0 0 0.3em; font-size: 0.85em; color: #888; }
+			#darrer { border: 1px solid var(--text); padding: 0.6em 0.8em 0.7em; margin: 1.6em 0 0.8em; text-align: left; }
+			#darrer .titol-darrer { margin: 0 0 0.3em; font-size: 0.85em; color: var(--gris); }
 			/* el dibuix del plat a la llista; a la caixa del darrer plat ja hi és en gran */
 			td.plat { width: 1%; padding-right: 0.2em; line-height: 0; }
 			td.plat img { width: 28px; height: 28px; display: block; }
 			#darrer-plat td.plat, #darrer-plat .fil-boto { display: none; }
 			/* el fil d'una sessió de pomodoro: el botó per desplegar-lo i, a sota, els blocs i els descansos */
-			button.fil-boto { background: none; border: 0; padding: 0 0.2em; font: inherit; font-size: 0.85em; color: #888; cursor: pointer; white-space: nowrap; }
-			button.fil-boto:hover { color: #000; }
+			button.fil-boto { background: none; border: 0; padding: 0 0.2em; font: inherit; font-size: 0.85em; color: var(--gris); cursor: pointer; white-space: nowrap; }
+			button.fil-boto:hover { color: var(--text); }
 			button.fil-boto .gir { display: inline-block; transition: transform 0.15s; }
 			button.fil-boto[aria-expanded="true"] .gir { transform: rotate(90deg); }
-			#taula tr.pas td { border-top: 0; color: #555; font-size: 0.9em; padding-top: 0.15em; padding-bottom: 0.15em; }
-			#taula tr.pas.descans td { color: #999; }
+			#taula tr.pas td { border-top: 0; color: var(--gris-fosc); font-size: 0.9em; padding-top: 0.15em; padding-bottom: 0.15em; }
+			#taula tr.pas.descans td { color: var(--gris); }
 			/* una línia que baixa des del dibuix del plat i lliga els blocs, com un fil */
 			#taula td.fil-linia, #taula tr.fil-obert td.plat { position: relative; }
-			#taula tr.fil-obert td.plat::after { content: ""; position: absolute; left: 14px; top: calc(50% + 14px); bottom: 0; border-left: 1px solid #bbb; }
-			#taula td.fil-linia::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; border-left: 1px solid #bbb; }
+			#taula tr.fil-obert td.plat::after { content: ""; position: absolute; left: 14px; top: calc(50% + 14px); bottom: 0; border-left: 1px solid var(--gris-mig); }
+			#taula td.fil-linia::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; border-left: 1px solid var(--gris-mig); }
 			#taula tr.darrer-pas td.fil-linia::before { bottom: 50%; }
-			#taula td.fil-linia::after { content: ""; position: absolute; left: 14px; top: 50%; width: 8px; border-top: 1px solid #bbb; }
+			#taula td.fil-linia::after { content: ""; position: absolute; left: 14px; top: 50%; width: 8px; border-top: 1px solid var(--gris-mig); }
 			.darrer-cos { display: flex; gap: 0.9em; align-items: center; }
 			.darrer-cos > img { width: 64px; height: 64px; flex: none; }
 			.darrer-cos > table { flex: 1; min-width: 0; }
@@ -127,7 +153,7 @@
 			#darrer-plat td { padding: 0; border: 0; }
 			#darrer-plat td.etiqueta { grid-area: etiqueta; font-size: 1.15em; font-weight: bold; overflow-wrap: anywhere; }
 			#darrer-plat td.temps { grid-area: temps; font-size: 1.15em; font-weight: bold; }
-			#darrer-plat td.data { grid-area: data; color: #888; }
+			#darrer-plat td.data { grid-area: data; color: var(--gris); }
 			#darrer-plat td.accions { grid-area: accions; width: auto; }
 			/* en editar, cada camp a la seva fila: dins la caixa no hi caben de costat */
 			#darrer-plat tr.edicio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "etiqueta" "data" "temps" "accions"; row-gap: 0.4em; }
@@ -143,11 +169,11 @@
 				margin: -1px 0 0;
 				padding: 0;
 				list-style: none;
-				background: #fff;
-				border: 1px solid #000;
+				background: var(--fons);
+				border: 1px solid var(--text);
 			}
 			#menjars li { cursor: pointer; }
-			#menjars li:hover, #menjars li[aria-selected="true"] { background: #f2f2f2; }
+			#menjars li:hover, #menjars li[aria-selected="true"] { background: var(--gris-fons); }
 			button.quadrat svg { width: 14px; height: 14px; display: block; }
 			#apartat-estadistiques h2, #vista-amics h2, #vista-configuracio h2 {
 				margin: 3.2em 0 0.2em;
@@ -158,17 +184,21 @@
 			/* període: quatre caixes enganxades, com un sol control; la triada, en negre */
 			.pestanyes { display: flex; margin: 0 0 0.6em; }
 			/* configuració: quines gràfiques es veuen (un botó per gràfica, negre = es veu) */
+			#tria-aparenca { display: flex; justify-content: center; margin: 0.6em 0 0.4em; }
+			#tria-aparenca button { padding: 0.3em 0.8em; color: var(--gris); border-color: var(--gris-mig); }
+			#tria-aparenca button + button { border-left: 0; }
+			#tria-aparenca button[aria-pressed="true"] { background: var(--text); color: var(--fons); border-color: var(--text); }
 			#tria-grafiques { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4em; margin: 0.3em 0 0.8em; }
-			#tria-grafiques button { padding: 0.3em 0.7em; color: #888; border-color: #bbb; }
-			#tria-grafiques button[aria-pressed="true"] { background: #000; color: #fff; border-color: #000; }
+			#tria-grafiques button { padding: 0.3em 0.7em; color: var(--gris); border-color: var(--gris-mig); }
+			#tria-grafiques button[aria-pressed="true"] { background: var(--text); color: var(--fons); border-color: var(--text); }
 			.pestanyes button { flex: 1; padding: 0.3em 0.4em; }
 			.pestanyes button + button { border-left: 0; }
-			.pestanyes button[aria-pressed="true"] { background: #000; color: #fff; }
+			.pestanyes button[aria-pressed="true"] { background: var(--text); color: var(--fons); }
 			tr.total td { font-weight: bold; }
 			.navega { display: flex; justify-content: space-between; align-items: center; gap: 0.8em; margin: 0 0 0.6em; }
 			.navega #periode { align-self: center; }
 			.navega button.quadrat { padding: 0 0.8em; min-height: 2.1em; }
-			.navega button:disabled { color: #bbb; border-color: #bbb; background: #fff; cursor: default; }
+			.navega button:disabled { color: var(--gris-mig); border-color: var(--gris-mig); background: var(--fons); cursor: default; }
 			h1 { margin-top: 1.4em; }
 			/* el fum dels natxos, en vermell, sobre la paraula "reheated" */
 			.fum { position: relative; }
@@ -210,10 +240,10 @@
 			#rellotge.en-marxa { color: var(--tema); }
 			/* en pausa: els natxos es queden al microones però en blanc i negre, i el rellotge gris parpelleja */
 			#microones.en-pausa { filter: grayscale(1); }
-			#rellotge.en-pausa { color: #888; animation: parpelleja 1.6s ease-in-out infinite; }
+			#rellotge.en-pausa { color: var(--gris); animation: parpelleja 1.6s ease-in-out infinite; }
 			@keyframes parpelleja { 50% { opacity: 0.3; } }
 			@media (prefers-reduced-motion: reduce) { #rellotge.en-pausa { animation: none; } }
-			button.quadrat:disabled { cursor: default; border-color: #bbb; background: #fff; }
+			button.quadrat:disabled { cursor: default; border-color: var(--gris-mig); background: var(--fons); }
 			button.quadrat:disabled svg { opacity: 0.3; }
 			#error:not(.gris) { color: #fb2d2e; }
 			#error { min-height: 1.7em; margin: 0.3em 0; overflow-wrap: anywhere; }
@@ -224,28 +254,28 @@
 			/* fora de la vista (no display:none, que alguns bots se'l salten) */
 			.parany { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 			#avis-demo { margin: -0.6em 0 0; }
-			#avis-demo small { display: inline-block; border: 1px solid #bbb; padding: 0.1em 0.6em; }
+			#avis-demo small { display: inline-block; border: 1px solid var(--gris-mig); padding: 0.1em 0.6em; }
 			table {
 				width: 100%;
 				border-collapse: collapse;
 				margin-top: 0;
 				text-align: left;
 			}
-			th { font-weight: normal; color: #888; border-bottom: 1px solid #ccc; }
+			th { font-weight: normal; color: var(--gris); border-bottom: 1px solid var(--gris-mig); }
 			/* filtres de "tots els plats": nom a l'esquerra i camps a la dreta; al mòbil, un a sota de l'altre */
 			#filtres { margin: 0.4em 0 0.6em; }
 			#form-filtres { padding: 0.5em 0.2em 0.2em; text-align: left; }
 			.fila-filtre { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); align-items: baseline; gap: 0.3em 0.8em; padding: 0.35em 0; }
-			.fila-filtre + .fila-filtre { border-top: 1px solid #eee; }
+			.fila-filtre + .fila-filtre { border-top: 1px solid var(--gris-clar); }
 			.fila-filtre p { margin: 0; }
-			.nom-filtre { color: #888; }
+			.nom-filtre { color: var(--gris); }
 			.parella { display: flex; flex-wrap: wrap; gap: 0.4em 1em; align-items: baseline; }
 			.dreceres { margin-bottom: 0.3em !important; }
-			.dreceres button.actiu { text-decoration: none; font-weight: bold; color: #000; }
+			.dreceres button.actiu { text-decoration: none; font-weight: bold; color: var(--text); }
 			/* tots els camps iguals: la mateixa alçada, vora i lletra; llistes i dates, la mateixa amplada */
 			#form-filtres input, #form-filtres select {
 				box-sizing: border-box; height: 2.1em; margin: 0; padding: 0 0.5em;
-				border: 1px solid #000; border-radius: 0; background: #fff; color: inherit; font: inherit; line-height: normal;
+				border: 1px solid var(--text); border-radius: 0; background: var(--fons); color: inherit; font: inherit; line-height: normal;
 			}
 			#form-filtres select, #form-filtres input[type="date"] { width: 11em; }
 			#form-filtres input[type="number"] { width: 5em; }
@@ -253,7 +283,7 @@
 			/* la fletxa de les llistes, dibuixada igual a tots els navegadors */
 			#form-filtres select {
 				-webkit-appearance: none; appearance: none; padding-right: 1.8em; cursor: pointer;
-				background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z'/%3E%3C/svg%3E") no-repeat right 0.6em center / 0.6em;
+				background: var(--fons) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z'/%3E%3C/svg%3E") no-repeat right 0.6em center / 0.6em;
 			}
 			.parella label { display: inline-flex; align-items: center; gap: 0.4em; }
 			.treu-filtres { text-align: right; margin: 0.3em 0 0; }
@@ -261,7 +291,7 @@
 			.camp-filtre { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; }
 			.camp-filtre > .parella { flex: 0 1 auto; }
 			.camp-filtre + .camp-filtre { margin-top: 0.15em; }
-			.camp-filtre + .camp-filtre::before { content: "o"; flex-basis: 100%; color: #888; font-size: 0.85em; }
+			.camp-filtre + .camp-filtre::before { content: "o"; flex-basis: 100%; color: var(--gris); font-size: 0.85em; }
 			.botons-camp { display: inline-flex; gap: 0.2em; }
 			.botons-camp:empty { display: none; }
 			#resum-filtres { text-align: left; margin: 0 0 0.4em; }
@@ -281,11 +311,11 @@
 			}
 			/* capçaleres que ordenen la taula de plats */
 			button.ordena { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
-			button.ordena:hover { background: none; color: #000; text-decoration: underline; }
-			th[aria-sort] button.ordena { color: #000; }
+			button.ordena:hover { background: none; color: var(--text); text-decoration: underline; }
+			th[aria-sort] button.ordena { color: var(--text); }
 			.sentit { display: inline-block; min-width: 0.9em; margin-left: 0.15em; text-align: center; }
 			td, th { padding: 0.25em 0.4em; }
-			tr + tr td { border-top: 1px solid #eee; }
+			tr + tr td { border-top: 1px solid var(--gris-clar); }
 			td.temps { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 			th.temps { text-align: right; white-space: nowrap; }
 			td.data { white-space: nowrap; }
@@ -322,7 +352,7 @@
 			/* llista d'amics: foto (o la inicial) a l'esquerra; nom i estat a la dreta, centrats amb la foto */
 			.llista-amics { list-style: none; margin: 0; padding: 0; }
 			.llista-amics > li { display: flex; align-items: center; gap: 0.7em; padding: 0.45em 0.2em; }
-			.llista-amics > li + li { border-top: 1px solid #eee; }
+			.llista-amics > li + li { border-top: 1px solid var(--gris-clar); }
 			.llista-amics > li.escalfant { padding-top: 0.9em; }   /* lloc per al fum */
 			.llista-amics .qui { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.8em; }
 			.llista-amics .nom { overflow-wrap: anywhere; }
@@ -333,7 +363,7 @@
 				.llista-amics .estat { flex-basis: 100%; margin-left: 0; text-align: left; }
 				.llista-amics .correu { display: none; }   /* surt al perfil */
 			}
-			.inicial { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #000; box-sizing: border-box; background: #fff; color: #888; line-height: 1; text-transform: uppercase; }
+			.inicial { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--text); box-sizing: border-box; background: var(--fons); color: var(--gris); line-height: 1; text-transform: uppercase; }
 			/* "en directe": un quadret vermell que emet ones, com el microones */
 			.en-directe { position: relative; display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.75em 0.12em 0.3em; background: var(--tema); vertical-align: middle; }
 			.en-directe::before, .en-directe::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--tema); animation: ona 2s ease-out infinite; }
@@ -344,11 +374,11 @@
 			#viu-amics { margin: 0 0 0 0.2em; }
 			/* desplegable petit (sol·licituds enviades): una fila amb la fletxa a la dreta */
 			details.plegable { margin: 1.2em 0 0.3em; }
-			details.plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: center; border-bottom: 1px solid #ccc; padding: 0.2em 0.2em; color: #888; }
+			details.plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: center; border-bottom: 1px solid var(--gris-mig); padding: 0.2em 0.2em; color: var(--gris); }
 			details.plegable > summary::-webkit-details-marker { display: none; }
 			details.plegable > summary .gir { margin-left: auto; display: inline-block; transition: transform 0.15s; }
 			details.plegable[open] > summary .gir { transform: rotate(180deg); }
-			details.plegable > summary:hover { color: #000; }
+			details.plegable > summary:hover { color: var(--text); }
 			#form-amic .en-linia { justify-content: flex-start; }
 			#form-amic input { max-width: none; }
 			button.envia svg { width: 22px; height: 22px; }
@@ -356,12 +386,12 @@
 			/* al mòbil, a la llista d'amics l'estat (o el temps de la setmana) va sota el nom */
 			@media (max-width: 600px) {
 				#llista-amics tr { display: block; padding: 0.35em 0; }
-				#llista-amics tr + tr { border-top: 1px solid #eee; }
+				#llista-amics tr + tr { border-top: 1px solid var(--gris-clar); }
 				#llista-amics td { display: block; border: 0; padding: 0 0.2em; }
 				#llista-amics td.temps { text-align: left; white-space: normal; }
 			}
 			/* fotos de perfil: en un quadret amb la mateixa vora que els botons */
-			.foto { display: inline-block; vertical-align: middle; border: 1px solid #000; object-fit: cover; background: #fff; box-sizing: border-box; }
+			.foto { display: inline-block; vertical-align: middle; border: 1px solid var(--text); object-fit: cover; background: var(--fons); box-sizing: border-box; }
 			.persona { display: inline-flex; align-items: center; gap: 0.5em; }
 			.amb-foto { position: relative; display: inline-block; line-height: 0; }
 			/* qui escalfa un plat ara mateix porta el fum del logo a sobre (o al costat, si no té foto) */
@@ -378,10 +408,10 @@
 			#nom-amic .edita-nickname input { width: 12em; max-width: 100%; }
 			#nom-amic .botons-nickname { white-space: nowrap; }
 			#nom-real-amic { margin-top: -0.5em; }
-			#deixa-amic.confirmant, #deixa-amic.confirmant button { color: #000; }
+			#deixa-amic.confirmant, #deixa-amic.confirmant button { color: var(--text); }
 			button.icona.perill svg { stroke: #fb2d2e; }
 			#boto-amics-amic { font-size: 0.95em; }
-			#llista-amics-amic { margin: 0.4em 0 1em; text-align: left; border-top: 1px solid #eee; border-bottom: 1px solid #eee; }
+			#llista-amics-amic { margin: 0.4em 0 1em; text-align: left; border-top: 1px solid var(--gris-clar); border-bottom: 1px solid var(--gris-clar); }
 			#foto-meva .foto { margin-right: 0.4em; }
 			/* perfil: la foto i el nom junts */
 			#perfil-config { display: flex; align-items: center; gap: 1em; max-width: 26em; margin: 0 auto; text-align: left; }
@@ -395,31 +425,31 @@
 			/* tema: un quadrat del color triat (obre el selector del sistema) i el codi al costat */
 			#temes { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4em 1em; margin: 0.3em 0 0.5em; }
 			.tria-color { display: inline-flex; align-items: center; gap: 0.6em; cursor: pointer; font-variant-numeric: tabular-nums; }
-			.tria-color input { width: 2.6em; height: 2.1em; padding: 0; border: 1px solid #000; border-radius: 0; background: #fff; cursor: pointer; }
+			.tria-color input { width: 2.6em; height: 2.1em; padding: 0; border: 1px solid var(--text); border-radius: 0; background: var(--fons); cursor: pointer; }
 			.tria-color input::-webkit-color-swatch-wrapper { padding: 3px; }
 			.tria-color input::-webkit-color-swatch { border: 0; border-radius: 0; }
 			.tria-color input::-moz-color-swatch { border: 0; border-radius: 0; }
 			/* desar: enganxat a dalt mentre hi ha canvis sense desar */
-			#barra-desa { position: sticky; top: 0; z-index: 5; background: #fff; margin: 0; padding: 0.5em 0; }
-			button.principal { background: #000; color: #fff; border-color: #000; }
+			#barra-desa { position: sticky; top: 0; z-index: 5; background: var(--fons); margin: 0; padding: 0.5em 0; }
+			button.principal { background: var(--text); color: var(--fons); border-color: var(--text); }
 			button.principal:hover { background: var(--tema); border-color: var(--tema); }
 			/* accions de baix: no gaire amples a l'ordinador */
 			.botons-config { max-width: 22em; margin: 2.5em auto 0; }
-			.botons-config .caixa { font: inherit; cursor: pointer; background: #fff; }
+			.botons-config .caixa { font: inherit; cursor: pointer; background: var(--fons); }
 			.caixa.perill, button.perill { border-color: #f0302a; color: #f0302a; }
 			.caixa.perill { margin-top: 1.5em; }
-			.caixa.perill:hover, button.perill:hover { background: #fff0ef; }
+			.caixa.perill:hover, button.perill:hover { background: var(--perill-fons); }
 			#form-elimina { text-align: left; }
 			#form-elimina input { width: 100%; box-sizing: border-box; }
 			#foto-config .buida { display: inline-flex; align-items: center; justify-content: center; }
 			#foto-config .buida svg { width: 55%; height: 55%; }
-			.viu.en-pausa { color: #888; }
+			.viu.en-pausa { color: var(--gris); }
 			.hora-viu { display: inline-block; min-width: 4.4em; text-align: right; white-space: nowrap; }
-			.insignia { display: inline-block; min-width: 1.4em; line-height: 1.4em; border-radius: 0.7em; background: var(--tema); color: #fff; font-size: 0.8em; text-align: center; }
+			.insignia { display: inline-block; min-width: 1.4em; line-height: 1.4em; border-radius: 0.7em; background: var(--tema); color: var(--fons); font-size: 0.8em; text-align: center; }
 			.opcions { text-align: left; width: fit-content; margin: 0 auto; }
 			.opcions label { cursor: pointer; }
 			.opcions input { width: auto; margin: 0 0.4em 0 0; accent-color: var(--tema); }
-			#admin-estat { border: 1px solid #000; padding: 0.4em 0.6em; }
+			#admin-estat { border: 1px solid var(--text); padding: 0.4em 0.6em; }
 			#admin-estat code { font-size: 1.1em; user-select: all; }
 			#usuaris td.accions { font-size: 0.9em; white-space: normal; min-width: 7em; }
 			#usuaris td.usuari { min-width: 13em; }
@@ -427,25 +457,25 @@
 			#cerca-usuari { width: 100%; margin: 0 0 0.4em; }
 			#resum-admin { margin: 0 0 0.6em; }
 			#xifres-admin { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5em; margin: 0.8em 0 0.4em; }
-			#xifres-admin > div { border: 1px solid #000; padding: 0.5em 0.6em; text-align: left; }
+			#xifres-admin > div { border: 1px solid var(--text); padding: 0.5em 0.6em; text-align: left; }
 			#xifres-admin strong { display: block; font-size: 1.5em; line-height: 1.2; white-space: nowrap; }
-			#xifres-admin small { color: #888; }
+			#xifres-admin small { color: var(--gris); }
 			#xifres-admin .alerta strong { color: #f0302a; }
 			#detall-admin { text-align: left; }
-			#detall-admin summary { cursor: pointer; color: #888; }
-			#detall-admin h4 { margin: 1em 0 0.3em; font-size: 0.9em; font-weight: normal; color: #888; }
+			#detall-admin summary { cursor: pointer; color: var(--gris); }
+			#detall-admin h4 { margin: 1em 0 0.3em; font-size: 0.9em; font-weight: normal; color: var(--gris); }
 			#detall-admin table { font-size: 0.9em; }
 			#detall-admin td, #detall-admin th { text-align: right; }
 			#detall-admin td:first-child, #detall-admin th:first-child { text-align: left; }
 			#detall-admin td, #detall-admin th { white-space: nowrap; }
 			.fila-admin { display: flex; flex-wrap: wrap; gap: 0.4em; justify-content: center; margin: 0.4em 0; }
 			.fila-admin input { flex: 1 1 12em; min-width: 0; }
-			.fila-admin select { font: inherit; padding: 0.3em; border: 1px solid #000; border-radius: 0; background: #fff; }
+			.fila-admin select { font: inherit; padding: 0.3em; border: 1px solid var(--text); border-radius: 0; background: var(--fons); }
 			.botons-correu { margin: 0.3em 0; }
 			.boto-tick { padding: 0 0.6em; line-height: 0; }
 			.boto-tick svg { width: 1.1em; height: 1.1em; }
 			.vermell { color: #f0302a; }
-			#model-correu { width: 100%; height: 34em; border: 1px solid #bbb; margin-top: 0.4em; }
+			#model-correu { width: 100%; height: 34em; border: 1px solid var(--gris-mig); margin-top: 0.4em; }
 			#xifres-admin small { line-height: 1.3; display: inline-block; }
 			@media (max-width: 600px) {
 				#xifres-admin { grid-template-columns: 1fr 1fr; }
@@ -457,19 +487,19 @@
 			#usuaris .edicio-usuari { display: flex; flex-direction: column; gap: 0.3em; }
 			#usuaris .edicio-usuari input { width: 100%; box-sizing: border-box; }
 			#usuaris .nom-usuari { display: block; }
-			#usuaris .correu-usuari { display: block; color: #888; font-size: 0.9em; overflow-wrap: anywhere; }
-			.marca { display: inline-block; border: 1px solid #bbb; color: #888; font-size: 0.75em; line-height: 1.4; padding: 0 0.4em; margin-left: 0.4em; vertical-align: middle; }
+			#usuaris .correu-usuari { display: block; color: var(--gris); font-size: 0.9em; overflow-wrap: anywhere; }
+			.marca { display: inline-block; border: 1px solid var(--gris-mig); color: var(--gris); font-size: 0.75em; line-height: 1.4; padding: 0 0.4em; margin-left: 0.4em; vertical-align: middle; }
 			.marca.vermella { border-color: #f0302a; color: #f0302a; }
 			#admin-estat:empty { display: none; }
 			#admin-estat .copia { margin-left: 0.5em; }
 			/* al mòbil, cada usuari és una targeta: nom i correu, les xifres en una fila i els botons a sota */
 			@media (max-width: 600px) {
 				#taula-usuaris thead { display: none; }
-				#usuaris tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1em; padding: 0.6em 0; border-top: 1px solid #eee; }
+				#usuaris tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1em; padding: 0.6em 0; border-top: 1px solid var(--gris-clar); }
 				#usuaris td { border: 0; padding: 0; }
 				#usuaris td.usuari { flex: 1 0 100%; }
 				#usuaris td.temps { text-align: left; }
-				#usuaris td.temps::before { content: attr(data-etiqueta) " "; color: #888; font-size: 0.85em; }
+				#usuaris td.temps::before { content: attr(data-etiqueta) " "; color: var(--gris); font-size: 0.85em; }
 				#usuaris td.accions { flex: 1 0 100%; text-align: left; white-space: normal; margin-top: 0.2em; }
 			}
 			/* comentaris: quadre gran per escriure i, a sota, el markdown ja formatat */
@@ -477,7 +507,7 @@
 			tr + tr.fila-comentari td { border-top: 0; }
 			#comentari-actiu .editor-comentari { margin: 0.2em 0 0.8em; text-align: left; }
 			/* comentari ja escrit: es llegeix formatat, dins d'una caixa, amb el llapis a la dreta */
-			.lectura-comentari { display: flex; align-items: flex-start; gap: 0.6em; border: 1px solid #000; padding: 0.5em 0.4em 0.5em 0.8em; text-align: left; }
+			.lectura-comentari { display: flex; align-items: flex-start; gap: 0.6em; border: 1px solid var(--text); padding: 0.5em 0.4em 0.5em 0.8em; text-align: left; }
 			.lectura-comentari .markdown { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
 			.lectura-comentari .markdown > :last-child { margin-bottom: 0; }
 			.lectura-comentari button.icona { flex: none; }
@@ -487,25 +517,25 @@
 				min-height: 12em;
 				box-sizing: border-box;
 				padding: 0.4em 0.5em;
-				border: 1px solid #000;
+				border: 1px solid var(--text);
 				border-radius: 0;
 				outline: none;
 				font: inherit;
 				line-height: 1.5;
 				resize: vertical;
 			}
-			.markdown { margin: 0.6em 0 0; padding-left: 0.8em; border-left: 2px solid #ddd; line-height: 1.5; overflow-wrap: anywhere; }
+			.markdown { margin: 0.6em 0 0; padding-left: 0.8em; border-left: 2px solid var(--gris-clar); line-height: 1.5; overflow-wrap: anywhere; }
 			.markdown > :first-child { margin-top: 0; }
 			.markdown p, .markdown ul, .markdown ol, .markdown blockquote, .markdown pre { margin: 0 0 0.6em; }
 			.markdown h1, .markdown h2, .markdown h3, .markdown h4, .markdown h5, .markdown h6 { margin: 0.4em 0; font-size: 1.1em; }
 			.markdown h1 { font-size: 1.3em; }
 			.markdown h2 { font-size: 1.2em; }
 			.markdown ul, .markdown ol { padding-left: 1.4em; }
-			.markdown blockquote { padding-left: 0.8em; border-left: 2px solid #ccc; color: #555; }
-			.markdown code { font-family: ui-monospace, Menlo, monospace; font-size: 0.88em; background: #f4f4f4; padding: 0 0.2em; }
-			.markdown pre { background: #f4f4f4; padding: 0.5em 0.7em; overflow-x: auto; }
+			.markdown blockquote { padding-left: 0.8em; border-left: 2px solid var(--gris-mig); color: var(--gris-fosc); }
+			.markdown code { font-family: ui-monospace, Menlo, monospace; font-size: 0.88em; background: var(--gris-fons); padding: 0 0.2em; }
+			.markdown pre { background: var(--gris-fons); padding: 0.5em 0.7em; overflow-x: auto; }
 			.markdown pre code { padding: 0; }
-			.markdown hr { border: 0; border-top: 1px solid #ccc; }
+			.markdown hr { border: 0; border-top: 1px solid var(--gris-mig); }
 			.markdown input { width: auto; margin: 0 0.3em 0 0; }
 			.markdown li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.2em; }
 			.botons-comentari { margin: 0.4em 0 0; text-align: right; }
@@ -524,16 +554,16 @@
 				display: flex;
 				gap: 0.15em;
 				padding: 0.35em 0.45em;
-				background: #fff;
-				border: 1px solid #000;
+				background: var(--fons);
+				border: 1px solid var(--text);
 			}
 			.tria-estrelles button.icona svg { width: 20px; height: 20px; }
-			.tria-estrelles button.plena svg path { fill: #000; }
+			.tria-estrelles button.plena svg path { fill: var(--text); }
 			/* ---- gràfiques ---- */
 			/* cada gràfica, dins d'una caixa amb la vora dels botons */
-			.grafica { margin: 0 0 1em; border: 1px solid #000; padding: 0.7em 0.9em 0.5em; }
+			.grafica { margin: 0 0 1em; border: 1px solid var(--text); padding: 0.7em 0.9em 0.5em; }
 			@media (max-width: 600px) { .grafica { padding: 0.6em 0.6em 0.4em; } }
-			table.caixa-taula { border: 1px solid #000; }
+			table.caixa-taula { border: 1px solid var(--text); }
 			.grafica-caixa { position: relative; }
 			#grafica-periode svg, #calor svg { display: block; overflow: visible; }
 			/* tocar les gràfiques al mòbil no ha de seleccionar text ni obrir menús del navegador */
@@ -541,19 +571,19 @@
 			#grafica-periode svg rect:focus { outline: none; }
 			#grafica-periode svg.barres { max-width: 100%; height: auto; }
 			#calor { overflow-x: auto; padding-bottom: 0.3em; }
-			svg text.eix { font-size: 11px; fill: #666; font-variant-numeric: tabular-nums; }
+			svg text.eix { font-size: 11px; fill: var(--gris-fosc); font-variant-numeric: tabular-nums; }
 			svg rect[tabindex]:focus { outline: none; }
-			svg rect[tabindex]:focus-visible { outline: 1px solid #000; }
-			.llegenda { display: flex; flex-wrap: wrap; gap: 0.3em 1em; justify-content: flex-start; margin: 0 0 0.3em; font-size: 0.85em; color: #666; }
+			svg rect[tabindex]:focus-visible { outline: 1px solid var(--text); }
+			.llegenda { display: flex; flex-wrap: wrap; gap: 0.3em 1em; justify-content: flex-start; margin: 0 0 0.3em; font-size: 0.85em; color: var(--gris-fosc); }
 			.llegenda .clau { display: inline-flex; align-items: center; gap: 0.35em; }
 			.llegenda i { display: inline-block; width: 10px; height: 10px; }
 			.llegenda i.ratlla { width: 12px; height: 2px; }
 			/* les files de la taula d'etiquetes trien què es veu a les gràfiques */
 			tr.triable { cursor: pointer; }
-			tr.triable:hover td { background: #f6f6f6; }
+			tr.triable:hover td { background: var(--gris-fons); }
 			tr.triable:focus { outline: none; }
-			tr.triable:focus-visible td { outline: 1px solid #000; outline-offset: -1px; }
-			tr.triable[aria-pressed="true"] td { background: #f2f2f2; }
+			tr.triable:focus-visible td { outline: 1px solid var(--text); outline-offset: -1px; }
+			tr.triable[aria-pressed="true"] td { background: var(--gris-fons); }
 			tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(--tema); }
 			#resum-periode { margin: 0.4em 0 0; text-align: left; }
 			.dades-grafica { text-align: left; font-size: 0.9em; margin-top: 0.3em; }
@@ -563,8 +593,8 @@
 				position: absolute;
 				z-index: 3;
 				pointer-events: none;
-				background: #fff;
-				border: 1px solid #000;
+				background: var(--fons);
+				border: 1px solid var(--text);
 				padding: 0.25em 0.55em;
 				font-size: 0.85em;
 				line-height: 1.4;
@@ -578,7 +608,7 @@
 			.quesitos { display: grid; gap: 1em; margin: 1em 0; }
 			.quesitos .grafica { margin: 0; }
 			.quesitos[hidden], .quesito[hidden] { display: none; }
-			.titol-quesito { margin: 0 0 0.4em; font-size: 0.85em; color: #666; }
+			.titol-quesito { margin: 0 0 0.4em; font-size: 0.85em; color: var(--gris-fosc); }
 			/* petits: la llegenda ja diu les xifres */
 			/* petit, al costat de la llegenda (que és on hi ha les xifres) */
 			.quesito { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1em; align-items: center; }
@@ -593,10 +623,10 @@
 			.llegenda-quesito { list-style: none; margin: 0; padding: 0; font-size: 0.85em; text-align: left; }
 			.llegenda-quesito li { display: flex; align-items: center; gap: 0.45em; padding: 0.12em 0.3em; margin: 0 -0.3em; }
 			.llegenda-quesito li.marcada { background: var(--tema-clar); }
-			.llegenda-quesito li.marcada .nom-quesito, .llegenda-quesito li.marcada .xifra { color: #000; }
+			.llegenda-quesito li.marcada .nom-quesito, .llegenda-quesito li.marcada .xifra { color: var(--text); }
 			.llegenda-quesito .nom-quesito { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-			.llegenda-quesito .xifra { color: #666; white-space: nowrap; font-variant-numeric: tabular-nums; }
-			.llegenda-quesito .xifra strong { color: #000; font-weight: normal; }
+			.llegenda-quesito .xifra { color: var(--gris-fosc); white-space: nowrap; font-variant-numeric: tabular-nums; }
+			.llegenda-quesito .xifra strong { color: var(--text); font-weight: normal; }
 			.llegenda-quesito i { flex: none; width: 0.8em; height: 0.8em; }
 			.llegenda-quesito img { flex: none; width: 1.4em; height: 1.4em; }
 
@@ -614,7 +644,7 @@
 				#taula, #taula tbody { display: block; }
 				/* les capçaleres queden en una fila, per poder ordenar també al mòbil */
 				#taula thead { display: block; }
-				#taula thead tr { display: flex; gap: 1.2em; border-bottom: 1px solid #ccc; padding: 0 0.2em 0.2em; }
+				#taula thead tr { display: flex; gap: 1.2em; border-bottom: 1px solid var(--gris-mig); padding: 0 0.2em 0.2em; }
 				#taula thead th { border: 0; padding: 0; }
 				#taula thead th:not([data-col]) { display: none; }
 				#taula tr.plat, #taula tr.edicio, #taula tr.pas {
@@ -624,7 +654,7 @@
 					align-items: center;
 					column-gap: 0.6em;
 					padding: 0.45em 0;
-					border-top: 1px solid #eee;
+					border-top: 1px solid var(--gris-clar);
 				}
 				#taula tr.plat td, #taula tr.edicio td { padding: 0 0.2em; border: 0; }
 				/* els blocs del fil, en una sola línia: hora, bloc i temps */
@@ -633,7 +663,7 @@
 				#taula tr.pas td { padding: 0.1em 0.2em; }
 				#taula tr.pas td.accions { display: none; }
 				#taula td.plat { grid-area: plat; width: auto; }
-				#taula td.data { grid-area: data; color: #888; }
+				#taula td.data { grid-area: data; color: var(--gris); }
 				#taula td.etiqueta { grid-area: etiqueta; overflow-wrap: anywhere; }
 				#taula td.temps { grid-area: temps; }
 				#taula td.accions { grid-area: accions; width: auto; }
@@ -712,7 +742,7 @@
 			<form id="form-correu" class="fila-admin">
 				<input name="user" type="email" placeholder="adreça de Gmail" autocomplete="off" maxlength="200" required>
 				<input name="pass" type="password" placeholder="contrasenya d'aplicació" autocomplete="new-password" maxlength="100">
-				<button class="boto-tick" title="desa" aria-label="desa"><svg viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="square" aria-hidden="true"><path d="M2.5 8.5l3.5 3.5 7.5-8"/></svg></button>
+				<button class="boto-tick" title="desa" aria-label="desa"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square" aria-hidden="true"><path d="M2.5 8.5l3.5 3.5 7.5-8"/></svg></button>
 			</form>
 			<p class="botons-correu"><button type="button" class="enllac" id="veure-model">mira el model</button> | <button type="button" class="enllac" id="prova-correu">envia-me'l</button> | <button type="button" class="enllac" id="treu-correu">treu el remitent</button></p>
 			<iframe id="model-correu" title="el correu model" hidden></iframe>
@@ -790,7 +820,7 @@
 
 			<!-- apartats desplegables (estadístiques obert per defecte; es recorda si l'obres o el tanques) -->
 			<details class="apartat" id="apartat-estadistiques" open>
-				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M3 21h18M6 21v-7M11 21V8M16 21v-10M21 21V4"/></svg><span>estadístiques</span><span class="fletxa"><span class="gir">▾</span></span></summary>
+				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 21h18M6 21v-7M11 21V8M16 21v-10M21 21V4"/></svg><span>estadístiques</span><span class="fletxa"><span class="gir">▾</span></span></summary>
 				<div class="cos-apartat">
 			<!-- primer els darrers plats (i els filtres, que també fan servir les gràfiques); després les gràfiques,
 			     de la que diu més a la que menys: el temps, el calendari i els quesitos -->
@@ -923,7 +953,7 @@
 			</details>
 
 			<details class="apartat" id="apartat-amics">
-				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16 13.6c3.2-.4 5.5 2.4 5.5 5.4"/></svg><span>amics</span><span id="viu-amics" class="en-directe" title="hi ha amics escalfant ara mateix" hidden></span><span class="fletxa"><span id="insignia-amics"></span><span class="gir">▾</span></span></summary>
+				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16 13.6c3.2-.4 5.5 2.4 5.5 5.4"/></svg><span>amics</span><span id="viu-amics" class="en-directe" title="hi ha amics escalfant ara mateix" hidden></span><span class="fletxa"><span id="insignia-amics"></span><span class="gir">▾</span></span></summary>
 				<div class="cos-apartat">
 			<div id="llistat-amics">
 				<div id="rebudes" hidden>
@@ -958,7 +988,7 @@
 				<h3>afegeix un amic</h3>
 				<form id="form-amic"><p class="en-linia">
 					<input name="email" type="email" placeholder="exemple@gmail.com" aria-label="correu del teu amic" required>
-					<button class="quadrat envia" title="envia la sol·licitud" aria-label="envia la sol·licitud"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="M21 3 10 13"/></svg></button>
+					<button class="quadrat envia" title="envia la sol·licitud" aria-label="envia la sol·licitud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="M21 3 10 13"/></svg></button>
 				</p></form>
 			</div>
 				</div>
@@ -1025,14 +1055,18 @@
 			<div class="opcions" id="fila-mantenir" hidden>
 				<p><label><input type="checkbox" id="mantenir-icona">mantenir icona original</label></p>
 			</div>
+			<!-- clar o fosc: d'aquest dispositiu, i es veu i es desa de seguida -->
+			<p id="tria-aparenca" role="group" aria-label="aparença">
+				<button type="button" data-aparenca="sistema">com el sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="fosc">fosc</button>
+			</p>
 			<!-- les accions que no necessiten capçalera, a baix -->
 			<div class="botons-config">
 				<a class="caixa" id="exporta" href="api/timers/export" download>
-					<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
 					<span>exporta les dades</span><span class="fletxa">›</span>
 				</a>
 				<a class="caixa" href="canvia-contrasenya">
-					<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="2.5" y="8" width="8" height="8"/><path d="M10.5 12H21.5M18 12v4M21.5 12v3M6.5 11.5v1"/></svg>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="2.5" y="8" width="8" height="8"/><path d="M10.5 12H21.5M18 12v4M21.5 12v3M6.5 11.5v1"/></svg>
 					<span>canviar contrasenya</span><span class="fletxa">›</span>
 				</a>
 				<button type="button" class="caixa perill" id="elimina-compte"><svg viewBox="0 0 24 24" fill="none" stroke="#f0302a" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span>eliminar compte permanentment</span></button>
@@ -1117,7 +1151,7 @@
 			// i la ruta a SECTIONS de server.ts
 			const PAGINES = ["amics", "configuracio", "canvia-contrasenya"];
 			const CONFIGURACIO = { ruta: "configuracio", nom: "configuració",
-				icona: '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>' };
+				icona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>' };
 			// les adreces d'abans (/app/estadistiques, /app/amics) porten a la principal amb l'apartat obert;
 			// /app/amics?amic=<id> és el perfil d'un amic
 			let apartat = location.pathname.replace(/\/$/, "").split("/").pop();
@@ -1157,7 +1191,9 @@
 			// d'un gris i el vermell; es treu quant vermell té i aquest tros es canvia pel color del tema
 			const MICROONES_ESCALFANT = "microones-reheating-nachos-a-ma-bw-1.webp?v=2";
 			const imatgesMicroones = {};
-			async function pintaMicroones(src, color) {
+			// en mode fosc, a més, les línies i el paper s'inverteixen (el blanc es fa el fons fosc), però el color es queda viu
+			const MICROONES_BUIT = "microones-a-ma-bw-1.webp?v=2";
+			async function pintaMicroones(src, color, fosc) {
 				imatgesMicroones[src] ??= new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
 				const img = await imatgesMicroones[src];
 				const cv = document.createElement("canvas"); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
@@ -1165,11 +1201,16 @@
 				const dades = cx.getImageData(0, 0, cv.width, cv.height), px = dades.data;
 				const T = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
 				const R = [245, 30, 30];   // el vermell del dibuix
+				const FONS = 21, LINIA = 236;   // el fons de la pàgina en mode fosc i el color de les línies
+				const inverteix = (g) => (fosc ? FONS + ((255 - g) * (LINIA - FONS)) / 255 : g);
 				for (let i = 0; i < px.length; i += 4) {
 					const gb = (px[i + 1] + px[i + 2]) / 2;
 					const a = Math.min(1, (px[i] - gb) / (R[0] - R[1]));
-					if (a <= 0.02) continue;   // gris: es queda igual
-					const gris = a >= 0.98 ? 0 : Math.max(0, Math.min(255, (gb - a * R[1]) / (1 - a)));
+					if (a <= 0.02) {   // gris: es queda igual (o s'inverteix)
+						if (fosc) { const g = inverteix((px[i] + px[i + 1] + px[i + 2]) / 3); px[i] = px[i + 1] = px[i + 2] = Math.round(g); }
+						continue;
+					}
+					const gris = inverteix(a >= 0.98 ? 0 : Math.max(0, Math.min(255, (gb - a * R[1]) / (1 - a))));
 					for (let k = 0; k < 3; k++) px[i + k] = Math.round(a * T[k] + (1 - a) * gris);
 				}
 				cx.putImageData(dades, 0, 0);
@@ -1178,30 +1219,63 @@
 			}
 			const srcIcona = (nom) => iconesTema[nom] || nom;
 			const imgFum = () => { const i = el("img", { src: srcIcona("fum.svg"), alt: "", className: "fum-viu" }); i.dataset.icona = "fum.svg"; return i; };
-			let temaActual = { tema: VERMELL, mantenir: false };
+			let temaActual = { tema: VERMELL, mantenir: false, fosc: false };
+			// ---- mode fosc: el del sistema, o el que es tria a la configuració (en aquest dispositiu) ----
+			const esFosc = () => document.documentElement.classList.contains("fosc");
+			const sistemaFosc = matchMedia("(prefers-color-scheme: dark)");
+			function aplicaAparenca() {
+				const triat = localStorage.getItem("aparenca");
+				const fosc = triat === "fosc" || (triat !== "clar" && sistemaFosc.matches);
+				document.documentElement.classList.toggle("fosc", fosc);
+				$("color-barra").content = fosc ? "#151515" : "#ffffff";
+				if (fosc !== temaActual.fosc) { canviaDibuixos(); aplicaTema(temaActual.tema, temaActual.mantenir); }
+			}
+			sistemaFosc.addEventListener("change", aplicaAparenca);
+			// (i en tornar a l'app, per si el sistema ha canviat mentre no hi era i no ha avisat)
+			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") aplicaAparenca(); });
+			addEventListener("focus", aplicaAparenca);
+			function marcaAparenca() {
+				const triat = localStorage.getItem("aparenca") || "sistema";
+				for (const b of document.querySelectorAll("#tria-aparenca button")) b.ariaPressed = String(b.dataset.aparenca === triat);
+			}
+			for (const b of document.querySelectorAll("#tria-aparenca button")) b.onclick = () => {
+				if (b.dataset.aparenca === "sistema") localStorage.removeItem("aparenca"); else localStorage.setItem("aparenca", b.dataset.aparenca);
+				marcaAparenca();
+				aplicaAparenca();
+			};
+			marcaAparenca();
 			async function aplicaTema(tema, mantenir) {
 				if (!esColor(tema)) tema = VERMELL;
-				temaActual = { tema, mantenir };
-				const color = tema;
+				temaActual = { tema, mantenir, fosc: esFosc() };
+				// en mode fosc, un tema fosc (el negre) no es veuria sobre el fons: se n'agafa una versió clara
+				const fosc = esFosc();
+				const color = fosc && claror(tema) < 0.28 ? barreja(tema, "#ffffff", 0.65) : tema;
+				[COLOR_FONS, COLOR_ANTERIOR, COLOR_RESTA, COLOR_GRAELLA, COLOR_BUIT, COLOR_RESSALT] = fosc
+					? ["#151515", "#ececec", "#454545", "#2a2a2a", "#262626", "#222222"]
+					: ["#ffffff", "#000000", "#d9d9d9", "#e8e8e8", "#ebebeb", "#f4f4f4"];
 				document.documentElement.style.setProperty("--tema", color);
-				document.documentElement.style.setProperty("--tema-clar", barreja(color, "#ffffff", 0.92));
+				document.documentElement.style.setProperty("--tema-clar", barreja(color, COLOR_FONS, 0.88));
 				COLOR_ACTUAL = color;
-				// més hores, més intens: un color fosc no es pot enfosquir més (el negre quedaria igual a tots els nivells),
-				// així que llavors els nivells van del clar al color; un de clar, del color al fosc
+				// més hores, més intens. En mode clar: un color fosc no es pot enfosquir més (el negre quedaria igual a tots
+				// els nivells), així que llavors els nivells van del clar al color; un de clar, del color al fosc.
+				// En mode fosc, del fons al color i més enllà, cap al blanc
 				const ll = claror(color);
-				CALOR = ll < 0.3 ? ["#ebebeb", barreja(color, "#ffffff", 0.75), barreja(color, "#ffffff", 0.5), barreja(color, "#ffffff", 0.25), color]
-					: ll > 0.75 ? ["#ebebeb", color, barreja(color, "#000000", 0.25), barreja(color, "#000000", 0.45), barreja(color, "#000000", 0.65)]
-					: ["#ebebeb", barreja(color, "#ffffff", 0.45), color, barreja(color, "#000000", 0.3), barreja(color, "#000000", 0.6)];
-				// les icones i el menjar que s'escalfa: del color del tema, o vermells si es vol mantenir l'original
+				CALOR = fosc ? [COLOR_BUIT, barreja(color, COLOR_FONS, 0.72), barreja(color, COLOR_FONS, 0.45), color, barreja(color, "#ffffff", 0.45)]
+					: ll < 0.3 ? [COLOR_BUIT, barreja(color, "#ffffff", 0.75), barreja(color, "#ffffff", 0.5), barreja(color, "#ffffff", 0.25), color]
+					: ll > 0.75 ? [COLOR_BUIT, color, barreja(color, "#000000", 0.25), barreja(color, "#000000", 0.45), barreja(color, "#000000", 0.65)]
+					: [COLOR_BUIT, barreja(color, "#ffffff", 0.45), color, barreja(color, "#000000", 0.3), barreja(color, "#000000", 0.6)];
+				// les icones i el menjar que s'escalfa: del color del tema, o vermells si es vol mantenir l'original.
+				// En mode fosc, el microones (també el buit) es pinta sempre: les línies es fan clares
 				const colorIcones = mantenir ? VERMELL : color;
 				const anteriors = Object.values(iconesTema);
-				const noves = colorIcones === VERMELL ? {} : Object.fromEntries(await Promise.all([
-					...["fum.svg", "natxo.svg", "icona.svg"].map(async (n) => [n, await pintaSvg(n, colorIcones)]),
-					...IMATGES_ESCALFANT.map((im) => pintaMicroones(im, colorIcones).then((u) => [im, u], () => [im, im]))]));
-				if (temaActual.tema !== tema || temaActual.mantenir !== mantenir) { for (const u of Object.values(noves)) if (u.startsWith("blob:")) URL.revokeObjectURL(u); return; }   // n'ha arribat un altre mentrestant
+				const microones = fosc ? [MICROONES_BUIT, ...IMATGES_ESCALFANT] : colorIcones === VERMELL ? [] : IMATGES_ESCALFANT;
+				const noves = Object.fromEntries(await Promise.all([
+					...(colorIcones === VERMELL ? [] : ["fum.svg", "natxo.svg", "icona.svg"].map(async (n) => [n, await pintaSvg(n, colorIcones)])),
+					...microones.map((im) => pintaMicroones(im, colorIcones, fosc).then((u) => [im, u], () => [im, im]))]));
+				if (temaActual.tema !== tema || temaActual.mantenir !== mantenir || temaActual.fosc !== fosc) { for (const u of Object.values(noves)) if (u.startsWith("blob:")) URL.revokeObjectURL(u); return; }   // n'ha arribat un altre mentrestant
 				iconesTema = noves;
 				for (const img of document.querySelectorAll("img[data-icona]")) img.src = srcIcona(img.dataset.icona);
-				if (enMarxa || pomodoro) $("microones").src = srcIcona(imatgeEscalfant());
+				$("microones").src = srcIcona(enMarxa || pomodoro ? imatgeEscalfant() : MICROONES_BUIT);
 				// la icona de la pestanya: l'SVG pintat, o els fitxers de sempre
 				$("favicon-ico").href = iconesTema["icona.svg"] || "favicon.ico";
 				$("favicon-png").href = iconesTema["icona.svg"] || "favicon.png";
@@ -1351,7 +1425,7 @@
 				const quan = (ms) => new Date(ms).toLocaleString("ca", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 				const taula = (caps, files, classe = "") => el("table", { className: classe }, el("thead", {}, el("tr", {}, ...caps.map((c) => el("th", {}, c)))),
 					el("tbody", {}, ...files.map((f) => el("tr", {}, ...f.map((c) => el("td", {}, c instanceof Node ? c : String(c)))))));
-				const NOMS_CORREU = { verificacio: "confirmar el correu", contrasenya: "canviar la contrasenya", "ja-existeix": "ja tens compte", alerta: "alertes", prova: "proves" };
+				const NOMS_CORREU = { verificacio: "confirmar el correu", canvi: "confirmar el correu nou", "avis-canvi": "avís de correu canviat", contrasenya: "canviar la contrasenya", "ja-existeix": "ja tens compte", alerta: "alertes", prova: "proves" };
 				const RESULTATS = { limit: "massa intents", parany: "camp parany", ban: "IP bloquejada", temporal: "correu temporal" };
 				$("detall-admin-cos").replaceChildren(
 					el("h4", {}, "per dia (14 dies)"),
@@ -1580,12 +1654,25 @@
 			// El tomàquet va per blocs (pomodoro; al servidor el plat es diu així). Les crispetes, amb un temporitzador:
 			// al microones, la bossa s'unfla (etapes: al principi, als 5 minuts i quan se n'ha fet el 66 %)
 			const MENJARS = [
-				{ id: "natxos", nom: "natxos", icona: "natxos.png", color: "natxos-color.png?v=5", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
+				{ id: "natxos", nom: "natxos", icona: "natxos.png", color: "natxos-color.png?v=5", colorFosc: "natxos-color-fosc.png", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
 				{ id: "pomodoro", nom: "tomàquet", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
-				{ id: "crispetes", nom: "crispetes", icona: "crispetes.png", color: "crispetes-color.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
+				{ id: "crispetes", nom: "crispetes", icona: "crispetes.png", color: "crispetes-color.png", colorFosc: "crispetes-color-fosc.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
 					etapes: ["microones-reheating-crispetes-1.webp?v=2", "microones-reheating-crispetes-2.webp?v=2", "microones-reheating-crispetes-3.webp?v=2"] },
 			];
 			// totes les imatges del microones escalfant (les del tema es pinten totes d'un cop)
+			// en mode fosc, els plats que tenen el paper transparent (l'interior es veuria negre) en fan servir una versió amb l'interior blanc
+			const PARELLS_FOSC = MENJARS.filter((m) => m.colorFosc).map((m) => [m.color, m.colorFosc]);
+			for (const m of MENJARS) { const clar = m.color, fosc = m.colorFosc || clar; Object.defineProperty(m, "color", { get: () => (esFosc() ? fosc : clar) }); }
+			// en canviar de mode, els dibuixos que ja hi ha a la pàgina
+			function canviaDibuixos() {
+				for (const img of document.images) {
+					const src = img.getAttribute("src");
+					for (const [clar, fosc] of PARELLS_FOSC) {
+						if (esFosc() && src === clar) img.src = fosc;
+						else if (!esFosc() && src === fosc) img.src = clar;
+					}
+				}
+			}
 			const IMATGES_ESCALFANT = [...new Set(MENJARS.flatMap((m) => [m.escalfant, ...(m.etapes || [])]))];
 			// la imatge del microones ara mateix: amb les crispetes, la bossa segons com de fetes estan
 			function imatgeEscalfant() {
@@ -1696,7 +1783,7 @@
 				$("boto-crono").title = $("boto-crono").ariaLabel = actiu ? "atura" : "comença";
 				const plat = actiu ? menjarDe(enMarxa ? enMarxa.food : pomodoro.food) : null;
 				$("microones").dataset.escalfant = plat ? imatgeEscalfant() : "";
-				$("microones").src = plat ? srcIcona(imatgeEscalfant()) : "microones-a-ma-bw-1.webp?v=2";
+				$("microones").src = srcIcona(plat ? imatgeEscalfant() : MICROONES_BUIT);
 				$("microones").alt = plat ? "Un microones dibuixat a mà escalfant " + plat.dins : "Un microones buit dibuixat a mà";
 				// mentre escalfa, no es pot canviar el menjar (i el selector mostra el que s'escalfa)
 				triaMenjar(plat ? plat.id : menjar);
@@ -1710,17 +1797,17 @@
 			}
 
 			// icones senzilles, de línia
-			const svg = (d) => '<svg viewBox="0 0 16 16" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="square" aria-hidden="true">' + d + '</svg>';
+			const svg = (d) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square" aria-hidden="true">' + d + '</svg>';
 			// bafarada buida (sense comentari) o amb ratlles (en té)
 			const COMENTARI = svg('<path d="M2.5 3h11v8H7.5l-3 2.5V11h-2z"/>');
 			const COMENTARI_PLE = svg('<path d="M2.5 3h11v8H7.5l-3 2.5V11h-2z"/><path d="M5 5.8h6M5 8.2h4"/>');
 			const ESTRELLA_D = '<path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/>';
 			const ESTRELLA = svg(ESTRELLA_D);
-			const ESTRELLA_PLENA = svg(ESTRELLA_D.replace("<path", '<path fill="#000"'));
+			const ESTRELLA_PLENA = svg(ESTRELLA_D.replace("<path", '<path fill="currentColor"'));
 			const LLAPIS = svg('<path d="M11 2.5l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.5 4l2.5 2.5"/>');
-			const PLAY = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="#000"/></svg>';
-			const PAUSA = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2" width="3.2" height="10" fill="#000"/><rect x="8.3" y="2" width="3.2" height="10" fill="#000"/></svg>';
-			const STOP = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" fill="#000"/></svg>';
+			const PLAY = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg>';
+			const PAUSA = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2" width="3.2" height="10" fill="currentColor"/><rect x="8.3" y="2" width="3.2" height="10" fill="currentColor"/></svg>';
+			const STOP = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" fill="currentColor"/></svg>';
 			const SI = svg('<path d="M2.5 8.5l3.5 3.5 7.5-8"/>');
 			const NO = svg('<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>');
 			const MES = svg('<path d="M8 2.5v11M2.5 8h11"/>');
@@ -2437,7 +2524,8 @@
 			const sv = (tag, attrs = {}) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 			// vermell = el que es mira; gris clar = la resta; ratlleta negra = el període anterior
 			let COLOR_ACTUAL = "#f0302a";   // el color del tema
-			const COLOR_RESTA = "#d9d9d9", COLOR_ANTERIOR = "#000", COLOR_GRAELLA = "#e8e8e8";
+			// colors de les gràfiques que no són del tema: depenen del mode (clar o fosc), aplicaTema els posa
+			let COLOR_RESTA = "#d9d9d9", COLOR_ANTERIOR = "#000000", COLOR_GRAELLA = "#e8e8e8", COLOR_FONS = "#ffffff", COLOR_BUIT = "#ebebeb", COLOR_RESSALT = "#f4f4f4";
 			// mapa de calor: buit i quatre vermells, del més clar al més fosc (validats: un sol to, esglaons visibles)
 			// (amb un altre tema, els mateixos esglaons fets amb el seu color: vegeu aplicaTema)
 			let CALOR = ["#ebebeb", "#f2918c", "#f0302a", "#a91d18", "#5e0d0a"];
@@ -2572,7 +2660,7 @@
 					svg.append(sv("line", { x1: esq, x2: W - dret, y1: yDe(v), y2: yDe(v), stroke: COLOR_GRAELLA, "stroke-width": 1 }));
 					const t = sv("text", { x: esq - 6, y: yDe(v) + 4, "text-anchor": "end", class: "eix" }); t.textContent = v ? hmCurt(v) : "0"; svg.append(t);
 				}
-				const fons = sv("rect", { y: dalt, height: H, fill: "#f4f4f4", visibility: "hidden" });
+				const fons = sv("rect", { y: dalt, height: H, fill: COLOR_RESSALT, visibility: "hidden" });
 				svg.append(fons);
 				const wb = Math.max(3, Math.min(sw * 0.62, 24));
 				fr.forEach(([a], i) => {
@@ -2681,11 +2769,13 @@
 			// d'un de mitjà, alternant (així dues porcions del costat no s'assemblen)
 			const tonsQuesito = () => {
 				const c = COLOR_ACTUAL, ll = claror(c), blanc = (t) => barreja(c, "#ffffff", t), negre = (t) => barreja(c, "#000000", t);
-				if (ll < 0.3) return [c, blanc(0.3), blanc(0.5), blanc(0.64), blanc(0.76)];
+				// (en mode fosc, els tons foscos es perdrien sobre el fons: sempre cap al clar)
+				if (ll < 0.3 || esFosc()) return [c, blanc(0.3), blanc(0.5), blanc(0.64), blanc(0.76)];
 				if (ll > 0.75) return [c, negre(0.25), negre(0.45), negre(0.62), negre(0.78)];
 				return [c, negre(0.5), blanc(0.5), negre(0.78), blanc(0.72)];
 			};
-			const colorAltres = () => barreja(COLOR_ACTUAL, "#ffffff", 0.86), colorSenseEtiqueta = () => barreja(COLOR_ACTUAL, "#ffffff", 0.93);
+			// (cap al fons: en mode fosc, foscos)
+			const colorAltres = () => barreja(COLOR_ACTUAL, COLOR_FONS, esFosc() ? 0.6 : 0.8), colorSenseEtiqueta = () => barreja(COLOR_ACTUAL, COLOR_FONS, esFosc() ? 0.75 : 0.9);
 			const percent = (ms, total) => { const p = (ms / total) * 100; return p < 1 ? "<1 %" : Math.round(p) + " %"; };
 			// el temps de cada cosa (clau(t) → { nom, ms }) dels plats que comencen dins el període
 			function repartiment(ini, fi, clau, nom, filtre = () => true) {
@@ -2720,7 +2810,7 @@
 					const d = porcions.length === 1
 						? `M ${C} ${C - R} A ${R} ${R} 0 1 1 ${C} ${C + R} A ${R} ${R} 0 1 1 ${C} ${C - R} Z`
 						: `M ${C} ${C} L ${x0} ${y0} A ${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1} ${y1} Z`;
-					const forma = sv("path", { d, fill: p.color, stroke: "#fff", "stroke-width": porcions.length === 1 ? 0 : 2, "stroke-linejoin": "round" });
+					const forma = sv("path", { d, fill: p.color, stroke: COLOR_FONS, "stroke-width": porcions.length === 1 ? 0 : 2, "stroke-linejoin": "round" });
 					forma.dataset.i = i;
 					svg.append(forma);
 					p.mig = porcions.length === 1 ? 0 : mig;
@@ -2803,7 +2893,7 @@
 				}
 				// bafarada amb el punter (365 quadrets no poden ser tots tabulables: el resum de sota té les xifres)
 				// el quadret assenyalat es marca amb una vora negra
-				const marc = sv("rect", { width: c + 1, height: c + 1, fill: "none", stroke: "#000", "stroke-width": 1.2, visibility: "hidden", "pointer-events": "none" });
+				const marc = sv("rect", { width: c + 1, height: c + 1, fill: "none", stroke: COLOR_ANTERIOR, "stroke-width": 1.2, visibility: "hidden", "pointer-events": "none" });
 				svg.append(marc);
 				bafaradesDe(svg, caixa.parentElement, (t) => t.closest("rect[data-text]"), (q) => {
 					marc.setAttribute("x", q.getAttribute("x") - 0.5); marc.setAttribute("y", q.getAttribute("y") - 0.5); marc.setAttribute("visibility", "visible");
@@ -3397,7 +3487,8 @@
 			$("apartats").replaceChildren(el("a", { className: "caixa", href: CONFIGURACIO.ruta, innerHTML: CONFIGURACIO.icona },
 				el("span", {}, CONFIGURACIO.nom), el("span", { className: "fletxa" }, "›")));
 			// el tema recordat en aquest dispositiu (al final: fa servir variables de les gràfiques)
-			try { const t = JSON.parse(localStorage.getItem("tema")); if (t) aplicaTema(t.tema, !!t.mantenir); } catch {}
+			// (sempre: també posa els colors de les gràfiques del mode clar o fosc)
+			{ let t = null; try { t = JSON.parse(localStorage.getItem("tema")); } catch {} aplicaTema(t ? t.tema : VERMELL, !!(t && t.mantenir)); }
 			inicia();
 			// permet instal·lar-la com a app (PWA)
 			if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
