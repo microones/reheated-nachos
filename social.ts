@@ -219,8 +219,9 @@ export async function avatarImage(req: Request, id: string): Promise<Response> {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return json({ error: "No has iniciat sessió" }, 401);
   // (also for friends of friends: they show up in a friend's list of friends)
-  const viewer = session.user.id;
-  const a = id === viewer || areFriends(viewer, id) || friendOfFriend(viewer, id) ? q.avatar.get(id) : null;
+  // (and for admins: the admin panel shows everybody's)
+  const viewer = session.user.id, isAdmin = !!(session.user as { isAdmin?: boolean }).isAdmin;
+  const a = id === viewer || isAdmin || areFriends(viewer, id) || friendOfFriend(viewer, id) ? q.avatar.get(id) : null;
   if (!a) return json({ error: "No trobat" }, 404);
   return new Response(a.image, { headers: {
     "content-type": a.type,

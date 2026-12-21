@@ -184,6 +184,7 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 type AdminUser = {
   id: string; email: string; name: string; createdAt: string; isAdmin: number; mustChangePassword: number;
   plats: number; totalMs: number; weekMs: number; lastAt: number | null; running: number; amics: number; lastSeen: string | null;
+  avatar: number | null;
 };
 const listUsers = db.query<AdminUser, [number]>(`
   SELECT u.id, u.email, u.name, u.createdAt, u.isAdmin, u.mustChangePassword,
@@ -193,10 +194,14 @@ const listUsers = db.query<AdminUser, [number]>(`
          MAX(t.startedAt) AS lastAt,
          (SELECT COUNT(*) FROM timer r WHERE r.userId = u.id AND r.endedAt IS NULL) AS running,
          (SELECT COUNT(*) FROM friendship f WHERE f.userA = u.id OR f.userB = u.id) AS amics,
-         (SELECT MAX(s.updatedAt) FROM session s WHERE s.userId = u.id) AS lastSeen
+         (SELECT MAX(s.updatedAt) FROM session s WHERE s.userId = u.id) AS lastSeen,
+         (SELECT a.updatedAt FROM avatar a WHERE a.userId = u.id) AS avatar
   FROM user u LEFT JOIN timer t ON t.userId = u.id AND t.endedAt IS NOT NULL
   GROUP BY u.id ORDER BY u.createdAt`);
 const findUser = db.query<{ id: string; email: string }, [string]>("SELECT id, email FROM user WHERE id = ?");
+const emailTaken = db.query<{ id: string }, [string, string]>("SELECT id FROM user WHERE lower(email) = ? AND id <> ?");
+// friend requests are kept by email: the ones sent to the old address follow the user to the new one
+const moveRequests = db.query<null, [string, string]>("UPDATE OR IGNORE friend_request SET toEmail = ? WHERE toEmail = ?");
 
 async function adminApi(req: Request, path: string): Promise<Response> {
   const session = await auth.api.getSession({ headers: req.headers });
@@ -215,6 +220,26 @@ async function adminApi(req: Request, path: string): Promise<Response> {
     } catch (e) {
       return json({ error: (e as Error).message }, 400);
     }
+  }
+  // change somebody's name and email (also one's own; not the demo account's, nor a deleted one's)
+  const e = path.match(/^\/api\/admin\/users\/([\w-]+)\/edit$/);
+  if (req.method === "POST" && e) {
+    const id = e[1]!;
+    const target = findUser.get(id);
+    if (!target) return json({ error: "Aquest usuari no existeix" }, 404);
+    if (target.email === DEMO_EMAIL) return json({ error: "El compte demo està protegit" }, 403);
+    if (target.email.endsWith("@" + DELETED_EMAIL_DOMAIN)) return json({ error: "Aquest compte està eliminat" }, 400);
+    const body = await readBody(req);
+    const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!name) return json({ error: "El nom no pot quedar buit" }, 400);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return json({ error: "El correu no és vàlid" }, 400);
+    if (email === DEMO_EMAIL || email.endsWith("@" + DELETED_EMAIL_DOMAIN)) return json({ error: "Aquest correu no es pot fer servir" }, 400);
+    if (emailTaken.get(email, id)) return json({ error: "Aquest correu ja és d'un altre usuari" }, 409);
+    const ctx = await auth.$context;
+    await ctx.internalAdapter.updateUser(id, { name, email });
+    if (email !== target.email.toLowerCase()) moveRequests.run(email, target.email.toLowerCase());
+    return json({ ok: true, name, email });
   }
   const m = path.match(/^\/api\/admin\/users\/([\w-]+)\/(reset|delete)$/);
   if (req.method === "POST" && m) {

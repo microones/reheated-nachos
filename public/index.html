@@ -206,7 +206,10 @@
 			button.quadrat:disabled { cursor: default; border-color: #bbb; background: #fff; }
 			button.quadrat:disabled svg { opacity: 0.3; }
 			#error:not(.gris) { color: #fb2d2e; }
-			#error { min-height: 1.7em; margin: 0.3em 0; }
+			#error { min-height: 1.7em; margin: 0.3em 0; overflow-wrap: anywhere; }
+			/* un correu llarg no cap en una línia del mòbil: es parteix on calgui, sense sortir del requadre */
+			#llista-enviades td:first-child, #llista-rebudes td:first-child { overflow-wrap: anywhere; width: 100%; }
+			#llista-enviades td.accions, #llista-rebudes td.accions { white-space: nowrap; }
 			.peu-login { margin-top: 1.6em; line-height: 1.5; }
 			#avis-demo { margin: -0.6em 0 0; }
 			#avis-demo small { display: inline-block; border: 1px solid #bbb; padding: 0.1em 0.6em; }
@@ -344,6 +347,8 @@
 			@keyframes fumeja { 0%, 100% { opacity: 1; transform: translateY(0); } 50% { opacity: 0.55; transform: translateY(-12%); } }
 			@media (prefers-reduced-motion: reduce) { .fum-viu { animation: none; } }
 			#foto-perfil { margin: 0.6em 0 0.2em; }
+			#deixa-amic.confirmant, #deixa-amic.confirmant button { color: #000; }
+			#deixa-amic.confirmant button.perill { color: #fb2d2e; }
 			#boto-amics-amic { font-size: 0.95em; }
 			#llista-amics-amic { margin: 0.4em 0 1em; text-align: left; border-top: 1px solid #eee; border-bottom: 1px solid #eee; }
 			#foto-meva .foto { margin-right: 0.4em; }
@@ -377,15 +382,23 @@
 			#foto-config .buida { display: inline-flex; align-items: center; justify-content: center; }
 			#foto-config .buida svg { width: 55%; height: 55%; }
 			.viu.en-pausa { color: #888; }
+			.hora-viu { display: inline-block; min-width: 4.4em; text-align: right; white-space: nowrap; }
 			.insignia { display: inline-block; min-width: 1.4em; line-height: 1.4em; border-radius: 0.7em; background: var(--tema); color: #fff; font-size: 0.8em; text-align: center; }
 			.opcions { text-align: left; width: fit-content; margin: 0 auto; }
 			.opcions label { cursor: pointer; }
 			.opcions input { width: auto; margin: 0 0.4em 0 0; accent-color: var(--tema); }
 			#admin-estat { border: 1px solid #000; padding: 0.4em 0.6em; }
 			#admin-estat code { font-size: 1.1em; user-select: all; }
-			#usuaris td.accions { font-size: 0.9em; }
+			#usuaris td.accions { font-size: 0.9em; white-space: normal; min-width: 7em; }
+			#usuaris td.usuari { min-width: 13em; }
+			#usuaris td.accions button { white-space: nowrap; }
 			#cerca-usuari { width: 100%; margin: 0 0 0.4em; }
 			#resum-admin { margin: 0 0 0.6em; }
+			#usuaris .qui-usuari { display: flex; align-items: center; gap: 0.6em; }
+			#usuaris .qui-usuari > .foto, #usuaris .qui-usuari > .inicial { flex: none; }
+			#usuaris .dades-usuari { flex: 1; min-width: 0; }
+			#usuaris .edicio-usuari { display: flex; flex-direction: column; gap: 0.3em; }
+			#usuaris .edicio-usuari input { width: 100%; box-sizing: border-box; }
 			#usuaris .nom-usuari { display: block; }
 			#usuaris .correu-usuari { display: block; color: #888; font-size: 0.9em; overflow-wrap: anywhere; }
 			.marca { display: inline-block; border: 1px solid #bbb; color: #888; font-size: 0.75em; line-height: 1.4; padding: 0 0.4em; margin-left: 0.4em; vertical-align: middle; }
@@ -1126,9 +1139,12 @@
 					const accions = td("accions");
 					const confirma = (pregunta, fes) => accions.replaceChildren(pregunta + " ", boto("sí", fes), " / ", boto("no", omple));
 					function omple() {
-						if (u.id === soc.id) return accions.replaceChildren(el("span", { className: "gris" }, "tu"));
 						if (u.email === "demo@microones.cat") return accions.replaceChildren(el("span", { className: "gris" }, "protegit"));
+						// (un compte eliminat ja no té ni nom ni correu de debò: no s'edita)
+						const edita = u.email.endsWith("@eliminat.invalid") ? "" : boto("edita", editaUsuari);
+						if (u.id === soc.id) return accions.replaceChildren(edita, " | ", el("span", { className: "gris" }, "tu"));
 						accions.replaceChildren(
+							...(edita ? [edita, " | "] : []),
 							boto("nova contrasenya", () => confirma("nova contrasenya per a " + u.email + "?", async () => {
 								try { mostraContrasenya("nova contrasenya per a", u.email, (await api("api/admin/users/" + u.id + "/reset", {})).password); await carregaUsuaris(); }
 								catch (err) { error(err.message); }
@@ -1144,11 +1160,36 @@
 					if (u.isAdmin) marques.push(el("span", { className: "marca" }, "admin"));
 					if (u.email === "demo@microones.cat") marques.push(el("span", { className: "marca" }, "demo"));
 					if (u.mustChangePassword) marques.push(el("span", { className: "marca vermella", title: "encara ha de canviar la contrasenya provisional" }, "provisional"));
-					const usuari = td("usuari",
+					// la foto (o la inicial), el nom i, a sota, el correu i les xifres
+					const mida = 32;
+					const imatge = u.avatar
+						? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(u.id) + "?v=" + u.avatar, alt: "", width: mida, height: mida })
+						: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...(u.name || u.email).trim()][0] || "?");
+					const dades = () => el("span", { className: "dades-usuari" },
 						el("span", { className: "nom-usuari" }, u.name || u.email, ...marques),
 						el("span", { className: "correu-usuari" }, u.email + " | " + u.plats + (u.plats === 1 ? " plat" : " plats") + " | " +
 							(u.amics === 1 ? "1 amic" : u.amics + " amics") + " | alta " + faTemps(new Date(u.createdAt).getTime()) +
 							(u.lastSeen ? " | entrada " + faTemps(new Date(u.lastSeen).getTime()) : "")));
+					const qui = el("span", { className: "qui-usuari" }, imatge, dades());
+					const usuari = td("usuari", qui);
+					// canviar el nom i el correu, a la mateixa fila
+					function editaUsuari() {
+						const nom = el("input", { value: u.name, maxLength: 100, placeholder: "nom", ariaLabel: "nom" });
+						const correu = el("input", { type: "email", value: u.email, maxLength: 200, placeholder: "correu", ariaLabel: "correu" });
+						const tanca = () => { qui.replaceChildren(imatge, dades()); omple(); };
+						const desa = async () => {
+							error();
+							try {
+								const r = await api("api/admin/users/" + u.id + "/edit", { name: nom.value, email: correu.value });
+								$("admin-estat").textContent = "s'han desat el nom i el correu de " + r.email + ".";
+								await carregaUsuaris();
+							} catch (err) { error(err.message); }
+						};
+						for (const i of [nom, correu]) i.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") tanca(); };
+						qui.replaceChildren(imatge, el("span", { className: "dades-usuari edicio-usuari" }, nom, correu));
+						accions.replaceChildren(boto("desa", desa), " | ", boto("cancel·la", tanca));
+						setTimeout(() => nom.focus());
+					}
 					const darrer = u.running ? el("span", { className: "viu" }, "escalfant ara") : faTemps(u.lastAt);
 					const xifra = (etiqueta, text, cls = "temps") => { const c = td(cls, text); c.dataset.etiqueta = etiqueta; return c; };
 					tr.append(usuari, xifra("7 dies:", u.weekMs ? hm(u.weekMs) : "—"), xifra("total:", u.totalMs ? hm(u.totalMs) : "—"), xifra("darrer plat:", darrer), accions);
@@ -2323,10 +2364,19 @@
 				p.viu = l;
 				return p;
 			}
+			// el rellotge va en una caixa d'amplada fixa (la Georgia no té xifres totes iguals): si no, en
+			// canviar cada segon, tota la línia es mouria
 			function refrescaVius() {
 				for (const p of document.querySelectorAll(".viu")) {
 					const l = p.viu;
-					p.textContent = (l.pausedAt ? "en pausa | " : "escalfant ") + nomMenjar(l.food) + (l.label ? " | " + l.label : "") + " | " + duracio(tempsViu(l));
+					if (!l) continue;
+					const text = (l.pausedAt ? "en pausa | " : "escalfant ") + nomMenjar(l.food) + (l.label ? " | " + l.label : "") + " | ";
+					if (!p.hora || p.davant !== text) {
+						p.davant = text;
+						p.hora = el("span", { className: "hora-viu" });
+						p.replaceChildren(text, p.hora);
+					}
+					p.hora.textContent = duracio(tempsViu(l));
 				}
 			}
 
@@ -2417,7 +2467,8 @@
 				$("enviades").hidden = amics.sent.length === 0;
 				// (les enviades des de la llista d'amics d'un amic surten pel nom: el seu correu no el saps)
 				$("llista-enviades").replaceChildren(...amics.sent.map((r) => el("tr", {}, td("gris", r.email ?? r.name),
-					td("accions", boto("cancel·la", async () => {
+					// (una creu, no "cancel·la": al mòbil, el correu necessita tot el lloc)
+					td("accions", icona(NO, "cancel·la la sol·licitud", async () => {
 						error();
 						try { await api("api/friends/requests/" + r.id + "/cancel", {}); await carregaAmics(); }
 						catch (err) { error(err.message); }
@@ -2440,6 +2491,7 @@
 
 			// ---- perfil d'un amic ----
 			// les estadístiques són les mateixes que les teves: el bloc es mou aquí i dibuixa els plats de l'amic
+			let confirmantDeixar = null;   // id de l'amic del qual es pregunta si vols deixar de ser-ne amic
 			async function obrePerfil(id) {
 				const f = amics.friends.find((x) => x.id === id);
 				if (!f) return obrePerfilReduit(id);
@@ -2477,12 +2529,15 @@
 				const gran = f.avatar && foto(f.id, f.avatar, 88, !!f.live);
 				$("foto-perfil").replaceChildren(...(gran ? [gran] : []));
 				if (f.live && !f.avatar) $("estat-amic").prepend(foto(f.id, null, 0, true), " ");
-				$("deixa-amic").replaceChildren(boto("deixa de ser amics", () => $("deixa-amic").replaceChildren(
-					"deixar de ser amic de " + f.name + "? ",
-					boto("sí", async () => {
-						try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); location.href = "./#amics"; }
-						catch (err) { error(err.message); }
-					}), " / ", boto("no", () => pintaAmics()))));
+				// demana confirmació, i la pregunta es queda fins que es contesta (la llista es refresca sola cada 20 s)
+				$("deixa-amic").classList.toggle("confirmant", confirmantDeixar === id);
+				$("deixa-amic").replaceChildren(...(confirmantDeixar === id
+					? ["segur que vols deixar de ser amic de " + f.name + "? ",
+						Object.assign(boto("sí, deixa de ser amics", async () => {
+							try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); confirmantDeixar = null; location.href = "./#amics"; }
+							catch (err) { error(err.message); }
+						}), { className: "enllac perill" }), " | ", boto("no", () => { confirmantDeixar = null; pintaAmics(); })]
+					: [boto("deixa de ser amics", () => { confirmantDeixar = id; pintaAmics(); })]));
 				refrescaVius();
 			}
 
