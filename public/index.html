@@ -574,16 +574,26 @@
 			.bafarada .valor { font-weight: bold; }
 			.bafarada .plat-bafarada { display: flex; align-items: center; gap: 0.35em; }
 			.bafarada .plat-bafarada img { width: 1.6em; height: 1.6em; }
-			/* quesitos: un al costat de l'altre si hi caben (ordinador); si no, un sota l'altre (mòbil) */
-			.quesitos { display: grid; grid-template-columns: repeat(auto-fit, minmax(15em, 1fr)); gap: 1em; margin: 1em 0; }
+			/* quesitos: un per fila, el quesito petit a l'esquerra i la llegenda a la dreta, amb tot l'ample */
+			.quesitos { display: grid; gap: 1em; margin: 1em 0; }
 			.quesitos .grafica { margin: 0; }
 			.quesitos[hidden], .quesito[hidden] { display: none; }
 			.titol-quesito { margin: 0 0 0.4em; font-size: 0.85em; color: #666; }
 			/* petits: la llegenda ja diu les xifres */
-			.quesito svg { display: block; margin: 0 auto; width: 9.5em; max-width: 100%; height: auto; }
+			/* petit, al costat de la llegenda (que és on hi ha les xifres) */
+			.quesito { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1em; align-items: center; }
+			.quesito .titol-quesito { grid-column: 1 / -1; }
+			.quesito svg { display: block; width: 5.5em; height: auto; }
+			/* al mòbil la llegenda no hi cap al costat: a sota, amb tot l'ample */
+			@media (max-width: 600px) {
+				.quesito { grid-template-columns: minmax(0, 1fr); row-gap: 0.6em; }
+				.quesito svg { width: 5em; margin: 0 auto; }
+			}
 			.quesito svg path { cursor: pointer; transition: opacity 0.15s; }
-			.llegenda-quesito { list-style: none; margin: 0.6em 0 0.2em; padding: 0; font-size: 0.85em; text-align: left; }
-			.llegenda-quesito li { display: flex; align-items: center; gap: 0.45em; padding: 0.12em 0; }
+			.llegenda-quesito { list-style: none; margin: 0; padding: 0; font-size: 0.85em; text-align: left; }
+			.llegenda-quesito li { display: flex; align-items: center; gap: 0.45em; padding: 0.12em 0.3em; margin: 0 -0.3em; }
+			.llegenda-quesito li.marcada { background: var(--tema-clar); }
+			.llegenda-quesito li.marcada .nom-quesito, .llegenda-quesito li.marcada .xifra { color: #000; }
 			.llegenda-quesito .nom-quesito { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 			.llegenda-quesito .xifra { color: #666; white-space: nowrap; font-variant-numeric: tabular-nums; }
 			.llegenda-quesito .xifra strong { color: #000; font-weight: normal; }
@@ -782,55 +792,8 @@
 			<details class="apartat" id="apartat-estadistiques" open>
 				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M3 21h18M6 21v-7M11 21V8M16 21v-10M21 21V4"/></svg><span>estadístiques</span><span class="fletxa"><span class="gir">▾</span></span></summary>
 				<div class="cos-apartat">
-			<!-- el bloc de les gràfiques; al perfil d'un amic es mou allà i hi dibuixa els seus plats -->
-			<!-- amb filtres a "tots els plats", les gràfiques també els fan servir -->
-			<p id="avis-filtres" class="gris" hidden><span id="text-avis-filtres"></span> | <button type="button" class="enllac" id="treu-filtres-dalt">treu-los</button></p>
-			<div id="lloc-estad"><div id="bloc-estad">
-			<p id="estad-buit" class="gris" hidden>quan escalfis menjar, en veuràs aquí el temps.</p>
-			<div id="estadistiques" hidden>
-				<p class="pestanyes">
-					<button type="button" data-vista="dia">dia</button><button type="button" data-vista="setmana">setmana</button><button type="button" data-vista="mes">mes</button><button type="button" data-vista="any">any</button><button type="button" data-vista="sempre">tot</button>
-				</p>
-				<p class="navega">
-					<button type="button" class="quadrat" id="anterior" aria-label="anterior" title="anterior">&lt;</button>
-					<span id="periode"></span>
-					<button type="button" class="quadrat" id="seguent" aria-label="següent" title="següent">&gt;</button>
-				</p>
-				<!-- (1) el període triat comparat amb l'anterior, i (3) el resum de la diferència -->
-				<div class="grafica" id="bloc-temps">
-					<p class="llegenda" id="llegenda-periode"></p>
-					<div class="grafica-caixa"><div id="grafica-periode"></div></div>
-					<p id="resum-periode"></p>
-					<details class="dades-grafica" id="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
-				</div>
-				<table id="taula-etiquetes" class="caixa-taula"><tbody id="estad-taula"></tbody></table>
-
-				<!-- els quesitos del període: quins plats, i com es reparteix entre les etiquetes (en una fila si hi caben) -->
-				<div class="quesitos">
-					<div class="grafica quesito" id="bloc-plats">
-						<p class="titol-quesito">plats</p>
-						<div class="grafica-caixa"><div id="pastis-plats"></div></div>
-						<ul class="llegenda-quesito" id="llegenda-plats"></ul>
-					</div>
-					<div class="grafica quesito" id="bloc-etiquetes">
-						<p class="titol-quesito">etiquetes</p>
-						<div class="grafica-caixa"><div id="pastis-etiquetes"></div></div>
-						<ul class="llegenda-quesito" id="llegenda-etiquetes"></ul>
-					</div>
-				</div>
-
-				<!-- cada dia de l'any, com més fosc més hores -->
-				<div id="bloc-calendari">
-				<h2>plats escalfats <span class="gris" id="any-calor"></span></h2>
-				<div class="grafica">
-					<div class="grafica-caixa"><div id="calor"></div></div>
-					<p class="llegenda" id="llegenda-calor"></p>
-					<p class="gris" id="resum-calor"></p>
-				</div>
-				</div>
-			</div>
-			</div></div>
-
+			<!-- primer els darrers plats (i els filtres, que també fan servir les gràfiques); després les gràfiques,
+			     de la que diu més a la que menys: el temps, el calendari i els quesitos -->
 			<h2>tots els plats</h2>
 			<!-- filtres per columna: camps tancats (llistes), excepte el temps i el text dels comentaris -->
 			<details id="filtres" class="plegable">
@@ -904,6 +867,57 @@
 				<button type="button" class="enllac" id="mostra-mes">mostra'n 10 més</button> |
 				<button type="button" class="enllac" id="mostra-tots">mostra'ls tots</button>
 			</p>
+
+			<!-- el bloc de les gràfiques; al perfil d'un amic es mou allà i hi dibuixa els seus plats -->
+			<!-- amb filtres a "tots els plats", les gràfiques també els fan servir -->
+			<p id="avis-filtres" class="gris" hidden><span id="text-avis-filtres"></span> | <button type="button" class="enllac" id="treu-filtres-dalt">treu-los</button></p>
+			<div id="lloc-estad"><div id="bloc-estad">
+			<p id="estad-buit" class="gris" hidden>quan escalfis menjar, en veuràs aquí el temps.</p>
+			<div id="estadistiques" hidden>
+				<h2>temps</h2>
+				<p class="pestanyes">
+					<button type="button" data-vista="dia">dia</button><button type="button" data-vista="setmana">setmana</button><button type="button" data-vista="mes">mes</button><button type="button" data-vista="any">any</button><button type="button" data-vista="sempre">tot</button>
+				</p>
+				<p class="navega">
+					<button type="button" class="quadrat" id="anterior" aria-label="anterior" title="anterior">&lt;</button>
+					<span id="periode"></span>
+					<button type="button" class="quadrat" id="seguent" aria-label="següent" title="següent">&gt;</button>
+				</p>
+				<!-- (1) el període triat comparat amb l'anterior, i (3) el resum de la diferència -->
+				<div class="grafica" id="bloc-temps">
+					<p class="llegenda" id="llegenda-periode"></p>
+					<div class="grafica-caixa"><div id="grafica-periode"></div></div>
+					<p id="resum-periode"></p>
+					<details class="dades-grafica" id="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
+				</div>
+				<table id="taula-etiquetes" class="caixa-taula"><tbody id="estad-taula"></tbody></table>
+
+				<!-- cada dia de l'any, com més fosc més hores -->
+				<div id="bloc-calendari">
+				<h2>plats escalfats <span class="gris" id="any-calor"></span></h2>
+				<div class="grafica">
+					<div class="grafica-caixa"><div id="calor"></div></div>
+					<p class="llegenda" id="llegenda-calor"></p>
+					<p class="gris" id="resum-calor"></p>
+				</div>
+				</div>
+
+				<!-- els quesitos del període: quins plats, i com es reparteix entre les etiquetes -->
+				<div class="quesitos">
+					<div class="grafica quesito" id="bloc-plats">
+						<p class="titol-quesito">plats</p>
+						<div class="grafica-caixa"><div id="pastis-plats"></div></div>
+						<ul class="llegenda-quesito" id="llegenda-plats"></ul>
+					</div>
+					<div class="grafica quesito" id="bloc-etiquetes">
+						<p class="titol-quesito">etiquetes</p>
+						<div class="grafica-caixa"><div id="pastis-etiquetes"></div></div>
+						<ul class="llegenda-quesito" id="llegenda-etiquetes"></ul>
+					</div>
+				</div>
+			</div>
+			</div></div>
+
 
 				</div>
 			</details>
@@ -1128,6 +1142,8 @@
 			const VERMELL = "#f0302a";
 			const esColor = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/.test(c);
 			// barreja dos colors #rrggbb (t = quant del segon)
+			// com de clar és un color (0 = negre, 1 = blanc), tal com es veu
+			const claror = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255); return 0.299 * r + 0.587 * g + 0.114 * b; };
 			const barreja = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
 			// el logo, el fum i la icona de la pestanya són SVG vermells: es tornen a pintar amb el color del tema
 			const svgsOriginals = {};
@@ -1170,7 +1186,12 @@
 				document.documentElement.style.setProperty("--tema", color);
 				document.documentElement.style.setProperty("--tema-clar", barreja(color, "#ffffff", 0.92));
 				COLOR_ACTUAL = color;
-				CALOR = ["#ebebeb", barreja(color, "#ffffff", 0.45), color, barreja(color, "#000000", 0.3), barreja(color, "#000000", 0.6)];
+				// més hores, més intens: un color fosc no es pot enfosquir més (el negre quedaria igual a tots els nivells),
+				// així que llavors els nivells van del clar al color; un de clar, del color al fosc
+				const ll = claror(color);
+				CALOR = ll < 0.3 ? ["#ebebeb", barreja(color, "#ffffff", 0.75), barreja(color, "#ffffff", 0.5), barreja(color, "#ffffff", 0.25), color]
+					: ll > 0.75 ? ["#ebebeb", color, barreja(color, "#000000", 0.25), barreja(color, "#000000", 0.45), barreja(color, "#000000", 0.65)]
+					: ["#ebebeb", barreja(color, "#ffffff", 0.45), color, barreja(color, "#000000", 0.3), barreja(color, "#000000", 0.6)];
 				// les icones i el menjar que s'escalfa: del color del tema, o vermells si es vol mantenir l'original
 				const colorIcones = mantenir ? VERMELL : color;
 				const anteriors = Object.values(iconesTema);
@@ -2656,8 +2677,15 @@
 			// el blanc de 2 px entre porció i porció); a partir de la sisena, juntes a "altres". "Altres" i "sense
 			// etiqueta" van en dos tons molt clars del tema, perquè es vegi que no són una etiqueta com les altres
 			const MAX_PORCIONS = 5;
-			const tonsQuesito = () => [COLOR_ACTUAL, barreja(COLOR_ACTUAL, "#000000", 0.5), barreja(COLOR_ACTUAL, "#ffffff", 0.5), barreja(COLOR_ACTUAL, "#000000", 0.78), barreja(COLOR_ACTUAL, "#ffffff", 0.72)];
-			const colorAltres = () => barreja(COLOR_ACTUAL, "#ffffff", 0.84), colorSenseEtiqueta = () => barreja(COLOR_ACTUAL, "#ffffff", 0.92);
+			// cinc tons del tema que es distingeixin: d'un color fosc, cap al blanc; d'un de clar, cap al negre;
+			// d'un de mitjà, alternant (així dues porcions del costat no s'assemblen)
+			const tonsQuesito = () => {
+				const c = COLOR_ACTUAL, ll = claror(c), blanc = (t) => barreja(c, "#ffffff", t), negre = (t) => barreja(c, "#000000", t);
+				if (ll < 0.3) return [c, blanc(0.3), blanc(0.5), blanc(0.64), blanc(0.76)];
+				if (ll > 0.75) return [c, negre(0.25), negre(0.45), negre(0.62), negre(0.78)];
+				return [c, negre(0.5), blanc(0.5), negre(0.78), blanc(0.72)];
+			};
+			const colorAltres = () => barreja(COLOR_ACTUAL, "#ffffff", 0.86), colorSenseEtiqueta = () => barreja(COLOR_ACTUAL, "#ffffff", 0.93);
 			const percent = (ms, total) => { const p = (ms / total) * 100; return p < 1 ? "<1 %" : Math.round(p) + " %"; };
 			// el temps de cada cosa (clau(t) → { nom, ms }) dels plats que comencen dins el període
 			function repartiment(ini, fi, clau, nom, filtre = () => true) {
@@ -2700,17 +2728,16 @@
 					return forma;
 				});
 				lloc.replaceChildren(svg);
-				const linia = (p) => [p.icona ? el("span", { className: "plat-bafarada" }, el("img", { src: p.icona, alt: "" }), p.nom) : p.nom];
+				// la llegenda, al costat, ja diu el nom i les xifres: assenyalar una porció hi marca la seva línia
+				// (i passar per sobre d'una línia, la seva porció)
 				const mostra = (i) => {
-					const p = porcions[i];
 					formes.forEach((f, j) => { f.style.opacity = j === i ? 1 : 0.35; });
-					const [x] = punt(p.mig, R * 0.6);
-					const esc = svg.getBoundingClientRect().width / mida;
-					mostraBafarada(caixa, svg.getBoundingClientRect().left - caixa.getBoundingClientRect().left + x * esc, 0,
-						[linia(p), [hm(p.ms) + " | " + percent(p.ms, total), "valor"]]);
+					[...llegenda.children].forEach((li, j) => li.classList.toggle("marcada", j === i));
 				};
-				const amaga = () => { formes.forEach((f) => { f.style.opacity = 1; }); amagaBafarada(caixa); };
+				const amaga = () => { formes.forEach((f) => { f.style.opacity = 1; }); for (const li of llegenda.children) li.classList.remove("marcada"); };
 				bafaradesDe(svg, caixa, (t) => (t.dataset && t.dataset.i !== undefined ? Number(t.dataset.i) : null), mostra, amaga);
+				llegenda.onpointerover = (e) => { const li = e.target.closest("li"); if (li && e.pointerType === "mouse") mostra([...llegenda.children].indexOf(li)); };
+				llegenda.onpointerleave = (e) => { if (e.pointerType === "mouse") amaga(); };
 				llegenda.replaceChildren(...porcions.map((p) => el("li", {},
 					el("i", { style: "background:" + p.color }),
 					...(p.icona ? [el("img", { src: p.icona, alt: "" })] : []),
