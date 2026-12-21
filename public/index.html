@@ -2456,10 +2456,15 @@
 			};
 
 			// l'estat en directe dels amics: el rellotge corre cada segon i es demana de nou cada 20 segons
+			// mentre la pàgina es veu (també amb el desplegable tancat: la icona en directe de la capçalera es veu),
+			// en obrir el desplegable i en tornar a la pàgina (el mòbil atura els temporitzadors en segon pla)
 			setInterval(refrescaVius, 1000);
-			setInterval(() => {
-				if (amics && (apartat === "amics" || $("apartat-amics").open) && document.visibilityState === "visible") carregaAmics().catch(() => {});
-			}, 20000);
+			const refrescaAmics = () => { if (amics && !esDemo() && (apartat === "" || apartat === "amics")) carregaAmics().catch(() => {}); };
+			setInterval(() => { if (document.visibilityState === "visible") refrescaAmics(); }, 20000);
+			$("apartat-amics").addEventListener("toggle", () => { if ($("apartat-amics").open) refrescaAmics(); });
+			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refrescaAmics(); });
+			// el navegador pot tornar a mostrar la pàgina tal com era (en anar enrere): també és vella
+			window.addEventListener("pageshow", (e) => { if (e.persisted) refrescaAmics(); });
 
 			triaMenjar(menjar);
 			// caixeta cap a la configuració, a baix de la pàgina principal
