@@ -54,11 +54,14 @@ A "tots els plats" de primer en surten 5 ("mostra'n 10 més" o "mostra'ls tots" 
 
 - **Data**: "des de" i "fins a" (tots dos dies inclosos), o les dreceres tot (sense límits), avui, aquesta setmana, aquest mes i aquest any; la que correspon a les dates triades surt en negreta.
 - **Etiqueta**: una llista tancada amb les teves etiquetes (de més a menys usada) i "sense etiqueta".
+- **Plat**: una llista tancada amb els plats (natxos, tomàquet, crispetes).
 - **Temps**: "més de" i "menys de", en minuts enters.
 - **Valoració**: una llista tancada (qualsevol, sense valorar, d'1 a 5 estrelles).
 - **Comentari**: amb comentari, sense comentari, i text que contingui el comentari (sense distingir majúscules).
 
-Amb filtres, a sobre de la taula surt quants plats hi passen i quant temps sumen, i les gràfiques i el mapa de calor es fan només amb aquests plats (a dalt de les gràfiques ho avisa, amb un enllaç per treure'ls). El servidor valida cada filtre abans de tocar la DB (`GET /api/timers` i `GET /api/timers/all` amb `des`, `fins` en ms, `etiqueta`, `mesDe`, `menysDe`, `estrelles=cap|1..5`, `comentari=si|no` i `text`): enters dins d'un rang, valors d'una llista tancada i com a molt 100 caràcters; si no, respon amb un error. La consulta es munta només amb fragments fixos i tots els valors van com a paràmetres; el `%` i el `_` del text es busquen tal qual.
+Data, etiqueta, plat, temps i valoració poden tenir diversos valors: quan el camp és ple, al costat surt un + que n'afegeix un altre del mateix filtre (a sota, amb una "o" entremig; la creu el treu). N'hi ha prou que un plat compleixi un dels camps d'un filtre (o), però ha de complir tots els filtres (i): "física o peli, i crispetes" és física o peli, i que siguin crispetes. Les dreceres de data substitueixen tots els períodes per un de sol, i "treu els filtres" també treu els camps de més. El comentari en té un de sol.
+
+Amb filtres, a sobre de la taula surt quants plats hi passen i quant temps sumen, i les gràfiques i el mapa de calor es fan només amb aquests plats (a dalt de les gràfiques ho avisa, amb un enllaç per treure'ls). El servidor valida cada filtre abans de tocar la DB (`GET /api/timers` i `GET /api/timers/all` amb `periode=<des>~<fins>` en ms, `etiqueta`, `plat`, `temps=<més de>~<menys de>` en minuts, `estrelles=cap|1..5`, `comentari=si|no` i `text`; els cinc primers es poden repetir, com a molt 10 cops cadascun, i els valors repetits d'un mateix filtre van amb OR): enters dins d'un rang, valors d'una llista tancada i com a molt 100 caràcters; si no, respon amb un error. La consulta es munta només amb fragments fixos i tots els valors van com a paràmetres; el `%` i el `_` del text es busquen tal qual.
 
 A "tots els plats", clicant el nom d'una columna (data, etiqueta o temps total) la taula s'ordena per aquesta columna, i tornant-hi a clicar, a l'inrevés; la fletxa (▴ ascendent, ▾ descendent) marca l'ordre actual, que es recorda. L'ordre el fa el servidor (`GET /api/timers?sort=data|etiqueta|temps&dir=asc|desc`), així "mostra'n 10 més" segueix el mateix ordre. Les etiquetes buides van sempre al final. Per defecte, els més nous primer.
 

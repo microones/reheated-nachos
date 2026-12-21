@@ -255,12 +255,23 @@
 			}
 			.parella label { display: inline-flex; align-items: center; gap: 0.4em; }
 			.treu-filtres { text-align: right; margin: 0.3em 0 0; }
+			/* diversos camps d'un mateix filtre: un sota l'altre, amb una "o" entremig; el + i la creu, al costat */
+			.camp-filtre { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em; }
+			.camp-filtre > .parella { flex: 0 1 auto; }
+			.camp-filtre + .camp-filtre { margin-top: 0.15em; }
+			.camp-filtre + .camp-filtre::before { content: "o"; flex-basis: 100%; color: #888; font-size: 0.85em; }
+			.botons-camp { display: inline-flex; gap: 0.2em; }
+			.botons-camp:empty { display: none; }
 			#resum-filtres { text-align: left; margin: 0 0 0.4em; }
 			#avis-filtres { text-align: left; margin: 0 0 0.5em; color: var(--tema); }
 			@media (max-width: 600px) {
 				.fila-filtre { grid-template-columns: minmax(0, 1fr); }
 				/* al mòbil, llistes, dates i text ocupen tota l'amplada */
 				#form-filtres select, #form-filtres input[type="search"] { width: 100%; flex-basis: 100%; }
+				/* amb + o creu, la llista deixa lloc als botons a la mateixa línia */
+				#form-filtres .camp-filtre > select { flex: 1 1 0; width: auto; min-width: 0; }
+				.camp-filtre > .parella { flex: 1 1 100%; }
+				.camp-filtre > .parella + .botons-camp { margin-left: auto; }
 				/* "des de", "fins a", "més de" i "menys de": el nom en una columna i el camp fins al marge dret, com les llistes */
 				.parella label { display: grid; grid-template-columns: 4.6em minmax(0, 1fr); width: 100%; }
 				#form-filtres input[type="date"] { padding: 0 0.4em; }
@@ -755,27 +766,32 @@
 								<button type="button" class="enllac" data-periode="mes">aquest mes</button> |
 								<button type="button" class="enllac" data-periode="any">aquest any</button>
 							</p>
-							<p class="parella"><label>des de <input type="date" name="des"></label><label>fins a <input type="date" name="fins"></label></p>
+							<div class="camps" data-filtre="data"><div class="camp-filtre"><p class="parella"><label>des de <input type="date" name="des"></label><label>fins a <input type="date" name="fins"></label></p></div></div>
 						</div>
 					</div>
+					<!-- ple un camp, el + n'afegeix un altre del mateix filtre: n'hi ha prou que se'n compleixi un (o) -->
 					<div class="fila-filtre">
 						<label class="nom-filtre" for="filtre-etiqueta">etiqueta</label>
-						<div><select id="filtre-etiqueta" name="etiqueta"></select></div>
+						<div class="camps" data-filtre="etiqueta"><div class="camp-filtre"><select id="filtre-etiqueta" name="etiqueta"></select></div></div>
+					</div>
+					<div class="fila-filtre">
+						<label class="nom-filtre" for="filtre-plat">plat</label>
+						<div class="camps" data-filtre="plat"><div class="camp-filtre"><select id="filtre-plat" name="plat"></select></div></div>
 					</div>
 					<div class="fila-filtre">
 						<span class="nom-filtre">temps (min)</span>
-						<div class="parella">
+						<div class="camps" data-filtre="temps"><div class="camp-filtre"><div class="parella">
 							<label>més de <input type="number" name="mesDe" min="0" max="1000000" step="1" inputmode="numeric"></label>
 							<label>menys de <input type="number" name="menysDe" min="1" max="1000000" step="1" inputmode="numeric"></label>
-						</div>
+						</div></div></div>
 					</div>
 					<div class="fila-filtre">
 						<label class="nom-filtre" for="filtre-estrelles">valoració</label>
-						<div><select id="filtre-estrelles" name="estrelles">
+						<div class="camps" data-filtre="estrelles"><div class="camp-filtre"><select id="filtre-estrelles" name="estrelles">
 							<option value="">qualsevol</option>
 							<option value="cap">sense valorar</option>
 							<option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option>
-						</select></div>
+						</select></div></div>
 					</div>
 					<div class="fila-filtre">
 						<label class="nom-filtre" for="filtre-comentari">comentari</label>
@@ -1451,6 +1467,7 @@
 			const STOP = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" fill="#000"/></svg>';
 			const SI = svg('<path d="M2.5 8.5l3.5 3.5 7.5-8"/>');
 			const NO = svg('<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>');
+			const MES = svg('<path d="M8 2.5v11M2.5 8h11"/>');
 			const BROSSA = svg('<path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.8 9h6.4l.8-9M6.7 7v4.5M9.3 7v4.5"/>');
 
 			const el = (tag, props = {}, ...fills) => { const e = Object.assign(document.createElement(tag), props); e.append(...fills); return e; };
@@ -1841,58 +1858,105 @@
 			}
 
 			// ---- filtres de "tots els plats" (els valida també el servidor) ----
-			let etiquetesFiltre = [];   // les etiquetes que surten a la llista; el <select> en guarda la posició
-			// les teves etiquetes (de més a menys usada), sense perdre la que hi ha triada
+			// els camps d'un filtre (n'hi pot haver diversos: n'hi ha prou que se'n compleixi un)
+			const campsDe = (filtre) => [...document.querySelectorAll(`#form-filtres .camps[data-filtre="${filtre}"] > .camp-filtre`)];
+			const MAX_CAMPS = 10;   // com el servidor
+			const campPle = (c) => [...c.querySelectorAll("input, select")].some((x) => x.value !== "");
+			// el + surt a l'últim camp quan és ple; la creu, a tots menys el primer
+			function botonsCamps() {
+				for (const caixa of document.querySelectorAll("#form-filtres .camps")) {
+					const camps = [...caixa.children];
+					camps.forEach((c, i) => {
+						let b = c.querySelector(".botons-camp");
+						if (!b) { b = el("span", { className: "botons-camp" }); c.append(b); }
+						b.replaceChildren(
+							...(i === camps.length - 1 && campPle(c) && camps.length < MAX_CAMPS ? [icona(MES, "afegeix-ne un altre", () => afegeixCamp(caixa))] : []),
+							...(i > 0 ? [icona(NO, "treu-lo", () => { c.remove(); botonsCamps(); aplicaFiltres(); })] : []));
+					});
+				}
+			}
+			function afegeixCamp(caixa) {
+				const nou = caixa.firstElementChild.cloneNode(true);
+				nou.querySelector(".botons-camp")?.remove();
+				for (const x of nou.querySelectorAll("input, select")) { x.removeAttribute("id"); x.value = ""; }
+				caixa.append(nou);
+				botonsCamps();
+				nou.querySelector("input, select").focus();
+			}
+			// treure els filtres també treu els camps de més
+			function treuCampsDeMes() {
+				for (const caixa of document.querySelectorAll("#form-filtres .camps")) while (caixa.children.length > 1) caixa.lastElementChild.remove();
+				botonsCamps();
+			}
+
+			let etiquetesFiltre = [];   // les etiquetes que surten a la llista; cada <select> en guarda la posició
+			// les teves etiquetes (de més a menys usada), sense perdre les que hi ha triades
 			function omplEtiquetesFiltre() {
-				const sel = $("filtre-etiqueta");
-				const triada = sel.value === "" ? null : etiquetesFiltre[Number(sel.value)];
+				const sels = campsDe("etiqueta").map((c) => c.querySelector("select"));
+				const triades = sels.map((sel) => sel.value === "" ? null : etiquetesFiltre[Number(sel.value)]);
 				const usos = new Map();
 				for (const t of totsElsCronos) usos.set(t.label, (usos.get(t.label) || 0) + 1);
 				etiquetesFiltre = [...usos.keys()].sort((a, b) => (a === "") - (b === "") || usos.get(b) - usos.get(a) || a.localeCompare(b, "ca"));
-				if (triada !== null && !usos.has(triada)) etiquetesFiltre.push(triada);
-				sel.replaceChildren(el("option", { value: "" }, "totes"),
-					...etiquetesFiltre.map((e, i) => el("option", { value: String(i) }, e || "sense etiqueta")));
-				sel.value = triada === null ? "" : String(etiquetesFiltre.indexOf(triada));
+				for (const t of triades) if (t !== null && !etiquetesFiltre.includes(t)) etiquetesFiltre.push(t);
+				sels.forEach((sel, i) => {
+					sel.replaceChildren(el("option", { value: "" }, "totes"),
+						...etiquetesFiltre.map((e, j) => el("option", { value: String(j) }, e || "sense etiqueta")));
+					sel.value = triades[i] === null ? "" : String(etiquetesFiltre.indexOf(triades[i]));
+				});
 			}
+			$("filtre-plat").replaceChildren(el("option", { value: "" }, "tots"), ...MENJARS.map((m) => el("option", { value: m.id }, m.nom)));
 			// mitjanit (hora local) d'un dia "aaaa-mm-dd", més `dies`
 			const migNit = (valor, dies = 0) => { const [a, m, d] = valor.split("-").map(Number); return new Date(a, m - 1, d + dies).getTime(); };
 			const diaInput = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-			// els paràmetres dels filtres per a l'API (només els que tenen valor)
+			// els paràmetres dels filtres per a l'API (només els que tenen valor; els d'un mateix filtre, repetits)
 			function parametresFiltres() {
 				const f = $("form-filtres"), p = new URLSearchParams();
-				if (f.des.value) p.set("des", migNit(f.des.value));
-				if (f.fins.value) p.set("fins", migNit(f.fins.value, 1));   // el dia de "fins a" hi és inclòs
-				if (f.etiqueta.value !== "") p.set("etiqueta", etiquetesFiltre[Number(f.etiqueta.value)] ?? "");
-				for (const camp of ["mesDe", "menysDe"]) if (f[camp].value !== "") p.set(camp, f[camp].value);
-				if (f.estrelles.value) p.set("estrelles", f.estrelles.value);
+				const valor = (c, nom) => c.querySelector(`[name="${nom}"]`).value;
+				for (const c of campsDe("data")) {
+					const des = valor(c, "des"), fins = valor(c, "fins");
+					// el dia de "fins a" hi és inclòs
+					if (des || fins) p.append("periode", (des ? migNit(des) : "") + "~" + (fins ? migNit(fins, 1) : ""));
+				}
+				for (const c of campsDe("etiqueta")) { const v = valor(c, "etiqueta"); if (v !== "") p.append("etiqueta", etiquetesFiltre[Number(v)] ?? ""); }
+				for (const c of campsDe("plat")) { const v = valor(c, "plat"); if (v) p.append("plat", v); }
+				for (const c of campsDe("temps")) {
+					const mes = valor(c, "mesDe"), menys = valor(c, "menysDe");
+					if (mes !== "" || menys !== "") p.append("temps", mes + "~" + menys);
+				}
+				for (const c of campsDe("estrelles")) { const v = valor(c, "estrelles"); if (v) p.append("estrelles", v); }
 				if (f.comentari.value) p.set("comentari", f.comentari.value);
 				if (f.text.value.trim()) p.set("text", f.text.value.trim());
 				return p;
 			}
+			// quants filtres hi ha (els camps d'un mateix filtre compten com un de sol)
 			function filtresActius() {
 				const p = parametresFiltres();
-				// des de i fins a compten com un sol filtre (el període), com més de i menys de (el temps)
-				return [p.has("des") || p.has("fins"), p.has("etiqueta"), p.has("mesDe") || p.has("menysDe"), p.has("estrelles"), p.has("comentari"), p.has("text")].filter(Boolean).length;
+				return ["periode", "etiqueta", "plat", "temps", "estrelles", "comentari", "text"].filter((k) => p.has(k)).length;
 			}
 			// filtrar torna a començar per les 10 primeres
 			const aplicaFiltres = () => { quants = PLATS_DE_PRIMER; carrega().catch((err) => error(err.message)); };
 			let esperaText;
-			$("form-filtres").addEventListener("change", aplicaFiltres);
+			$("form-filtres").addEventListener("change", () => { botonsCamps(); aplicaFiltres(); });
 			$("form-filtres").addEventListener("input", (e) => {
+				botonsCamps();
 				if (e.target.name !== "text") return;
 				clearTimeout(esperaText);
 				esperaText = setTimeout(aplicaFiltres, 350);
 			});
 			$("form-filtres").addEventListener("submit", (e) => e.preventDefault());
-			$("form-filtres").addEventListener("reset", () => setTimeout(aplicaFiltres));
+			$("form-filtres").addEventListener("reset", () => setTimeout(() => { treuCampsDeMes(); aplicaFiltres(); }));
+			botonsCamps();
 			$("treu-filtres-dalt").onclick = () => $("form-filtres").reset();
 			// dreceres de període
 			for (const b of document.querySelectorAll("#form-filtres [data-periode]")) {
 				b.onclick = () => {
-					const f = $("form-filtres"), inici = iniciPeriode(b.dataset.periode);
+					// (el període de la drecera substitueix els que hi hagi)
+					const inici = iniciPeriode(b.dataset.periode), caixa = campsDe("data")[0];
+					while (caixa.nextElementSibling) caixa.nextElementSibling.remove();
 					// "tot": sense límits de data
-					f.des.value = inici ? diaInput(inici) : "";
-					f.fins.value = inici ? diaInput(new Date()) : "";
+					caixa.querySelector('[name="des"]').value = inici ? diaInput(inici) : "";
+					caixa.querySelector('[name="fins"]').value = inici ? diaInput(new Date()) : "";
+					botonsCamps();
 					aplicaFiltres();
 				};
 			}
@@ -1902,7 +1966,9 @@
 			}
 			// la drecera que correspon a les dates triades surt marcada
 			function marcaDrecera() {
-				const f = $("form-filtres"), avui = diaInput(new Date());
+				const avui = diaInput(new Date()), camps = campsDe("data");
+				// amb diversos períodes, cap drecera
+				const f = camps.length === 1 ? { des: camps[0].querySelector('[name="des"]'), fins: camps[0].querySelector('[name="fins"]') } : { des: { value: "x" }, fins: { value: "y" } };
 				let trobada = false;   // només una (un dilluns, "avui" i "aquesta setmana" són el mateix dia: guanya la primera)
 				for (const b of document.querySelectorAll("#form-filtres [data-periode]")) {
 					const inici = iniciPeriode(b.dataset.periode);

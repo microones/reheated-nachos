@@ -83,6 +83,8 @@ type TimerFilter = { where: string[]; args: (string | number)[]; order: string }
 //   estrelles          cap | 1 | 2 | 3 | 4 | 5
 //   comentari          si | no
 //   text               words inside the comment (case doesn't matter)
+// at most this many values of one filter
+const MAX_VALUES = 10;
 function timerFilter(params: URLSearchParams): TimerFilter | string {
   const sort = params.get("sort") ?? "data", dir = params.get("dir") ?? "desc";
   if (!(sort in SORT_ORDER) || (dir !== "asc" && dir !== "desc")) return "Ordre no vàlid";
@@ -94,30 +96,58 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
     return /^\d+$/.test(v) && Number.isSafeInteger(n) && n <= max ? n : undefined;
   };
 
-  const des = integer("des", MAX_MS), fins = integer("fins", MAX_MS);
-  if (des === undefined || fins === undefined) return "Període no vàlid";
-  if (des !== null && fins !== null && des >= fins) return "Període no vàlid";
-  if (des !== null) { where.push("startedAt >= ?"); args.push(des); }
-  if (fins !== null) { where.push("startedAt < ?"); args.push(fins); }
+  // every filter but the comment one may come several times: the values of the same filter are joined
+  // with OR (any of them), and the different filters with AND (all of them)
+  const many = (name: string) => params.getAll(name).filter((v) => v !== "");
+  if (["periode", "etiqueta", "plat", "temps", "estrelles"].some((k) => params.getAll(k).length > MAX_VALUES)) return "Massa filtres";
+  const anyOf = (parts: string[]) => { if (parts.length) where.push("(" + parts.join(" OR ") + ")"); };
+  // a range "a~b" (either side may be empty) of whole numbers up to max; null if it isn't valid
+  const range = (v: string, max: number) => {
+    const m = /^(\d*)~(\d*)$/.exec(v);
+    if (!m || (!m[1] && !m[2])) return null;
+    const [a, b] = [m[1] ? Number(m[1]) : null, m[2] ? Number(m[2]) : null];
+    if ((a !== null && a > max) || (b !== null && b > max) || (a !== null && b !== null && a >= b)) return null;
+    return [a, b] as const;
+  };
 
-  if (params.has("etiqueta")) {
-    const label = params.get("etiqueta")!;
-    if (label.length > MAX_TEXT) return "Etiqueta no vàlida";
-    where.push("label = ?"); args.push(label.trim());
+  // when it started: periode=<from>~<to> (ms; from included, to not)
+  const periods: string[] = [];
+  for (const v of many("periode")) {
+    const r = range(v, MAX_MS);
+    if (!r) return "Període no vàlid";
+    const [a, b] = r, part: string[] = [];
+    if (a !== null) { part.push("startedAt >= ?"); args.push(a); }
+    if (b !== null) { part.push("startedAt < ?"); args.push(b); }
+    periods.push("(" + part.join(" AND ") + ")");
   }
+  anyOf(periods);
 
-  const mesDe = integer("mesDe", MAX_MINUTES), menysDe = integer("menysDe", MAX_MINUTES);
-  if (mesDe === undefined || menysDe === undefined) return "Temps no vàlid";
-  if (mesDe !== null && menysDe !== null && mesDe >= menysDe) return "Temps no vàlid";
-  if (mesDe !== null) { where.push("ms > ?"); args.push(mesDe * 60_000); }
-  if (menysDe !== null) { where.push("ms < ?"); args.push(menysDe * 60_000); }
+  // etiqueta=<label> ("" = no label: it is sent as etiqueta= and kept, unlike the other empty values)
+  const labels = params.getAll("etiqueta");
+  if (labels.some((l) => l.length > MAX_TEXT)) return "Etiqueta no vàlida";
+  if (labels.length) { where.push(`label IN (${labels.map(() => "?").join(", ")})`); args.push(...labels.map((l) => l.trim())); }
 
-  const stars = params.get("estrelles");
-  if (stars !== null && stars !== "") {
-    if (stars === "cap") where.push("rating IS NULL");
-    else if (/^[1-5]$/.test(stars)) { where.push("rating = ?"); args.push(Number(stars)); }
-    else return "Valoració no vàlida";
+  const foods = many("plat");
+  if (foods.some((f) => !FOODS.includes(f))) return "Plat no vàlid";
+  if (foods.length) { where.push(`food IN (${foods.map(() => "?").join(", ")})`); args.push(...foods); }
+
+  // time worked: temps=<more than>~<less than> (minutes)
+  const times: string[] = [];
+  for (const v of many("temps")) {
+    const r = range(v, MAX_MINUTES);
+    if (!r) return "Temps no vàlid";
+    const [a, b] = r, part: string[] = [];
+    if (a !== null) { part.push("ms > ?"); args.push(a * 60_000); }
+    if (b !== null) { part.push("ms < ?"); args.push(b * 60_000); }
+    times.push("(" + part.join(" AND ") + ")");
   }
+  anyOf(times);
+
+  const stars = many("estrelles");
+  if (stars.some((v) => v !== "cap" && !/^[1-5]$/.test(v))) return "Valoració no vàlida";
+  const rated = stars.filter((v) => v !== "cap").map(Number);
+  anyOf([...(stars.includes("cap") ? ["rating IS NULL"] : []), ...(rated.length ? [`rating IN (${rated.map(() => "?").join(", ")})`] : [])]);
+  args.push(...rated);
 
   const hasComment = params.get("comentari");
   if (hasComment === "si") where.push("COALESCE(comment, '') <> ''");
