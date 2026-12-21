@@ -1847,6 +1847,20 @@
 			let totsElsCronos = [];
 			let cronosFiltrats = null;   // amb filtres a "tots els plats", els que hi passen (si no, null)
 			let vista = "setmana";
+			// fins que no es tria una pestanya o es canvia de període, es mostra el període més curt (setmana, mes,
+			// any o tot; mai el dia, massa detallat) que té algun plat: una gràfica buida no li agrada a ningú
+			let vistaTriada = false;
+			function vistaPerDefecte() {
+				const tots = cronos(), ara = vista;
+				try {
+					for (const v of ["setmana", "mes", "any"]) {
+						vista = v;
+						const [ini, fi] = periode(0);
+						if (tots.some((t) => t.startedAt >= ini.getTime() && t.startedAt < fi.getTime())) return v;
+					}
+					return "sempre";
+				} finally { vista = ara; }
+			}
 
 			const hm = (ms) => { const m = Math.round(ms / 60000); return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min"; };
 			const dilluns = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
@@ -1906,6 +1920,7 @@
 				// sense etiquetes compartides, la taula només diria "sense etiqueta"
 				$("taula-etiquetes").hidden = !!mirant && !mirant.shareLabels;
 				if (!hiHa) return;
+				if (!vistaTriada) { vista = vistaPerDefecte(); despl = 0; }
 				for (const b of document.querySelectorAll(".pestanyes button")) b.ariaPressed = String(b.dataset.vista === vista);
 
 				const [ini, fi, nom] = periode();
@@ -2243,9 +2258,9 @@
 			}).observe($("grafica-periode"));
 
 
-			$("anterior").onclick = () => { despl--; mostraEstadistiques(); };
-			$("seguent").onclick = () => { if (despl < 0) despl++; mostraEstadistiques(); };
-			for (const b of document.querySelectorAll(".pestanyes button")) b.onclick = () => { vista = b.dataset.vista; despl = 0; mostraEstadistiques(); };
+			$("anterior").onclick = () => { vistaTriada = true; despl--; mostraEstadistiques(); };
+			$("seguent").onclick = () => { vistaTriada = true; if (despl < 0) despl++; mostraEstadistiques(); };
+			for (const b of document.querySelectorAll(".pestanyes button")) b.onclick = () => { vistaTriada = true; vista = b.dataset.vista; despl = 0; mostraEstadistiques(); };
 
 			$("form-crono").onsubmit = async (e) => {
 				e.preventDefault();
@@ -2444,7 +2459,7 @@
 					catch (err) { return error(err.message); }
 					if (obert.shareStats) {
 						mirant = { timers: obert.timers, shareLabels: obert.shareLabels, buit: obert.name + " encara no ha escalfat cap plat." };
-						despl = 0; triada = null;
+						despl = 0; triada = null; vistaTriada = false;
 						$("lloc-estad-amic").append($("bloc-estad"));
 						$("lloc-estad-amic").hidden = false;
 						mostraEstadistiques();
