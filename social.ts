@@ -9,6 +9,8 @@
 // - A friend's friends: how many, and the list (photo and name, never the email). Somebody who is a
 //   friend of a friend but not mine only shows me their photo and name (nothing else), and I can send
 //   them a request without ever seeing their email.
+// - Nicknames: the name I give a friend (like on Discord) is only mine. Nobody else ever sees it,
+//   not even that friend; everywhere I see them, I see the nickname instead of their name.
 // - The demo account has no friends section.
 import { auth, db, DEMO_EMAIL } from "./auth";
 import { advance } from "./pomodoro";
@@ -67,6 +69,17 @@ for (const [col, def] of [["theme", `TEXT NOT NULL DEFAULT '${DEFAULT_THEME}'`],
 if (!hasColumn("settings", "hideEmail")) {
   db.exec("ALTER TABLE settings ADD COLUMN hideEmail INTEGER NOT NULL DEFAULT 0; UPDATE settings SET shareLabels = 1");
 }
+// the nickname that ownerId gives targetId (only ownerId sees it)
+db.exec(`
+  CREATE TABLE IF NOT EXISTS friend_nickname (
+    ownerId   TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    targetId  TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    nickname  TEXT    NOT NULL,
+    updatedAt INTEGER NOT NULL,
+    PRIMARY KEY (ownerId, targetId)
+  );
+`);
+const MAX_NICKNAME = 50;
 // viaId: a request sent from a friend's list of friends (to somebody whose email I don't know): the
 // requests I sent show their name, never the email
 if (!hasColumn("friend_request", "viaId")) db.exec("ALTER TABLE friend_request ADD COLUMN viaId TEXT");
@@ -109,6 +122,11 @@ const q = {
     SELECT 1 AS one FROM friendship a JOIN friendship b
       ON (CASE WHEN a.userA = ?1 THEN a.userB ELSE a.userA END) = (CASE WHEN b.userA = ?2 THEN b.userB ELSE b.userA END)
     WHERE (a.userA = ?1 OR a.userB = ?1) AND (b.userA = ?2 OR b.userB = ?2) LIMIT 1`),
+  nicknames: db.query<{ targetId: string; nickname: string }, [string]>("SELECT targetId, nickname FROM friend_nickname WHERE ownerId = ?"),
+  setNickname: db.query<null, [string, string, string, number]>(
+    `INSERT INTO friend_nickname (ownerId, targetId, nickname, updatedAt) VALUES (?1, ?2, ?3, ?4)
+     ON CONFLICT (ownerId, targetId) DO UPDATE SET nickname = ?3, updatedAt = ?4`),
+  clearNickname: db.query<null, [string, string]>("DELETE FROM friend_nickname WHERE ownerId = ? AND targetId = ?"),
   friendCount: db.query<{ n: number }, [string]>("SELECT COUNT(*) AS n FROM friendship WHERE userA = ?1 OR userB = ?1"),
   // a request between two people, in one direction (by the email it was sent to)
   requestTo: db.query<{ id: number }, [string, string]>("SELECT id FROM friend_request WHERE fromId = ? AND toEmail = ?"),
@@ -265,12 +283,16 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
 
   // everything the friends page needs. ?since=<ms> (start of the viewer's week, in their time zone)
   // adds how much each friend who shares their stats has heated since then
+  // my nicknames for my friends (only mine: nickname = null if I gave them none)
+  const nicks = new Map(q.nicknames.all(u.id).map((n) => [n.targetId, n.nickname]));
+  const nick = (id: string) => nicks.get(id) ?? null;
+
   if (req.method === "GET" && path === "/api/friends") {
     const since = Number(new URL(req.url).searchParams.get("since"));
     const friends = q.friends.all(u.id).map((f) => {
       const s = settingsOf(f.id);
       return {
-        id: f.id, name: f.name, email: s.shareEmail ? f.email : null, avatar: avatarOf(f.id),
+        id: f.id, name: f.name, nickname: nick(f.id), email: s.shareEmail ? f.email : null, avatar: avatarOf(f.id),
         live: liveOf(f.id, s),
         weekMs: s.shareStats && Number.isSafeInteger(since) && since > 0 ? q.since.get(f.id, since)?.ms ?? 0 : null,
         // only told if they share their stats (otherwise it would say when they use the app)
@@ -353,7 +375,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
   if (req.method === "GET" && m) {
     const id = m[1]!;
     if (id === u.id || !areFriends(u.id, id)) return json({ error: "No és amic teu" }, 404);
-    return json(q.friends.all(id).map((f) => ({ id: f.id, name: f.name, avatar: avatarOf(f.id), relation: relation(u, f) })));
+    return json(q.friends.all(id).map((f) => ({ id: f.id, name: f.name, nickname: nick(f.id), avatar: avatarOf(f.id), relation: relation(u, f) })));
   }
 
   // a friend's profile, with only what they share. Somebody who is only a friend of a friend: their
@@ -369,12 +391,25 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     }
     const s = settingsOf(f.id);
     return json({
-      id: f.id, name: f.name, email: s.shareEmail ? f.email : null, avatar: avatarOf(f.id), friend: true,
+      id: f.id, name: f.name, nickname: nick(f.id), email: s.shareEmail ? f.email : null, avatar: avatarOf(f.id), friend: true,
       friendCount: q.friendCount.get(f.id)?.n ?? 0,
       shareStats: s.shareStats, shareLabels: s.shareLabels,
       live: liveOf(f.id, s),
       timers: s.shareStats ? q.timers.all(f.id).map((t) => ({ ...t, label: s.shareLabels ? t.label : "" })) : null,
     });
+  }
+
+  // give a friend a nickname, or take it away ("")
+  m = path.match(/^\/api\/friends\/([\w-]+)\/nickname$/);
+  if (req.method === "POST" && m) {
+    const id = m[1]!;
+    if (id === u.id || !areFriends(u.id, id)) return json({ error: "No és amic teu" }, 404);
+    const { nickname } = await readBody(req);
+    if (typeof nickname !== "string") return json({ error: "Falta el nom" }, 400);
+    const n = nickname.trim().replace(/\s+/g, " ");
+    if (n.length > MAX_NICKNAME) return json({ error: `El nom no pot passar de ${MAX_NICKNAME} caràcters` }, 400);
+    if (n) q.setNickname.run(u.id, id, n, Date.now()); else q.clearNickname.run(u.id, id);
+    return json({ nickname: n || null });
   }
 
   m = path.match(/^\/api\/friends\/([\w-]+)\/remove$/);

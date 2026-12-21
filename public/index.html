@@ -347,6 +347,11 @@
 			@keyframes fumeja { 0%, 100% { opacity: 1; transform: translateY(0); } 50% { opacity: 0.55; transform: translateY(-12%); } }
 			@media (prefers-reduced-motion: reduce) { .fum-viu { animation: none; } }
 			#foto-perfil { margin: 0.6em 0 0.2em; }
+			#nom-amic button.icona { vertical-align: middle; }
+			#nom-amic .edita-nickname { display: inline-flex; align-items: center; gap: 0.4em; flex-wrap: wrap; justify-content: center; font-size: 0.7em; font-weight: normal; }
+			#nom-amic .edita-nickname input { width: 12em; max-width: 100%; }
+			#nom-amic .botons-nickname { white-space: nowrap; }
+			#nom-real-amic { margin-top: -0.5em; }
 			#deixa-amic.confirmant, #deixa-amic.confirmant button { color: #000; }
 			#deixa-amic.confirmant button.perill { color: #fb2d2e; }
 			#boto-amics-amic { font-size: 0.95em; }
@@ -809,6 +814,7 @@
 				<p style="text-align: left"><a href="./#amics" id="torna-amics">← torna a l'app</a></p>
 				<div id="foto-perfil"></div>
 				<h2 id="nom-amic"></h2>
+				<p class="gris" id="nom-real-amic" hidden></p>
 				<p class="gris" id="correu-amic"></p>
 				<!-- quants amics té; clicant-hi, la llista (foto i nom, mai el correu) -->
 				<p id="compte-amics-amic" hidden><button type="button" class="fil-boto" id="boto-amics-amic" aria-expanded="false"><span class="gir">▸</span> <span id="n-amics-amic"></span></button></p>
@@ -2407,12 +2413,12 @@
 				const mida = 36;
 				const img = f.avatar
 					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(f.id) + "?v=" + f.avatar, alt: "", width: mida, height: mida })
-					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...f.name.trim()][0] || "?");
+					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...nomDe(f).trim()][0] || "?");
 				const quadre = el("span", { className: "amb-foto" }, img, ...(f.live ? [imgFum()] : []));
 				const estat = f.live ? estatViu(f.live) : el("span", { className: "gris" }, f.weekMs ? hm(f.weekMs) + " aquesta setmana" : "");
 				estat.classList.add("estat");
 				return el("li", { className: f.live ? "escalfant" : "" }, quadre, el("span", { className: "qui" },
-					el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(f.id) }, f.name),
+					el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(f.id) }, nomDe(f)),
 					estat,
 					...(ambCorreu && f.email ? [el("span", { className: "correu gris" }, f.email)] : [])));
 			}
@@ -2459,7 +2465,7 @@
 				$("tots-amics").hidden = n === 0;
 				$("compte-amics").textContent = "tots els amics: " + n;
 				const filtre = $("cerca-amic").value.trim().toLowerCase();
-				const trobats = amics.friends.filter((f) => !filtre || f.name.toLowerCase().includes(filtre) || (f.email || "").includes(filtre));
+				const trobats = amics.friends.filter((f) => !filtre || f.name.toLowerCase().includes(filtre) || (f.nickname || "").toLowerCase().includes(filtre) || (f.email || "").includes(filtre));
 				$("llista-amics").replaceChildren(...trobats.map((f) => filaAmic(f, true)));
 				$("cap-trobat").hidden = trobats.length > 0 || !filtre;
 
@@ -2492,6 +2498,35 @@
 
 			// ---- perfil d'un amic ----
 			// les estadístiques són les mateixes que les teves: el bloc es mou aquí i dibuixa els plats de l'amic
+			// el nom amb què veus un amic: el teu nickname per a ell (privat: només el veus tu) o, si no, el seu
+			const nomDe = (f) => f.nickname || f.name;
+			// al perfil: el nom (o el nickname, amb el nom de debò a sota) i un llapis per posar-li o canviar-li el nickname
+			function pintaNomAmic(f) {
+				$("nom-amic").replaceChildren(el("span", {}, nomDe(f)), " ", icona(LLAPIS, f.nickname ? "canvia el nom que li poses" : "posa-li un nom", () => editaNickname(f)));
+				$("nom-real-amic").textContent = f.nickname ? f.name : "";
+				$("nom-real-amic").hidden = !f.nickname;
+			}
+			let editantNickname = null;   // id de l'amic a qui s'està posant nom (perquè el refresc de cada 20 s no ho tanqui)
+			function editaNickname(f) {
+				editantNickname = f.id;
+				const camp = el("input", { value: f.nickname || "", maxLength: 50, placeholder: f.name, ariaLabel: "nom per a " + f.name });
+				const tanca = () => { editantNickname = null; pintaNomAmic(f); };
+				const desa = async () => {
+					error();
+					try {
+						const r = await api("api/friends/" + encodeURIComponent(f.id) + "/nickname", { nickname: camp.value });
+						f.nickname = r.nickname;
+						const deLaLlista = amics.friends.find((x) => x.id === f.id);
+						if (deLaLlista) deLaLlista.nickname = r.nickname;
+						tanca();
+					} catch (err) { error(err.message); }
+				};
+				camp.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") tanca(); };
+				$("nom-amic").replaceChildren(el("span", { className: "edita-nickname" }, camp, el("span", { className: "botons-nickname" }, boto("desa", desa), " | ", boto("cancel·la", tanca))));
+				$("nom-real-amic").hidden = true;
+				setTimeout(() => { camp.focus(); camp.select(); });
+			}
+
 			let confirmantDeixar = null;   // id de l'amic del qual es pregunta si vols deixar de ser-ne amic
 			async function obrePerfil(id) {
 				const f = amics.friends.find((x) => x.id === id);
@@ -2499,7 +2534,7 @@
 				$("relacio-perfil").hidden = true;
 				// (també si fins ara només en veies el perfil reduït: us acabeu de fer amics)
 				if (!obert || obert.id !== id || !obert.friend) {
-					$("nom-amic").textContent = f.name;
+					pintaNomAmic(f);
 					$("foto-perfil").replaceChildren();
 					$("correu-amic").textContent = f.email || "";
 					$("compte-amics-amic").hidden = true;
@@ -2511,7 +2546,7 @@
 					try { obert = await api("api/friends/" + encodeURIComponent(id)); }
 					catch (err) { return error(err.message); }
 					if (obert.shareStats) {
-						mirant = { timers: obert.timers, shareLabels: obert.shareLabels, buit: obert.name + " encara no ha escalfat cap plat." };
+						mirant = { timers: obert.timers, shareLabels: obert.shareLabels, buit: nomDe(f) + " encara no ha escalfat cap plat." };
 						despl = 0; triada = null; vistaTriada = false;
 						$("lloc-estad-amic").append($("bloc-estad"));
 						$("lloc-estad-amic").hidden = false;
@@ -2533,7 +2568,7 @@
 				// demana confirmació, i la pregunta es queda fins que es contesta (la llista es refresca sola cada 20 s)
 				$("deixa-amic").classList.toggle("confirmant", confirmantDeixar === id);
 				$("deixa-amic").replaceChildren(...(confirmantDeixar === id
-					? ["segur que vols deixar de ser amic de " + f.name + "? ",
+					? ["segur que vols deixar de ser amic de " + nomDe(f) + "? ",
 						Object.assign(boto("sí, deixa de ser amics", async () => {
 							try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); confirmantDeixar = null; location.href = "./#amics"; }
 							catch (err) { error(err.message); }
@@ -2559,13 +2594,13 @@
 				const mida = 36;
 				const img = p.avatar
 					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(p.id) + "?v=" + p.avatar, alt: "", width: mida, height: mida })
-					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...p.name.trim()][0] || "?");
+					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...nomDe(p).trim()][0] || "?");
 				const li = el("li");
 				const pinta = () => {
 					const accio = accioRelacio(p, pinta);
 					accio.classList.add("estat");
 					li.replaceChildren(el("span", { className: "amb-foto" }, img), el("span", { className: "qui" },
-						p.relation === "jo" ? el("span", { className: "nom" }, p.name) : el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(p.id) }, p.name),
+						p.relation === "jo" ? el("span", { className: "nom" }, p.name) : el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(p.id) }, nomDe(p)),
 						accio));
 				};
 				pinta();
@@ -2603,6 +2638,7 @@
 				// si mentrestant us heu fet amics, el perfil sencer
 				if (obert.friend || obert.relation === "amic") { obert = null; return carregaAmics(); }
 				$("nom-amic").textContent = obert.name;
+				$("nom-real-amic").hidden = true;
 				$("foto-perfil").replaceChildren(...(obert.avatar ? [foto(obert.id, obert.avatar, 88)] : []));
 				const pinta = () => $("relacio-perfil").replaceChildren(accioRelacio(obert, () => { if (obert.relation === "amic") { obert = null; pintaAmics(); } else pinta(); }));
 				pinta();
