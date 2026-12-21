@@ -2511,7 +2511,8 @@
 				const amaga = (id, si) => { $("bloc-" + id).hidden = si; return !si; };
 				if (amaga("temps", graficaAmagada("temps"))) { pintaComparacio(ini, fi, nom, nomTriada); pintaResum(ini, fi, nomTriada); }
 				const plats = amaga("plats", graficaAmagada("plats"));
-				const etiquetes = amaga("etiquetes", graficaAmagada("etiquetes") || (!!mirant && !mirant.shareLabels));
+				// amb una etiqueta triada, el repartiment entre etiquetes no diu res: no surt
+				const etiquetes = amaga("etiquetes", graficaAmagada("etiquetes") || (!!mirant && !mirant.shareLabels) || triada !== null);
 				document.querySelector(".quesitos").hidden = !plats && !etiquetes;
 				if (plats) pintaQuesitoPlats(ini, fi, nomTriada);
 				if (etiquetes) pintaQuesitoEtiquetes(ini, fi);
