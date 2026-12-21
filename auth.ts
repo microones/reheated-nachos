@@ -64,7 +64,12 @@ export const auth = betterAuth({
     sendOnSignIn: true,
     autoSignInAfterVerification: true,
     expiresIn: 86_400,
-    sendVerificationEmail: async ({ user, url }, req) => (await import("./correu")).sendVerification(user.email, user.name, url, req),
+    // a confirmed account asking for this is changing its address (user.email is the new one); otherwise, a new account
+    sendVerificationEmail: async ({ user, url }, req) => user.emailVerified
+      ? (await import("./correu")).sendEmailChange(user.email, user.name, url, req)
+      : (await import("./correu")).sendVerification(user.email, user.name, url, req),
+    // after the new address is confirmed: the old one is told (in case it wasn't its owner)
+    afterEmailVerification: async (user) => (await import("./correu")).noticeEmailChanged(user.id, user.name),
   },
   // the tokens of the links are kept hashed: someone who read the database couldn't use them
   verification: { storeIdentifier: "hashed" },
@@ -73,6 +78,9 @@ export const auth = betterAuth({
   rateLimit: { enabled: true },
   plugins: [demo],
   user: {
+    // from the settings page: the link goes to the new address, and the address only changes when it's
+    // clicked (so it's always one the user can read). A taken address answers the same and sends nothing.
+    changeEmail: { enabled: true },
     additionalFields: {
       // set by crea-usuari.ts: the user must pick a new password after the first sign-in
       mustChangePassword: { type: "boolean", defaultValue: false, input: false },

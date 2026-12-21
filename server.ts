@@ -231,8 +231,6 @@ const listUsers = db.query<AdminUser, [number]>(`
   GROUP BY u.id ORDER BY u.createdAt`);
 const findUser = db.query<{ id: string; email: string }, [string]>("SELECT id, email FROM user WHERE id = ?");
 const emailTaken = db.query<{ id: string }, [string, string]>("SELECT id FROM user WHERE lower(email) = ? AND id <> ?");
-// friend requests are kept by email: the ones sent to the old address follow the user to the new one
-const moveRequests = db.query<null, [string, string]>("UPDATE OR IGNORE friend_request SET toEmail = ? WHERE toEmail = ?");
 
 async function adminApi(req: Request, path: string): Promise<Response> {
   const session = await auth.api.getSession({ headers: req.headers });
@@ -300,8 +298,8 @@ async function adminApi(req: Request, path: string): Promise<Response> {
     if (email === DEMO_EMAIL || email.endsWith("@" + DELETED_EMAIL_DOMAIN)) return json({ error: "Aquest correu no es pot fer servir" }, 400);
     if (emailTaken.get(email, id)) return json({ error: "Aquest correu ja és d'un altre usuari" }, 409);
     const ctx = await auth.$context;
+    // (the friend requests sent to the old address follow it: a trigger in correu.ts)
     await ctx.internalAdapter.updateUser(id, { name, email });
-    if (email !== target.email.toLowerCase()) moveRequests.run(email, target.email.toLowerCase());
     return json({ ok: true, name, email });
   }
   const m = path.match(/^\/api\/admin\/users\/([\w-]+)\/(reset|delete)$/);
@@ -647,6 +645,7 @@ const SENDS_EMAIL: Record<string, Action> = {
   "/api/auth/sign-up/email": "registre",
   "/api/auth/request-password-reset": "recupera",
   "/api/auth/send-verification-email": "reenvia",
+  "/api/auth/change-email": "canvi",
 };
 // the forms send what's in their hidden field (only bots fill it in) in this header
 const TRAP_HEADER = "x-web";
@@ -657,7 +656,8 @@ async function guardEmail(req: Request, path: string): Promise<Response | null> 
   const action = SENDS_EMAIL[path.replace(/\/$/, "")];
   if (!action || req.method !== "POST") return null;
   const body = await req.clone().json().catch(() => ({}));
-  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : undefined;
+  const raw = body?.email ?? body?.newEmail;
+  const email = typeof raw === "string" ? raw.trim().toLowerCase() : undefined;
   switch (check(ip, action, !!req.headers.get(TRAP_HEADER), email)) {
     case null: return null;
     // a bot: it believes it worked

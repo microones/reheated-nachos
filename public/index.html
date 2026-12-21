@@ -387,6 +387,7 @@
 			#perfil-config { display: flex; align-items: center; gap: 1em; max-width: 26em; margin: 0 auto; text-align: left; }
 			.camps-perfil { flex: 1; min-width: 0; }
 			.camps-perfil input { width: 100%; box-sizing: border-box; margin: 0; }
+			.camps-perfil input + input { margin-top: 0.4em; }
 			#accions-foto { margin: 0.4em 0 0; }
 			#foto-config { flex: none; line-height: 0; }
 			#foto-config .foto { cursor: pointer; }
@@ -983,6 +984,7 @@
 				<div id="foto-config"></div>
 				<div class="camps-perfil">
 					<input id="nom-config" maxlength="100" placeholder="nom" aria-label="nom">
+					<input id="correu-config" type="email" maxlength="200" placeholder="correu" aria-label="correu" autocomplete="email">
 					<p id="accions-foto"></p>
 				</div>
 			</div>
@@ -1504,9 +1506,10 @@
 			// en tornar dels enllaços del correu: ?token=... (contrasenya nova) o ?error=... (enllaç caducat)
 			const tornada = new URLSearchParams(location.search);
 			let tokenContrasenya = tornada.get("token");
-			if (tornada.has("token") || tornada.has("error")) {
+			if (tornada.has("token") || tornada.has("error") || tornada.has("correu")) {
 				history.replaceState(null, "", location.pathname + location.hash);
 				if (tornada.get("error")) setTimeout(() => error(missatges.INVALID_TOKEN));
+				else if (tornada.get("correu") === "canviat") setTimeout(() => avis("Correu canviat."));
 			}
 			$("form-nova-contrasenya").onsubmit = async (e) => {
 				e.preventDefault();
@@ -3184,6 +3187,7 @@
 
 			const estatConfig = () => ({
 				nom: $("nom-config").value.trim(),
+				correu: $("correu-config").value.trim().toLowerCase(),
 				...Object.fromEntries(COMPARTITS.map(([id, camp]) => [camp, $(id).checked])),
 				notificacions: $("notificacions").checked,
 				grafiques: [...document.querySelectorAll("#tria-grafiques button")].filter((b) => b.ariaPressed !== "true").map((b) => b.dataset.grafica),
@@ -3251,6 +3255,7 @@
 				return b;
 			}));
 			$("nom-config").oninput = marcaCanvis;
+			$("correu-config").oninput = marcaCanvis;
 			for (const [id] of COMPARTITS) $(id).onchange = marcaCanvis;
 			$("notificacions").onchange = marcaCanvis;
 
@@ -3258,6 +3263,8 @@
 				error();
 				const ara = estatConfig();
 				if (!ara.nom) return error("Cal un nom.");
+				const correuNou = ara.correu !== desat.estat.correu ? ara.correu : null;
+				if (correuNou !== null && !$("correu-config").checkValidity()) return error("El correu no és vàlid.");
 				const botoDesa = $("desa-config");
 				botoDesa.disabled = true;
 				try {
@@ -3292,8 +3299,11 @@
 					} else if (!ara.notificacions) localStorage.removeItem("notificacions");
 					// sense esperar: si el service worker no arriba a estar a punt, no ha d'aturar el desar
 					enviaNotificacio(false).catch(() => {});
+					// el correu nou: l'enllaç hi va, i no canvia fins que s'hi clica (fins llavors, es queda el d'ara)
+					if (correuNou) await api("api/auth/change-email", { newEmail: correuNou, callbackURL: location.pathname + "?correu=canviat" });
 					posaDesat(c);
-					if (errNotif) error(errNotif); else avis("desat.");
+					if (errNotif) error(errNotif);
+					else avis(correuNou ? "T'hem enviat un enllaç a " + correuNou + " per confirmar-lo. Fins llavors, el correu és el d'ara." : "desat.");
 				} catch (err) { error(err.message); }
 				finally { botoDesa.disabled = false; marcaCanvis(); }
 			};
@@ -3301,6 +3311,7 @@
 			// el que hi ha al servidor passa a ser l'estat desat i es mostra
 			function posaDesat(c) {
 				$("nom-config").value = c.name;
+				$("correu-config").value = c.email;
 				for (const [id, camp] of COMPARTITS) $(id).checked = c[camp];
 				$("color-tema").value = c.theme;
 				$("codi-tema").textContent = c.theme;

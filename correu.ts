@@ -32,7 +32,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS mail_log (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     at      INTEGER NOT NULL,
-    kind    TEXT    NOT NULL,          -- verificacio | contrasenya | ja-existeix | alerta | prova
+    kind    TEXT    NOT NULL,          -- verificacio | canvi | avis-canvi | contrasenya | ja-existeix | alerta | prova
     toEmail TEXT    NOT NULL,
     ip      TEXT    NOT NULL DEFAULT '',
     sent    INTEGER NOT NULL           -- 1 = sent (or printed, in development); 0 = held back by a limit
@@ -44,7 +44,7 @@ db.exec(`
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     at      INTEGER NOT NULL,
     ip      TEXT    NOT NULL,
-    action  TEXT    NOT NULL,          -- registre | recupera | reenvia
+    action  TEXT    NOT NULL,          -- registre | recupera | reenvia | canvi
     outcome TEXT    NOT NULL           -- ok | limit | parany | ban | temporal
   );
   CREATE INDEX IF NOT EXISTS auth_attempt_ip ON auth_attempt (ip, at);
@@ -54,6 +54,21 @@ db.exec(`
     reason TEXT    NOT NULL,
     at     INTEGER NOT NULL
   );
+  -- every change of a user's address (a trigger fills it, whoever changes it): to tell the old address,
+  -- and to move the friend requests sent to it
+  CREATE TABLE IF NOT EXISTS email_change (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    userId   TEXT    NOT NULL,
+    oldEmail TEXT    NOT NULL,
+    newEmail TEXT    NOT NULL,
+    at       INTEGER NOT NULL,
+    notified INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TRIGGER IF NOT EXISTS user_email_changed AFTER UPDATE OF email ON user
+  WHEN lower(old.email) <> lower(new.email) BEGIN
+    INSERT INTO email_change (userId, oldEmail, newEmail, at) VALUES (new.id, lower(old.email), lower(new.email), CAST(unixepoch('subsec') * 1000 AS INTEGER));
+    UPDATE OR IGNORE friend_request SET toEmail = lower(new.email) WHERE toEmail = lower(old.email);
+  END;
   -- who opened the app each day (one row per user and day): the admin panel counts them
   CREATE TABLE IF NOT EXISTS activity (
     userId TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
@@ -173,13 +188,15 @@ ${(m.after ?? []).map((t) => `<p style="margin:0 0 16px;font-size:13px;color:#88
   return { subject: m.subject, html, text };
 }
 
-type Kind = "verificacio" | "contrasenya" | "ja-existeix" | "alerta" | "prova";
+type Kind = "verificacio" | "canvi" | "avis-canvi" | "contrasenya" | "ja-existeix" | "alerta" | "prova";
 async function send(kind: Kind, to: string, m: Message, req?: Request | null) {
   const now = Date.now(), ip = ipOf(req);
   to = to.toLowerCase();
   // the limits: held back without telling anybody (the answer must be the same)
   const today = q.sentSince.get(now - DAY)!.n;
-  if (kind !== "alerta" && kind !== "prova" && (today >= DAILY_MAX || q.toAddressSince.get(to, now - DAY)!.n >= MAX_PER_ADDRESS)) {
+  // (the notice of a changed address only follows a confirmed change: nobody can make it repeat, and it must arrive)
+  const perAddress = kind !== "avis-canvi" && q.toAddressSince.get(to, now - DAY)!.n >= MAX_PER_ADDRESS;
+  if (kind !== "alerta" && kind !== "prova" && (today >= DAILY_MAX || perAddress)) {
     q.log.run(now, kind, to, ip, 0);
     console.warn(`correu: no s'envia (${kind}) a ${to}: límit`);
     return;
@@ -230,6 +247,25 @@ export const sendAlreadyRegistered = (email: string, name: string, base: string,
     button: { text: "obre reheated nachos", url: base },
     after: ["Si no has estat tu, no cal que facis res."],
   }, req);
+export const sendEmailChange = (email: string, name: string, url: string, req?: Request | null) =>
+  send("canvi", email, {
+    subject: "Confirma el correu nou | reheated nachos", hello: `Hola, ${name}:`,
+    lines: ["Per fer servir aquest correu al teu compte de reheated nachos, confirma'l:"],
+    button: { text: "confirma el correu nou", url },
+    after: ["L'enllaç caduca d'aquí a 24 hores. Fins que no el confirmis, el compte continua amb el correu d'abans. Si no has estat tu, no cal que facis res."],
+  }, req);
+// the address just changed (the newest change of this user, of the last minutes): tell the old one
+export async function noticeEmailChanged(userId: string, name: string) {
+  const c = db.query<{ id: number; oldEmail: string; newEmail: string }, [string, number]>(
+    "SELECT id, oldEmail, newEmail FROM email_change WHERE userId = ? AND at > ? AND notified = 0 ORDER BY id DESC LIMIT 1").get(userId, Date.now() - 600_000);
+  if (!c) return;
+  db.query("UPDATE email_change SET notified = 1 WHERE id = ?").run(c.id);
+  await send("avis-canvi", c.oldEmail, {
+    subject: "El correu del teu compte ha canviat | reheated nachos", hello: `Hola, ${name}:`,
+    lines: [`El correu del teu compte de reheated nachos ara és ${c.newEmail}. Aquesta adreça ja no hi està lligada.`],
+    after: ["Si no has estat tu, respon aquest correu."],
+  });
+}
 // the admin panel: the model (what a confirmation looks like), to see it or send it to oneself
 export const modelMessage = (name: string, base: string) => verification(name, base);
 export const sendTest = (to: string, name: string, base: string) => send("prova", to, modelMessage(name, base));
@@ -238,7 +274,7 @@ export const logoFile = () => Bun.file(LOGO);
 
 // ---- before the auth endpoints that send email (server.ts) ----
 // (signing in to an unconfirmed account also sends the link again: only the per-address limit applies)
-export type Action = "registre" | "recupera" | "reenvia";
+export type Action = "registre" | "recupera" | "reenvia" | "canvi";
 export const isBanned = (ip: string) => !!q.banned.get(ip, Date.now());
 function banIp(ip: string, reason: string) {
   q.ban.run(ip, Date.now() + BAN_HOURS * 3_600_000, reason, Date.now());
@@ -261,7 +297,7 @@ export function check(ip: string, action: Action, trap: boolean, email?: string)
   if (trap) { note("parany"); banIp(ip, "ha omplert el camp amagat"); return "parany"; }
   if (q.fromIpSince.get(ip, now - 3_600_000)!.n >= BOT_PER_HOUR) { note("limit"); banIp(ip, `més de ${BOT_PER_HOUR} intents en una hora`); return "ban"; }
   if (q.okFromIpSince.get(ip, now - DAY)!.n >= MAX_PER_IP) { note("limit"); return "limit"; }
-  if (action === "registre" && email && isThrowaway(email)) { note("temporal"); return "temporal"; }
+  if ((action === "registre" || action === "canvi") && email && isThrowaway(email)) { note("temporal"); return "temporal"; }
   note("ok");
   return null;
 }
