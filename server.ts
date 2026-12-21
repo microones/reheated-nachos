@@ -7,9 +7,9 @@ const OLD_BASE = "/demo";
 const FOODS = ["natxos"];
 // sections of the app, each at /app/<name>: same page, the browser shows the matching view.
 // To add one: put its name here, and a <section id="vista-<name>"> plus an entry in APARTATS in index.html
-const SECTIONS = ["estadistiques", "amics", "configuracio"];
+const SECTIONS = ["estadistiques", "amics", "configuracio", "canvia-contrasenya"];
 // sections the demo account doesn't have (it is shared by every visitor)
-const NOT_FOR_DEMO = ["amics", "configuracio"];
+const NOT_FOR_DEMO = ["amics", "configuracio", "canvia-contrasenya"];
 // (importId and its unique index stay: they belong to the timers imported earlier from focus-backup files)
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS timer_user_import ON timer (userId, importId) WHERE importId IS NOT NULL");
 

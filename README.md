@@ -48,15 +48,15 @@ A l'apartat amics de la pàgina principal (no hi és al compte demo, que és com
 - **Privacitat**: un amic només veu el que tu comparteixes a la configuració. Els comentaris i les valoracions no es comparteixen mai.
 
 ### Configuració
-A `/app/configuracio` (tampoc al compte demo). També hi ha la caixeta "exporta les dades", que descarrega tots els plats en un fitxer CSV:
+A `/app/configuracio` (tampoc al compte demo). Tot es desa d'un cop amb "desa els canvis", que surt a dalt (i s'hi queda enganxat) només si hi ha canvis sense desar; si surts de la pàgina amb canvis pendents, el navegador avisa.
 
-- **Foto**: tria-la, canvia-la o treu-la.
-- **Nom**: el que veuen els teus amics.
+- **Perfil**: la foto i el nom junts. La foto es tria clicant-la o amb "tria una foto"/"canvia la foto", i es pot treure; el nom és el que veuen els teus amics.
 - **Què veuen els teus amics**: les teves estadístiques (activat per defecte), les etiquetes dels plats (desactivat per defecte) i el plat que escalfes ara mateix (activat per defecte).
-- **Contrasenya**: per canviar-la en qualsevol moment (tanca la sessió als altres dispositius).
+- **Notificacions**: "el plat en marxa" (vegeu més avall).
+- **A baix**, sense capçalera: "exporta les dades" (tots els plats en un fitxer CSV) i "canviar contrasenya", que porta a `/app/canvia-contrasenya` (cal la contrasenya actual; tanca la sessió als altres dispositius).
 
 ### Notificacions
-A la configuració, "el plat en marxa, en una notificació" (per dispositiu: es desa al navegador i demana permís). Mentre hi ha un plat escalfant-se surt una notificació amb el plat, l'etiqueta i des de quina hora s'escalfa; canvia en fer pausa o continuar, el temps s'actualitza cada minut mentre la pàgina és oberta (fins i tot en segon pla) i desapareix en aturar. La fa el service worker (`public/sw.js`), sense servidor de push: només surt al dispositiu on s'ha engegat.
+A la configuració, "el plat en marxa" (per dispositiu: es desa al navegador i demana permís). Mentre hi ha un plat escalfant-se surt una notificació amb el plat, l'etiqueta i des de quina hora s'escalfa; canvia en fer pausa o continuar, el temps s'actualitza cada minut mentre la pàgina és oberta (fins i tot en segon pla) i desapareix en aturar. La fa el service worker (`public/sw.js`), sense servidor de push: només surt al dispositiu on s'ha engegat.
 
 - **Botons**: "pausa"/"continua" i "atura" (Chrome i navegadors basats en Chromium; Firefox i Safari no en tenen: tocar la notificació obre l'app). Funcionen amb la pestanya tancada si el navegador és obert.
 - **Icones**: `icona-192.png` a dins i `insignia-96.png` (blanca i transparent) a la barra d'estat d'Android. Amb l'app instal·lada a Chrome d'Android, la notificació surt com d'una app pròpia; sense instal·lar, o a Firefox, surt com del navegador.
@@ -76,7 +76,8 @@ Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (
 | `/app/` | el microones, el selector de plats, el comptador i els botons; el darrer plat escalfat; els apartats desplegables estadístiques (per dia, setmana, mes i any, total i per etiqueta, i tots els plats, que es poden ordenar per columna, valorar de 1 a 5 estrelles, comentar, editar o esborrar) i amics (sol·licituds, qui escalfa ara mateix, llistat amb cercador i pendents) |
 | `/app/estadistiques`, `/app/amics` | adreces d'abans: porten a `/app/` amb l'apartat obert |
 | `/app/amics?amic=<id>` | el perfil d'un amic |
-| `/app/configuracio` | nom visible, foto, què veuen els teus amics, notificacions, exportar les dades i canvi de contrasenya |
+| `/app/configuracio` | foto i nom, què veuen els teus amics, notificacions, exportar les dades i l'enllaç per canviar la contrasenya |
+| `/app/canvia-contrasenya` | canvi de contrasenya |
 | `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
 | `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss), `durada_segons`, `valoracio` (1-5, buida si no se n'ha fet) i `comentari` (el markdown tal qual) |
 

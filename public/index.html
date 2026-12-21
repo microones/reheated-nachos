@@ -280,7 +280,20 @@
 			@media (prefers-reduced-motion: reduce) { .fum-viu { animation: none; } }
 			#foto-perfil { margin: 0.6em 0 0.2em; }
 			#foto-meva .foto { margin-right: 0.4em; }
-			#foto-config { display: flex; align-items: center; justify-content: center; gap: 1em; }
+			/* perfil: la foto i el nom junts */
+			#perfil-config { display: flex; align-items: center; gap: 1em; max-width: 26em; margin: 0 auto; text-align: left; }
+			.camps-perfil { flex: 1; min-width: 0; }
+			.camps-perfil input { width: 100%; box-sizing: border-box; margin: 0; }
+			#accions-foto { margin: 0.4em 0 0; }
+			#foto-config { flex: none; line-height: 0; }
+			#foto-config .foto { cursor: pointer; }
+			/* desar: enganxat a dalt mentre hi ha canvis sense desar */
+			#barra-desa { position: sticky; top: 0; z-index: 5; background: #fff; margin: 0; padding: 0.5em 0; }
+			button.principal { background: #000; color: #fff; border-color: #000; }
+			button.principal:hover { background: #f0302a; border-color: #f0302a; }
+			/* accions de baix: no gaire amples a l'ordinador */
+			.botons-config { max-width: 22em; margin: 2.5em auto 0; }
+			.botons-config .caixa { font: inherit; cursor: pointer; background: #fff; }
 			#foto-config .buida { display: inline-flex; align-items: center; justify-content: center; }
 			#foto-config .buida svg { width: 55%; height: 55%; }
 			.viu.en-pausa { color: #888; }
@@ -643,11 +656,17 @@
 		<section id="vista-configuracio" hidden>
 			<p style="text-align: left"><a href="./">← torna a l'app</a></p>
 			<h2>configuració</h2>
-			<h3>foto</h3>
-			<div id="foto-config"></div>
+			<!-- tot es desa d'un cop amb aquest botó, que només surt si hi ha canvis sense desar -->
+			<p id="barra-desa" hidden><button type="button" id="desa-config" class="principal">desa els canvis</button></p>
+			<h3>perfil</h3>
+			<div id="perfil-config">
+				<div id="foto-config"></div>
+				<div class="camps-perfil">
+					<input id="nom-config" maxlength="100" placeholder="nom" aria-label="nom">
+					<p id="accions-foto"></p>
+				</div>
+			</div>
 			<input type="file" id="tria-foto" accept="image/*" hidden>
-			<h3>nom</h3>
-			<form id="form-nom"><p class="en-linia"><input name="nom" maxlength="100" required aria-label="nom"><button>desa</button></p></form>
 			<h3>què veuen els teus amics</h3>
 			<div class="opcions">
 				<p><label><input type="checkbox" id="comparteix-estad">les teves estadístiques</label></p>
@@ -656,20 +675,29 @@
 			</div>
 			<h3>notificacions</h3>
 			<div class="opcions">
-				<p><label><input type="checkbox" id="notificacions">el plat en marxa, en una notificació</label></p>
+				<p><label><input type="checkbox" id="notificacions">el plat en marxa</label></p>
 				<p id="sense-notificacions" class="gris" hidden>aquest navegador no en permet.</p>
 			</div>
-			<h3>dades</h3>
-			<!-- descarrega tots els plats en CSV -->
-			<a class="caixa" id="exporta" href="api/timers/export" download>
-				<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
-				<span>exporta les dades</span><span class="fletxa">›</span>
-			</a>
-			<h3>contrasenya</h3>
+			<!-- les accions que no necessiten capçalera, a baix -->
+			<div class="botons-config">
+				<a class="caixa" id="exporta" href="api/timers/export" download>
+					<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+					<span>exporta les dades</span><span class="fletxa">›</span>
+				</a>
+				<a class="caixa" href="canvia-contrasenya">
+					<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M18 5l2 2"/></svg>
+					<span>canviar contrasenya</span><span class="fletxa">›</span>
+				</a>
+			</div>
+		</section>
+
+		<section id="vista-canvia-contrasenya" hidden>
+			<p style="text-align: left"><a href="configuracio">← configuració</a></p>
+			<h2>canviar contrasenya</h2>
 			<form id="form-canvia">
-				<p><input name="actual" type="password" placeholder="contrasenya actual" autocomplete="current-password" required></p>
-				<p><input name="nova" type="password" placeholder="contrasenya nova" autocomplete="new-password" minlength="8" required></p>
-				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" required></p>
+				<p><input name="actual" type="password" placeholder="contrasenya actual" autocomplete="current-password" required aria-label="contrasenya actual"></p>
+				<p><input name="nova" type="password" placeholder="contrasenya nova" autocomplete="new-password" minlength="8" required aria-label="contrasenya nova"></p>
+				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" required aria-label="repeteix la contrasenya nova"></p>
 				<p><button>canvia-la</button></p>
 			</form>
 		</section>
@@ -728,7 +756,7 @@
 			// ---- pàgines: la principal (amb estadístiques i amics desplegables), la configuració i el perfil d'un amic ----
 			// cadascuna és a /app/<ruta> (el servidor serveix aquesta mateixa pàgina): un <section id="vista-<ruta>">
 			// i la ruta a SECTIONS de server.ts
-			const PAGINES = ["amics", "configuracio"];
+			const PAGINES = ["amics", "configuracio", "canvia-contrasenya"];
 			const CONFIGURACIO = { ruta: "configuracio", nom: "configuració",
 				icona: '<svg viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.6" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>' };
 			// les adreces d'abans (/app/estadistiques, /app/amics) porten a la principal amb l'apartat obert;
@@ -1921,19 +1949,35 @@
 			}
 
 			// la foto a la configuració: el quadret (buit si no n'hi ha) i els botons
-			function pintaFotoConfig(versio) {
-				const quadret = versio ? foto(soc.id, versio, 96)
+			// ---- configuració: tot es desa d'un cop amb "desa els canvis", que només surt si n'hi ha ----
+			const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"]];
+			let desat = null;          // la configuració tal com és al servidor (i les notificacions d'aquest dispositiu)
+			let fotoNova;              // undefined = sense canvis; null = treure-la; { blob, url } = la que s'ha triat
+
+			const estatConfig = () => ({
+				nom: $("nom-config").value.trim(),
+				...Object.fromEntries(COMPARTITS.map(([id, camp]) => [camp, $(id).checked])),
+				notificacions: $("notificacions").checked,
+			});
+			const hiHaCanvis = () => !!desat && (fotoNova !== undefined || JSON.stringify(estatConfig()) !== JSON.stringify(desat.estat));
+			function marcaCanvis() { $("barra-desa").hidden = !hiHaCanvis(); }
+			addEventListener("beforeunload", (e) => { if (apartat === "configuracio" && hiHaCanvis()) e.preventDefault(); });
+
+			// la foto (la desada o la que s'ha triat i encara no s'ha desat), amb les accions a sota del nom
+			function pintaFotoConfig() {
+				const versio = desat && desat.avatar;
+				const url = fotoNova ? fotoNova.url : fotoNova === null ? null : versio ? "api/avatar/" + encodeURIComponent(soc.id) + "?v=" + versio : null;
+				const quadret = url
+					? el("img", { className: "foto", src: url, alt: "la teva foto", width: 96, height: 96 })
 					: el("span", { className: "foto buida", style: "width:96px;height:96px", innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="#bbb" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>' });
-				$("foto-config").replaceChildren(quadret, el("span", {},
-					boto(versio ? "canvia-la" : "tria una foto", () => $("tria-foto").click()),
-					...(versio ? [" | ", boto("treu-la", async () => {
-						error();
-						try { const r = await fetch("api/account/avatar", { method: "DELETE", credentials: "same-origin" }); if (!r.ok) throw new Error((await r.json()).error); pintaFotoConfig(null); mostraFotoMeva(null); }
-						catch (err) { error(err.message); }
-					})] : [])));
+				quadret.onclick = () => $("tria-foto").click();
+				$("foto-config").replaceChildren(quadret);
+				$("accions-foto").replaceChildren(
+					boto(url ? "canvia la foto" : "tria una foto", () => $("tria-foto").click()),
+					...(url ? [" | ", boto("treu-la", () => { if (fotoNova) URL.revokeObjectURL(fotoNova.url); fotoNova = versio ? null : undefined; pintaFotoConfig(); marcaCanvis(); })] : []));
 			}
 
-			// retalla el centre de la imatge en quadrat, la redueix a 256x256 i la puja
+			// retalla el centre de la imatge en quadrat i la redueix a 256x256; es puja en desar
 			$("tria-foto").onchange = async () => {
 				const fitxer = $("tria-foto").files[0];
 				$("tria-foto").value = "";
@@ -1948,52 +1992,74 @@
 					ctx.drawImage(bmp, (bmp.width - c) / 2, (bmp.height - c) / 2, c, c, 0, 0, 256, 256);
 					let blob = await new Promise((r) => canvas.toBlob(r, "image/webp", 0.85));
 					if (!blob || blob.type !== "image/webp") blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.85));
-					const res = await fetch("api/account/avatar", { method: "POST", credentials: "same-origin", headers: { "content-type": blob.type }, body: blob });
-					const d = await res.json();
-					if (!res.ok) throw new Error(d.error);
-					pintaFotoConfig(d.avatar);
-					mostraFotoMeva(d.avatar);
-				} catch (err) { error(err.message && !/decode|source/i.test(err.message) ? err.message : "No s'ha pogut llegir aquesta imatge."); }
+					if (fotoNova) URL.revokeObjectURL(fotoNova.url);
+					fotoNova = { blob, url: URL.createObjectURL(blob) };
+					pintaFotoConfig();
+					marcaCanvis();
+				} catch (err) { error("No s'ha pogut llegir aquesta imatge."); }
 			};
 
-			$("notificacions").onchange = async () => {
+			$("nom-config").oninput = marcaCanvis;
+			for (const [id] of COMPARTITS) $(id).onchange = marcaCanvis;
+			$("notificacions").onchange = marcaCanvis;
+
+			$("desa-config").onclick = async () => {
 				error();
-				if ($("notificacions").checked) {
-					const permis = await Notification.requestPermission();
-					if (permis !== "granted") {
-						$("notificacions").checked = false;
-						return error(permis === "denied" ? "El navegador té les notificacions bloquejades per a aquesta web. Les pots permetre a la configuració del navegador." : "Cal permetre les notificacions.");
+				const ara = estatConfig();
+				if (!ara.nom) return error("Cal un nom.");
+				const botoDesa = $("desa-config");
+				botoDesa.disabled = true;
+				try {
+					// nom i què es comparteix
+					const c = await api("api/account/settings", { name: ara.nom, ...Object.fromEntries(COMPARTITS.map(([, camp]) => [camp, ara[camp]])) });
+					// la foto
+					if (fotoNova === null) {
+						const r = await fetch("api/account/avatar", { method: "DELETE", credentials: "same-origin" });
+						if (!r.ok) throw new Error((await r.json()).error);
+						c.avatar = null;
+					} else if (fotoNova) {
+						const r = await fetch("api/account/avatar", { method: "POST", credentials: "same-origin", headers: { "content-type": fotoNova.blob.type }, body: fotoNova.blob });
+						const d = await r.json();
+						if (!r.ok) throw new Error(d.error);
+						URL.revokeObjectURL(fotoNova.url);
+						c.avatar = d.avatar;
 					}
-					localStorage.setItem("notificacions", "1");
-				} else localStorage.removeItem("notificacions");
-				await enviaNotificacio(false).catch(() => {});
-				avis("desat.");
+					fotoNova = undefined;
+					mostraFotoMeva(c.avatar);
+					// les notificacions (d'aquest dispositiu): cal el permís del navegador
+					let errNotif = null;
+					if (ara.notificacions && !notificacionsActives()) {
+						const permis = await Notification.requestPermission();
+						if (permis === "granted") localStorage.setItem("notificacions", "1");
+						else {
+							$("notificacions").checked = false;
+							errNotif = permis === "denied" ? "El navegador té les notificacions bloquejades per a aquesta web. Les pots permetre a la configuració del navegador." : "Cal permetre les notificacions.";
+						}
+					} else if (!ara.notificacions) localStorage.removeItem("notificacions");
+					// sense esperar: si el service worker no arriba a estar a punt, no ha d'aturar el desar
+					enviaNotificacio(false).catch(() => {});
+					posaDesat(c);
+					if (errNotif) error(errNotif); else avis("desat.");
+				} catch (err) { error(err.message); }
+				finally { botoDesa.disabled = false; marcaCanvis(); }
 			};
+
+			// el que hi ha al servidor passa a ser l'estat desat i es mostra
+			function posaDesat(c) {
+				$("nom-config").value = c.name;
+				for (const [id, camp] of COMPARTITS) $(id).checked = c[camp];
+				$("notificacions").checked = notificacionsActives();
+				desat = { avatar: c.avatar, estat: estatConfig() };
+				pintaFotoConfig();
+				marcaCanvis();
+			}
 
 			async function carregaConfiguracio() {
-				$("notificacions").checked = notificacionsActives();
 				$("notificacions").disabled = !potNotificar();
 				$("sense-notificacions").hidden = potNotificar();
-				const c = await api("api/account/settings");
-				pintaFotoConfig(c.avatar);
-				$("form-nom").nom.value = c.name;
-				$("comparteix-estad").checked = c.shareStats;
-				$("comparteix-etiquetes").checked = c.shareLabels;
-				$("comparteix-viu").checked = c.shareLive;
+				posaDesat(await api("api/account/settings"));
 			}
-			$("form-nom").onsubmit = async (e) => {
-				e.preventDefault();
-				error();
-				try { await api("api/account/settings", { name: e.target.nom.value }); avis("nom desat."); }
-				catch (err) { error(err.message); }
-			};
-			for (const [id, camp] of [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"]]) {
-				$(id).onchange = async () => {
-					error();
-					try { await api("api/account/settings", { [camp]: $(id).checked }); avis("desat."); }
-					catch (err) { error(err.message); $(id).checked = !$(id).checked; }
-				};
-			}
+
 			$("form-canvia").onsubmit = async (e) => {
 				e.preventDefault();
 				const f = e.target;
