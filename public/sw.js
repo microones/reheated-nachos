@@ -67,7 +67,7 @@ const temps = (ms) => { const m = Math.floor(ms / 60000); return m < 60 ? m + " 
 const cronoDe = (estat) => estat.running ? { ...estat.running, pomodoro: estat.pomodoro }
 	: estat.pomodoro ? { descans: true, food: estat.pomodoro.food, label: estat.pomodoro.label, pomodoro: estat.pomodoro } : null;
 
-// avisa = en un pomodoro, s'acaba de passar d'un bloc al descans o al revés: aquest cop amb so
+// avisa = en un pomodoro, el bloc acaba d'arribar al seu temps o s'ha acabat el descans: aquest cop amb so
 async function mostra(crono, nomesSiHiEs, avisa) {
 	const obertes = await self.registration.getNotifications({ tag: ETIQUETA });
 	if (!crono) { for (const n of obertes) n.close(); return; }
@@ -91,7 +91,7 @@ async function mostra(crono, nomesSiHiEs, avisa) {
 			body: "el bloc " + (p.done + 1) + " de " + p.blocks + " comença a les " + hora(p.breakEndsAt),
 			timestamp: p.breakEndsAt,
 			data: { crono },
-			actions: [{ action: "segueix", title: "segueix escalfant" }, { action: "atura", title: "atura" }],
+			actions: [{ action: "atura", title: "atura" }],
 		});
 		return;
 	}

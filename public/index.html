@@ -119,12 +119,16 @@
 			#pomodoro-config input:invalid { border-color: #fb2d2e; }
 			#pomodoro-estat { margin: -0.4em 0 0.4em; font-variant-numeric: tabular-nums; }
 			#rellotge.en-descans { color: var(--gris); }
-			/* els blocs: un quadret per bloc, que es van omplint */
-			.tira-blocs { display: inline-flex; align-items: center; gap: 0.35em; }
-			.tira-blocs i { width: 0.7em; height: 0.7em; border: 1px solid var(--tema); box-sizing: border-box; }
-			.tira-blocs i.fet { background: var(--tema); }
-			.tira-blocs i.ara { background: linear-gradient(to top, var(--tema) 50%, transparent 50%); }
-			/* sota el rellotge: continuar el que s'acaba d'acabar sol, o passar al descans quan ja s'ha allargat */
+			/* els blocs: un tomàquet per bloc, en blanc i negre, que s'omple de color de baix a dalt (--ple: de 0 a 1) */
+			#pomodoro-estat { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.2em 0.5em; }
+			#pomodoro-estat[hidden] { display: none; }
+			.tira-blocs { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.2em; }
+			.tira-blocs i { position: relative; width: 24px; height: 24px; }
+			/* al mòbil, els 12 que hi pot haver caben en una fila */
+			@media (max-width: 600px) { .tira-blocs { gap: 2px; } .tira-blocs i { width: 23px; height: 23px; } }
+			.tira-blocs img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.35; }
+			.tira-blocs img + img { opacity: 1; clip-path: inset(calc((1 - var(--ple)) * 100%) 0 0 0); }
+			/* sota el rellotge: continuar les crispetes que s'acaben d'acabar, o passar al descans quan el bloc ja ha passat del seu temps */
 			#accio-bloc { margin: 0 0 0.8em; }
 			#accio-bloc[hidden], #accio-bloc button[hidden] { display: none; }
 			#accio-bloc button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; font-variant-numeric: tabular-nums; }
@@ -164,6 +168,11 @@
 			button.fil-boto[aria-expanded="true"] .gir { transform: rotate(90deg); }
 			#taula tr.pas td { border-top: 0; color: var(--gris-fosc); font-size: 0.9em; padding-top: 0.15em; padding-bottom: 0.15em; }
 			#taula tr.pas.descans td { color: var(--gris); }
+			/* en editar una sessió, el temps de cada bloc */
+			.temps-bloc { display: flex; align-items: center; justify-content: flex-end; gap: 0.5em; font-size: 0.9em; font-weight: normal; color: var(--gris); white-space: nowrap; }
+			.temps-bloc + .temps-bloc { margin-top: 0.3em; }
+			#darrer-plat .temps-bloc { justify-content: flex-start; }
+			#darrer-plat tr.edicio .temps-bloc input { width: 5.5em; }
 			/* una línia que baixa des del dibuix del plat i lliga els blocs, com un fil */
 			#taula td.fil-linia, #taula tr.fil-obert td.plat { position: relative; }
 			#taula tr.fil-obert td.plat::after { content: ""; position: absolute; left: 14px; top: calc(50% + 14px); bottom: 0; border-left: 1px solid var(--gris-mig); }
@@ -748,6 +757,10 @@
 				#taula td.accions { grid-area: accions; width: auto; }
 				#taula td.accions button.icona { padding: 0.3em 0.35em; }
 				#taula tr.edicio td.data input { width: 100%; }
+				/* una sessió: l'etiqueta i els temps dels blocs, cadascun a la seva fila */
+				#taula tr.edicio.de-sessio { grid-template-areas: "plat data accions" "plat etiqueta etiqueta" "plat temps temps"; row-gap: 0.4em; }
+				#taula tr.edicio.de-sessio td.etiqueta input { width: 100%; box-sizing: border-box; }
+				#taula tr.edicio.de-sessio td.temps { justify-self: start; }
 				#taula tr.fila-comentari, #taula tr.fila-comentari td { display: block; }
 				#taula tr.fila-comentari td { padding: 0 0 0.8em; }
 			}
@@ -862,7 +875,7 @@
 			<div id="rellotge">00:00:00</div>
 			<!-- pomodoro en marxa: quin bloc és, o el descans -->
 			<p id="pomodoro-estat" class="gris" hidden></p>
-			<!-- el bloc (o les crispetes) s'acaba d'acabar sol: es pot continuar. Un cop allargat, si queden blocs, el descans -->
+			<!-- les crispetes s'acaben d'acabar soles: es poden continuar. En un bloc que ja ha passat del seu temps, si en queden més, el descans (o el bloc següent) -->
 			<p id="accio-bloc" hidden>
 				<button type="button" id="boto-segueix"></button>
 				<button type="button" id="boto-descans"></button>
@@ -1215,7 +1228,7 @@
 			// Amb un bloc en marxa, enMarxa és el bloc; en un descans, enMarxa és null i breakEndsAt diu quan s'acaba
 			let pomodoro = null;
 			const enDescans = () => !enMarxa && !!pomodoro;
-			// el que s'acaba d'acabar sol i encara es pot continuar (del servidor): { since, until, food }, o null
+			// les crispetes que s'acaben d'acabar i encara es poden continuar (del servidor): { since, until, food }, o null
 			let segueix = null;
 			// allargat: ja ha passat del temps que tenia i compta endavant fins que s'atura (overMs: el temps que tenia)
 			const allargat = () => !!enMarxa && enMarxa.overMs != null;
@@ -1967,8 +1980,8 @@
 			document.addEventListener("click", (e) => { if (!e.target.closest(".desplegable")) tancaMenjars(); });
 			document.addEventListener("keydown", (e) => { if (e.key === "Escape") tancaMenjars(); });
 
-			// ---- sons: el ding (s'atura el plat, o s'acaba el descans del pomodoro) i els pips llargs (s'acaba el
-			// temps sense que hi facis res: el temporitzador de les crispetes o un bloc del pomodoro). D'aquest dispositiu,
+			// ---- sons: el ding (s'atura el plat, o s'acaba el descans del pomodoro) i els pips llargs (quan queden
+			// 2 segons perquè s'acabi el temporitzador de les crispetes o un bloc del pomodoro). D'aquest dispositiu,
 			// encesos si no s'han apagat a la configuració
 			const SONS = { ding: new Audio("so-ding.mp3"), acabat: new Audio("so-acabat.mp3") };
 			for (const a of Object.values(SONS)) a.preload = "auto";
@@ -1980,7 +1993,28 @@
 				a.currentTime = 0;
 				a.play().catch(() => {});   // sense haver tocat la pàgina, el navegador no deixa
 			}
-			let sonatPer = null;   // a quin final ja s'ha sonat (perquè soni un cop)
+			const PIPS_MS = 2000, REVISA_MS = 15_000;
+			const RECENT_MS = 5 * 60_000;   // si fa més que s'ha acabat, ja no sona (el dispositiu dormia)
+			let sonatPer = null;     // a quin final ja s'ha sonat (perquè soni un cop)
+			let revisatPer = null;   // de quin final ja s'ha tornat a demanar l'estat
+			let revisant = false;
+			const clauFinal = () => enMarxa ? "bloc " + enMarxa.startedAt : "descans " + pomodoro.breakEndsAt;
+			function sonaFinal(final, nom) {
+				if (final === sonatPer) return;
+				sonatPer = final;
+				sona(nom);
+			}
+			// si el final ha passat sense que la pàgina el veiés (en segon pla, els temporitzadors van tard), sona en
+			// saber-ho: el que hi havia abans s'ha acabat sol, i no perquè s'hagi aturat
+			function sonaSiHaAcabat(abans, descansAbans) {
+				const fa = (final) => Date.now() - final < RECENT_MS;
+				if (abans && abans.overMs == null) {
+					const segueixSol = enMarxa && enMarxa.id === abans.id && allargat();
+					if (segueixSol ? fa(enMarxa.startedAt + enMarxa.pausedMs + enMarxa.overMs) : !enMarxa && !pomodoro && abans.targetMs && segueix && fa(segueix.since)) sonaFinal("bloc " + abans.startedAt, "acabat");
+				} else if (!abans && descansAbans && enMarxa && enMarxa.startedAt === descansAbans.breakEndsAt && fa(descansAbans.breakEndsAt)) {
+					sonaFinal("descans " + descansAbans.breakEndsAt, "ding");
+				}
+			}
 
 			// ---- cronòmetre ----
 			let demanatEnAcabar = 0;
@@ -1997,13 +2031,20 @@
 				if (im && $("microones").dataset.escalfant !== im) { $("microones").dataset.escalfant = im; $("microones").src = srcIcona(im); }
 				// allargat: només el temps de més, "+03:12" (les hores, quan n'hi ha)
 				$("rellotge").textContent = allargat() ? "+" + duracio(Math.max(0, fet - enMarxa.overMs)).replace(/^00:/, "") : duracio(queda === null ? fet : Math.max(0, Math.ceil(queda / 1000) * 1000));
-				// en arribar a zero, el servidor desa el bloc i passa al descans o al bloc següent (com a molt un cop cada 3 s)
-				// el so, un cop per final (i no si fa més de 5 minuts que s'ha acabat: el dispositiu dormia)
-				if (queda !== null && queda <= 0 && queda > -5 * 60_000) {
-					const final = enMarxa ? "bloc " + enMarxa.startedAt : "descans " + pomodoro.breakEndsAt;
-					if (final !== sonatPer) { sonatPer = final; sona(enMarxa ? "acabat" : "ding"); }
+				// en arribar a zero, es demana l'estat al servidor (com a molt un cop cada 3 s): el bloc segueix sumant
+				// minuts, les crispetes es desen i, després del descans, comença el bloc següent
+				// una mica abans del final es demana l'estat, per no sonar si s'ha aturat o canviat des d'un altre lloc.
+				// Els pips comencen 2 segons abans que s'acabi el temps; el ding del descans, just al final
+				if (queda !== null && queda <= REVISA_MS && clauFinal() !== revisatPer) {
+					revisatPer = clauFinal();
+					revisant = true;
+					carrega().catch(() => {}).finally(() => { revisant = false; pinta(); programaAvis(); });
+				} else if (queda !== null && !revisant && queda <= (enMarxa ? PIPS_MS : 0) && queda > -RECENT_MS) {
+					sonaFinal(clauFinal(), enMarxa ? "acabat" : "ding");
 				}
 				pintaAccio();
+				const ara = pomodoro && enMarxa && $("pomodoro-estat").querySelector(".ara");
+				if (ara) ara.style.setProperty("--ple", Math.min(1, fet / pomodoro.blockMs).toFixed(3));
 				if (queda !== null && queda <= 0 && Date.now() - demanatEnAcabar > 3000) {
 					demanatEnAcabar = Date.now();
 					if (enMarxa && enMarxa.targetMs) crispetesFetes = { food: enMarxa.food, label: enMarxa.label, targetMs: enMarxa.targetMs };
@@ -2017,11 +2058,25 @@
 				$("accio-bloc").hidden = !segueix && !descans;
 				$("boto-segueix").hidden = !segueix;
 				$("boto-descans").hidden = !descans;
+				if (descans && $("boto-descans").dataset.descans !== String(pomodoro.breakMs > 0)) {
+					$("boto-descans").dataset.descans = String(pomodoro.breakMs > 0);
+					$("boto-descans").innerHTML = pomodoro.breakMs > 0 ? DESCANS + "<span>descans</span>" : PLAY + "<span>bloc següent</span>";
+				}
 				if (!segueix) return;
 				const min = Math.floor((Date.now() - segueix.since) / 60_000), text = "segueix escalfant" + (min > 0 ? " +" + min + " min" : "");
 				if ($("boto-segueix").textContent !== text) $("boto-segueix").innerHTML = PLAY + "<span>" + text + "</span>";
 			}
-			let avisFi = null;   // per pintar (i sonar) just quan s'acaba el temps, encara que la pàgina sigui en segon pla
+			let avisFi = null;   // per pintar (i sonar) just quan toca, encara que la pàgina sigui en segon pla
+			// el pròxim moment que compta: revisar l'estat, els pips o el final
+			// (en segon pla, els intervals van molt més lents; un sol temporitzador, no)
+			function programaAvis() {
+				clearTimeout(avisFi);
+				if ((enMarxa && enMarxa.pausedAt) || allargat()) return;
+				const fet = enMarxa ? Date.now() - enMarxa.startedAt - enMarxa.pausedMs : 0;
+				const queda = enMarxa && enMarxa.targetMs ? enMarxa.targetMs - fet : pomodoro ? (enMarxa ? pomodoro.blockMs - fet : pomodoro.breakEndsAt - Date.now()) : null;
+				const quan = queda === null ? undefined : [REVISA_MS, ...(enMarxa ? [PIPS_MS] : []), 0].find((ms) => queda > ms);
+				if (quan !== undefined) avisFi = setTimeout(() => { pinta(); programaAvis(); }, queda - quan + 20);
+			}
 			function atura() { clearInterval(tic); tic = null; clearTimeout(avisFi); }
 
 			function mostraEstat() {
@@ -2033,11 +2088,17 @@
 				// en pausa i al descans del pomodoro, el plat es queda al microones en blanc i negre
 				$("microones").classList.toggle("en-pausa", pausa || descans);
 				$("pomodoro-estat").hidden = !pomodoro;
-				// un quadret per bloc: plens els fets, mig ple el d'ara (al descans, cap de mig ple)
+				// un tomàquet per bloc: plens els fets; el d'ara l'omple pinta()
 				if (pomodoro) {
 					const que = descans ? "descans; després, bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks : "bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks;
-					$("pomodoro-estat").replaceChildren(...(descans ? ["descans "] : []), el("span", { className: "tira-blocs", title: que, role: "img", ariaLabel: que },
-						...Array.from({ length: pomodoro.blocks }, (_, n) => el("i", { className: n < pomodoro.done || (n === pomodoro.done && allargat()) ? "fet" : n === pomodoro.done && !descans ? "ara" : "" }))));
+					const tom = menjarDe("pomodoro");
+					$("pomodoro-estat").replaceChildren(...(descans ? ["descans"] : []), el("span", { className: "tira-blocs", title: que, role: "img", ariaLabel: que },
+						...Array.from({ length: pomodoro.blocks }, (_, n) => {
+							const i = el("i", { className: n < pomodoro.done ? "fet" : n === pomodoro.done && !descans ? "ara" : "" },
+								el("img", { src: tom.icona, alt: "" }), el("img", { src: tom.color, alt: "" }));
+							i.style.setProperty("--ple", n < pomodoro.done ? 1 : 0);
+							return i;
+						})));
 				}
 				// en pausa, el botó de pausa passa a ser el play que reprèn
 				$("boto-pausa").innerHTML = pausa ? PLAY : PAUSA;
@@ -2057,10 +2118,7 @@
 				if (actiu) $("etiqueta").value = enMarxa ? enMarxa.label : pomodoro.label;
 				mostraConfigPomodoro();
 				if ((enMarxa && !pausa) || descans || segueix) tic = setInterval(pinta, 250);
-				// (en segon pla, els intervals van molt més lents; un sol temporitzador, no)
-				const fet = enMarxa ? Date.now() - enMarxa.startedAt - enMarxa.pausedMs : 0;
-				const queda = pausa || allargat() ? null : enMarxa && enMarxa.targetMs ? enMarxa.targetMs - fet : pomodoro ? (enMarxa ? pomodoro.blockMs - fet : pomodoro.breakEndsAt - Date.now()) : null;
-				if (queda !== null && queda > 0) avisFi = setTimeout(pinta, queda + 50);
+				programaAvis();
 				pintaPreferit();
 				mostraComentariActiu();
 				pinta();
@@ -2388,19 +2446,26 @@
 				return tr;
 			}
 
-			// d'una sessió només es pot canviar l'etiqueta (també la dels seus blocs): la resta surt dels blocs
+			// d'una sessió es pot canviar l'etiqueta (també la dels seus blocs) i el temps de cada bloc
 			function filaEdicioSessio(t) {
 				const etiqueta = el("input", { value: t.label, maxLength: 100, placeholder: "etiqueta" });
-				const tr = el("tr", { className: "edicio" });
+				const blocs = t.fil.filter((p) => p.tipus === "bloc").map((p, i) => ({ id: p.id, ms: p.endedAt - p.startedAt,
+					camp: el("input", { className: "durada", value: duracio(p.endedAt - p.startedAt), title: "h:mm:ss", ariaLabel: "temps del bloc " + (i + 1),
+						disabled: typeof p.id !== "number" }) }));   // (un bloc que encara és només en aquest dispositiu)
+				const tr = el("tr", { className: "edicio de-sessio" });
 				const cancel = () => tr.replaceWith(filaNormal(t));
 				const desa = async () => {
 					error();
-					try { await canvia(t, "edit", { label: etiqueta.value }); await carrega(); }
+					// només els blocs que s'han tocat (els altres conserven el temps exacte)
+					const canviats = blocs.filter((b) => b.camp.value.trim() !== duracio(b.ms)).map((b) => ({ id: b.id, ms: llegeixDurada(b.camp.value) }));
+					if (canviats.some((b) => b.ms === null)) return error("El temps no és vàlid (h:mm:ss).");
+					try { await canvia(t, "edit", { label: etiqueta.value, blocks: canviats }); await carrega(); }
 					catch (err) { error(err.message); }
 				};
-				etiqueta.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
+				for (const i of [etiqueta, ...blocs.map((b) => b.camp)]) i.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
 				tr.append(tdPlat(t), td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
-					td("etiqueta", etiqueta), tdTemps(tempsDe(t)), td("accions", icona(SI, "desa", desa), icona(NO, "cancel·la", cancel)));
+					td("etiqueta", etiqueta), td("temps", ...blocs.map((b, i) => blocs.length > 1 ? el("label", { className: "temps-bloc" }, "bloc " + (i + 1), b.camp) : b.camp)),
+					td("accions", icona(SI, "desa", desa), icona(NO, "cancel·la", cancel)));
 				setTimeout(() => etiqueta.focus());
 				return tr;
 			}
@@ -2625,9 +2690,11 @@
 				const recent = quants ? estat.recent.slice(0, quants) : estat.recent;
 				cronosFiltrats = filtrats;
 				desaDesbloquejats(unlocked || []);
+				const abans = enMarxa, descansAbans = pomodoro;
 				enMarxa = running;
 				pomodoro = serie;
 				segueix = goOn;
+				sonaSiHaAcabat(abans, descansAbans);
 				if (!running && !serie) $("etiqueta").value = "";
 				mostraEstat();
 				mostraDarrer(last);
@@ -2712,10 +2779,10 @@
 			// En obrir la pàgina només es refresca si ja hi era (si l'havies tancat, no torna a sortir)
 			function actualitzaNotificacio() {
 				if (APP) return enviaGuio();
-				const clau = enMarxa ? enMarxa.id + (enMarxa.pausedAt ? "p" : "r") : pomodoro ? "descans" + pomodoro.done : "";
+				const clau = enMarxa ? enMarxa.id + (enMarxa.pausedAt ? "p" : "r") + (allargat() ? "+" : "") : pomodoro ? "descans" + pomodoro.done : "";
 				const primer = estatNotificat === null;
 				if (!primer && clau === estatNotificat) return;
-				// pomodoro: en passar d'un bloc al descans o al revés, la notificació avisa (amb so)
+				// pomodoro: quan un bloc arriba al seu temps (i segueix) o s'acaba el descans, la notificació avisa (amb so)
 				const canviPomodoro = !primer && !!pomodoro && /^\d+r$|^descans/.test(estatNotificat) && clau !== "" && estatNotificat !== "";
 				estatNotificat = clau;
 				// les crispetes s'han acabat soles: la notificació ho diu (amb so si no mires la pàgina)
@@ -3415,7 +3482,7 @@
 				await carrega().catch((err) => error(err.message));
 			};
 
-			// continuar el que s'ha acabat sol, i d'un bloc allargat al descans
+			// continuar les crispetes, i d'un bloc allargat al descans
 			for (const [id, ruta] of [["boto-segueix", "go-on"], ["boto-descans", "break"]]) $(id).onclick = async () => {
 				error();
 				$(id).disabled = true;
@@ -3423,7 +3490,6 @@
 				await carrega().catch((err) => error(err.message));
 				$(id).disabled = false;
 			};
-			$("boto-descans").innerHTML = DESCANS + "<span>descans</span>";
 
 			// desa l'etiqueta si es canvia mentre el cronòmetre corre
 			$("etiqueta").onchange = () => {

@@ -12,7 +12,7 @@ L'app és la mateixa web (`public/index.html`) dins d'una finestra pròpia (un *
 Una versió nova de la web ha de funcionar amb les apps ja instal·lades. Si mai no pot ser, s'apuja `VERSIO` a `Pagina.java` i `APP_MINIMA` a `index.html`: a qui tingui l'app vella li surt "actualitza l'app".
 
 ## Com funciona
-- **El guió.** La pàgina envia a l'app una llista de fases amb l'hora de cadascuna ("escalfant fins a les 10:25", "descans fins a les 10:30", "fet") amb el títol, els botons i el so. L'app les segueix sola, amb alarmes del sistema. No sap què és un pomodoro.
+- **El guió.** La pàgina envia a l'app una llista de fases amb l'hora de cadascuna ("escalfant fins a les 10:25", "a partir de les 10:25, temps de més") amb el títol, els botons i el so. L'app les segueix sola, amb alarmes del sistema. No sap què és un pomodoro. Amb l'app oberta sona la pàgina (els pips comencen 2 segons abans); tancada, la notificació, just al final.
 - **Els botons** es desen amb l'hora en què s'han premut i l'app obre la pàgina un moment, sense ensenyar-la, perquè ho faci. Si no pot, ho torna a provar quan hi ha connexió.
 - **Sense internet** (també a la web): `sw.js` desa la pàgina i `fora-linia.js` les dades. Cada canvi es desa amb un identificador i l'hora, i s'envia a `POST /app/api/timers/sync`, que el repeteix com si hagués arribat a la seva hora (`sincro.ts`). Un identificador que ja ha arribat no es torna a fer mai.
 - **Dos plats alhora** (un al mòbil sense connexió i un altre a l'ordinador): continua el del servidor i el del mòbil es desa com a acabat. No es perd temps de cap dels dos.

@@ -134,10 +134,21 @@ test("mil sèries d'accions a l'atzar: el mòbil i el servidor coincideixen", as
   }
 });
 
-test("el guió de la notificació: fases, sons i botons d'un pomodoro", () => {
-  const e = F.repeteix({}, [acc("start", T0, { food: "pomodoro", label: "x", pomodoro: { blocks: 2, minutes: 25, breakMinutes: 5 } })], T0);
-  const g = F.guio(e, T0 + MIN);
-  expect(g.map((f: any) => [f.des - T0, f.so, f.rellotge, f.canal])).toEqual([[MIN, null, "avall", "marxa"], [25 * MIN, "acabat", "avall", "final"], [30 * MIN, "ding", "avall", "final"], [55 * MIN, "acabat", null, "final"]]);
-  expect(g[1].botons.map((b: any) => b.text)).toEqual(["segueix escalfant", "atura"]);
-  expect(g[3].fixa).toBe(false);
+test("el guió de la notificació: el bloc arriba al seu temps, sona i segueix; després del descans, el bloc següent", () => {
+  const s = acc("start", T0, { food: "pomodoro", label: "x", pomodoro: { blocks: 2, minutes: 25, breakMinutes: 5 } }), clau = "u" + s.uid;
+  const fases = (cua: any[], ara: number) => F.guio(F.repeteix({}, cua, ara), ara).map((f: any) => [f.des - T0, f.so, f.rellotge, f.botons.map((b: any) => b.text).join(" ")]);
+  expect(fases([s], T0 + MIN)).toEqual([[MIN, null, "avall", "pausa atura"], [25 * MIN, "acabat", "amunt", "pausa descans atura"]]);
+  expect(fases([s, acc("break", T0 + 27 * MIN, { clau })], T0 + 27 * MIN)).toEqual([[27 * MIN, null, "avall", "atura"], [32 * MIN, "ding", "avall", "pausa atura"], [57 * MIN, "acabat", "amunt", "pausa atura"]]);
+});
+
+test("corregir sense connexió el temps d'un bloc: el dispositiu i el servidor el sumen igual", async () => {
+  const id = await nouCompte(), s = acc("start", T0, { food: "pomodoro", pomodoro: { blocks: 1, minutes: 25, breakMinutes: 0 } });
+  envia(id, [s, acc("stop", T0 + 30 * MIN, { clau: "u" + s.uid })], T0 + 30 * MIN);
+  const b = plats(id)[0], ruta = `/api/sessions/${b.sessioId}/edit`;
+  const t = { id: b.sessioId, sessio: 1, label: "", food: "pomodoro", startedAt: T0, endedAt: b.endedAt, ms: 30 * MIN, fil: [{ id: b.id, tipus: "bloc", startedAt: T0, endedAt: b.endedAt }] };
+  const canvi = acc("item", T0 + 40 * MIN, { ruta, cos: { label: "nou", blocks: [{ id: b.id, ms: 20 * MIN }] } });
+  const r = F.aplica({ running: null, pomodoro: null, goOn: null, recent: [t], last: t, total: 1, totalMs: 30 * MIN }, [{ id: b.id, sessioId: b.sessioId, label: "", startedAt: T0, endedAt: b.endedAt }], [canvi], T0 + 40 * MIN);
+  expect([r.dades.recent[0].ms, r.dades.recent[0].label, r.dades.last.ms, r.dades.totalMs, r.tots[0].endedAt - T0]).toEqual([20 * MIN, "nou", 20 * MIN, 20 * MIN, 20 * MIN]);
+  const servidor = envia(id, [canvi], T0 + 41 * MIN).data.resultats[0].data;
+  expect([servidor.ms, servidor.label]).toEqual([20 * MIN, "nou"]);
 });

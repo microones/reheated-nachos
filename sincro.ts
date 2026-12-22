@@ -46,11 +46,15 @@ type Fila = Record<string, string | number | null>;
 const q = {
   seen: db.query<{ clau: string | null }, [string, string]>("SELECT clau FROM accio WHERE userId = ? AND uid = ?"),
   save: db.query<null, [string, string, string | null, number]>("INSERT INTO accio (userId, uid, clau, at) VALUES (?, ?, ?, ?)"),
-  running: db.query<{ id: number; startedAt: number; pausedAt: number | null; pausedMs: number }, [string]>("SELECT id, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
-  ended: db.query<{ timerId: number; startedAt: number; lengthMs: number; at: number; sessioId: number | null }, [string]>(
-    "SELECT a.timerId, a.startedAt, a.lengthMs, a.at, t.sessioId FROM acabat a JOIN timer t ON t.id = a.timerId AND t.startedAt = a.startedAt AND t.endedAt = a.startedAt + a.lengthMs WHERE a.userId = ?"),
+  running: db.query<{ id: number; startedAt: number; pausedAt: number | null; pausedMs: number; overMs: number | null }, [string]>("SELECT id, startedAt, pausedAt, pausedMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+  ended: db.query<{ timerId: number; startedAt: number; lengthMs: number; at: number }, [string]>(
+    "SELECT a.timerId, a.startedAt, a.lengthMs, a.at FROM acabat a JOIN timer t ON t.id = a.timerId AND t.sessioId IS NULL AND t.startedAt = a.startedAt AND t.endedAt = a.startedAt + a.lengthMs WHERE a.userId = ?"),
   reopen: db.query<null, [number, number]>("UPDATE timer SET endedAt = NULL, pausedAt = NULL, pausedMs = ?, overMs = NULL WHERE id = ?"),
   forget: db.query<null, [string]>("DELETE FROM acabat WHERE userId = ?"),
+  breakUntil: db.query<{ id: number }, [number, number]>("SELECT id FROM descans WHERE sessioId = ? AND endedAt = ?"),
+  remove: db.query<null, [number]>("DELETE FROM timer WHERE id = ?"),
+  backToBreak: db.query<null, [number, string]>("UPDATE pomodoro SET breakEndsAt = ? WHERE userId = ?"),
+  notOver: db.query<null, [number]>("UPDATE timer SET overMs = NULL WHERE id = ?"),
 };
 
 // el plat que hi ha en marxa (o al descans), o null
@@ -62,48 +66,28 @@ export function clauActiva(userId: string): string | null {
 }
 
 // ---- tornar enrere: el servidor ja ha fet avançar el plat (l'han mirat) més enllà del moment de l'acció ----
-// Per exemple: es va posar en pausa sense connexió al minut 10 d'un bloc de 25 i, quan arriba, el servidor
-// ja l'ha donat per acabat. Es desfà el que s'ha fet sol després de `at`; mai el que ha aturat algú.
+// Per exemple: les crispetes es van posar en pausa sense connexió al minut 3 de 5 i, quan arriba, el servidor
+// ja les ha donat per acabades. Es desfà el que s'ha fet sol després de `at`; mai el que ha fet algú.
 function rewind(userId: string, clau: string, at: number) {
-  const id = Number(clau.slice(1)), e = q.ended.get(userId);
+  const id = Number(clau.slice(1));
   if (clau[0] === "t") {
-    if (e && e.sessioId === null && e.timerId === id && at < e.at) {
+    const e = q.ended.get(userId);
+    if (e && e.timerId === id && at < e.at) {
       q.reopen.run(e.at - e.startedAt - e.lengthMs, id);
       q.forget.run(userId);
     }
     return;
   }
-  const p = planOf(userId);
-  if (p ? p.sessioId !== id : e?.sessioId !== id) return;
-  type Pas = { id: number; startedAt: number; endedAt: number | null };
-  const last = db.query<Pas, [number]>("SELECT id, startedAt, endedAt FROM timer WHERE sessioId = ? ORDER BY startedAt DESC LIMIT 1").get(id);
-  const lastBreak = db.query<Pas, [number]>("SELECT id, startedAt, endedAt FROM descans WHERE sessioId = ? ORDER BY startedAt DESC LIMIT 1").get(id);
-  // ja és on toca: res del que hi ha no ha començat ni acabat després de l'acció
-  const endOfLast = last && last.endedAt !== null ? (lastBreak && lastBreak.startedAt >= last.startedAt ? lastBreak.startedAt : e?.timerId === last.id ? e.at : null) : null;
-  if ((!last || last.startedAt <= at) && (endOfLast === null || endOfLast <= at)) return;
-  const s = db.query<Fila, [number]>("SELECT * FROM sessio WHERE id = ?").get(id)!;
-  // quan s'acaba cada bloc al rellotge: on comença el descans o el bloc següent
-  const blocs = db.query<Pas, [number]>("SELECT id, startedAt, endedAt FROM timer WHERE sessioId = ? ORDER BY startedAt").all(id);
-  const breaks = db.query<Pas, [number]>("SELECT id, startedAt, endedAt FROM descans WHERE sessioId = ? ORDER BY startedAt").all(id);
-  const keep = blocs.filter((b, i) => i === 0 || b.startedAt <= at), current = keep.at(-1)!;
-  const next = blocs[keep.length];
-  const clockEnd = breaks.find((b) => b.startedAt >= current.startedAt)?.startedAt ?? next?.startedAt ?? (e?.timerId === current.id ? e.at : null);
-  for (const b of blocs.slice(keep.length)) db.query("DELETE FROM timer WHERE id = ?").run(b.id);
-  let done = keep.length - 1, breakEndsAt: number | null = null;
-  if (current.endedAt !== null && clockEnd !== null && at < clockEnd) {
-    q.reopen.run(Math.max(0, clockEnd - current.startedAt - (current.endedAt - current.startedAt)), current.id);
-    db.query("DELETE FROM descans WHERE sessioId = ? AND startedAt >= ?").run(id, clockEnd);
-    q.forget.run(userId);
-  } else if (current.endedAt !== null) {
-    // al descans que ve després d'aquest bloc
-    done = keep.length;
-    breakEndsAt = breaks.find((b) => b.startedAt >= current.startedAt)?.endedAt ?? null;
-    db.query("DELETE FROM descans WHERE sessioId = ? AND startedAt > ?").run(id, at);
-    if (clockEnd !== null) db.query("INSERT OR REPLACE INTO acabat (userId, timerId, startedAt, lengthMs, at) VALUES (?, ?, ?, ?, ?)")
-      .run(userId, current.id, current.startedAt, current.endedAt - current.startedAt, clockEnd);
+  const p = planOf(userId), r = q.running.get(userId);
+  if (!p || !r || p.sessioId !== id) return;
+  if (r.startedAt > at) {
+    // el bloc va començar sol en acabar-se el descans, i encara no s'havia acabat
+    if (!q.breakUntil.get(id, r.startedAt)) return;
+    q.remove.run(r.id);
+    q.backToBreak.run(r.startedAt, userId);
   }
-  db.query("INSERT OR REPLACE INTO pomodoro (userId, blocks, blockMs, breakMs, done, label, food, breakEndsAt, sessioId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(userId, s.blocks!, s.blockMs!, s.breakMs!, done, s.label!, s.food!, breakEndsAt, id);
+  // el bloc encara no havia arribat al seu temps
+  else if (r.overMs !== null && at < r.startedAt + r.pausedMs + p.blockMs) q.notOver.run(r.id);
 }
 
 // ---- un plat en marxa d'un altre dispositiu s'aparta mentre es repeteixen les accions, i després torna on era ----
