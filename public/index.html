@@ -389,7 +389,10 @@
 				.llista-amics .estat { flex-basis: 100%; margin-left: 0; text-align: left; }
 				.llista-amics .correu { display: none; }   /* surt al perfil */
 			}
-			.inicial { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--text); box-sizing: border-box; background: var(--fons); color: var(--gris); line-height: 1; text-transform: uppercase; }
+			.inicial { position: relative; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--text); box-sizing: border-box; background: var(--fons); color: var(--text); font-weight: bold; line-height: 1; text-transform: uppercase; overflow: hidden; }
+			/* el natxo gira sobre el centre del triangle, que és on va la lletra */
+			.inicial img { position: absolute; width: 90%; height: auto; left: 6.8%; top: -0.3%; transform-origin: 48% 60.7%; }
+			.inicial span { position: relative; }
 			/* "en directe": un quadret vermell que emet ones, com el microones */
 			.en-directe { position: relative; display: inline-block; width: 0.45em; height: 0.45em; margin: 0 0.75em 0.12em 0.3em; background: var(--tema); vertical-align: middle; }
 			.en-directe::before, .en-directe::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--tema); animation: ona 2s ease-out infinite; }
@@ -1536,7 +1539,7 @@
 					const mida = 32;
 					const imatge = u.avatar
 						? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(u.id) + "?v=" + u.avatar, alt: "", width: mida, height: mida })
-						: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...(u.name || u.email).trim()][0] || "?");
+						: inicialDe(u.id, u.name || u.email, mida);
 					const dades = () => el("span", { className: "dades-usuari" },
 						el("span", { className: "nom-usuari" }, u.name || u.email, ...marques),
 						el("span", { className: "correu-usuari" }, u.email + " | " + u.plats + (u.plats === 1 ? " plat" : " plats") + " | " +
@@ -3176,13 +3179,22 @@
 			}
 
 
+			// qui no té foto: la inicial dins d'un natxo (del color del tema), girat diferent per a cada persona
+			// (surt del seu id: sempre és el mateix, i tothom el veu igual)
+			function inicialDe(id, nom, mida) {
+				let h = 0;
+				for (const c of id) h = (h * 31 + c.codePointAt(0)) >>> 0;
+				const natxo = el("img", { src: srcIcona("natxo.svg"), alt: "", style: `transform: rotate(${(h % 24) * 15}deg) scaleX(${(h >> 8) % 2 ? -1 : 1})` });
+				natxo.dataset.icona = "natxo.svg";
+				return el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px;font-size:${Math.round(mida * 0.36)}px` }, natxo, el("span", {}, [...nom.trim()][0] || "?"));
+			}
 			// una fila de la llista d'amics: foto (o la inicial, perquè tots els noms quedin alineats),
 			// amb el fum a sobre si escalfa ara mateix; el nom (enllaç al perfil), l'estat i, si cal, el correu
 			function filaAmic(f, ambCorreu) {
 				const mida = 36;
 				const img = f.avatar
 					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(f.id) + "?v=" + f.avatar, alt: "", width: mida, height: mida })
-					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...nomDe(f).trim()][0] || "?");
+					: inicialDe(f.id, nomDe(f), mida);
 				const quadre = el("span", { className: "amb-foto" }, img, ...(f.live ? [imgFum()] : []));
 				const estat = f.live ? estatViu(f.live) : el("span", { className: "gris" }, f.weekMs ? hm(f.weekMs) + " aquesta setmana" : "");
 				estat.classList.add("estat");
@@ -3401,7 +3413,7 @@
 				const mida = 36;
 				const img = p.avatar
 					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(p.id) + "?v=" + p.avatar, alt: "", width: mida, height: mida })
-					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...nomDe(p).trim()][0] || "?");
+					: inicialDe(p.id, nomDe(p), mida);
 				const li = el("li");
 				const pinta = () => {
 					const accio = accioRelacio(p, pinta), afegir = p.relation === "cap";   // el botó, a la dreta de tot (també al mòbil)
