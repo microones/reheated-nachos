@@ -1,7 +1,7 @@
 import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
 import { banIpByHand, check, clearMailConfig, ipOf, isBanned, logoFile, mailConfig, markSeen, modelMessage, overview, render, sendTest, setMailConfig, unbanIp, type Action } from "./correu";
 import { avatarApi, avatarImage, friendsApi, settingsApi } from "./social";
-import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries, stepsOf, tidySessions } from "./pomodoro";
+import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, canGoOn, endSeries, forgetEnded, goOn, planOf, readPlan, relabelSeries, startSeries, stepsOf, takeBreak, tidySessions } from "./pomodoro";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
@@ -44,7 +44,7 @@ type Timer = { id: number; label: string; startedAt: number; endedAt: number | n
 type Finished = Timer & { food: string; comment: string; rating: number | null };
 const MAX_COMMENT = 20_000;
 // the running timer also carries its pause state
-type Running = Timer & { food?: string; pausedAt: number | null; pausedMs: number; comment?: string; targetMs?: number | null };
+type Running = Timer & { food?: string; pausedAt: number | null; pausedMs: number; comment?: string; targetMs?: number | null; overMs?: number | null };
 
 // ---- the list of finished timers ("tots els plats"): sortable by column and filterable ----
 // The SQL is always put together from the fixed fragments below; every value the user sends is
@@ -166,7 +166,7 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
 
 const q = {
   running: db.query<Running, [string]>(
-    "SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, comment, targetMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+    "SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, comment, targetMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   all: db.query<{ label: string; food: string; startedAt: number; endedAt: number }, [string]>(
     "SELECT label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   // the latest finished item (the "darrer plat escalfat" box), whatever order the list is in
@@ -504,7 +504,7 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const sum = db.query<{ n: number; ms: number | null }, (string | number)[]>(
       `SELECT COUNT(*) AS n, SUM(ms) AS ms FROM ${ITEMS} ${where}`).get(...args);
     const last = q.last.get(userId);
-    return json({ running: q.running.get(userId), pomodoro: pomodoro(), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
+    return json({ running: q.running.get(userId), pomodoro: pomodoro(), goOn: canGoOn(userId), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
       unlocked: unlockedOf.all(userId).map((u) => u.food) });
   }
   if (req.method === "POST" && path === "/api/timers/start") {
@@ -518,19 +518,30 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     if (food === POPCORN_FOOD) {
       const ms = readMinutes(body.minutes);
       if (typeof ms === "string") return json({ error: ms }, 400);
+      forgetEnded(userId);
       return json(startPopcorn(userId, cleanLabel(label), food, ms), 201);
     }
-    if (food !== POMODORO_FOOD) return json(q.start.get(userId, cleanLabel(label), food, Date.now()), 201);
+    if (food !== POMODORO_FOOD) { forgetEnded(userId); return json(q.start.get(userId, cleanLabel(label), food, Date.now()), 201); }
     const plan = readPlan(body.pomodoro);
     if (typeof plan === "string") return json({ error: plan }, 400);
+    forgetEnded(userId);
     const t = startSeries(userId, plan, cleanLabel(label), food);
     return json({ ...t, pomodoro: pomodoro() }, 201);
+  }
+  // "segueix escalfant": the block (or the popcorn) that has just ended goes on, and the time since then counts
+  if (req.method === "POST" && path === "/api/timers/go-on") {
+    return goOn(userId) ? json({ running: q.running.get(userId), pomodoro: pomodoro() }) : json({ error: "Aquest plat ja no es pot continuar" }, 409);
+  }
+  // from an extended block to its break
+  if (req.method === "POST" && path === "/api/timers/break") {
+    return takeBreak(userId) ? json({ pomodoro: pomodoro() }) : json({ error: "Ara no toca cap descans" }, 409);
   }
   if (req.method === "POST" && path === "/api/timers/stop") {
     const { label } = await readBody(req);
     // stopping a pomodoro ends the whole series (the blocks already done stay saved)
     const series = pomodoro();
     if (series) endSeries(userId);
+    if (series || q.running.get(userId)) forgetEnded(userId);
     // under MIN_MS of time worked (pauses don't count), the timer isn't kept
     const r = q.running.get(userId);
     if (!r && series) { tidySessions(userId); return json({ seriesEnded: true }); }

@@ -33,6 +33,7 @@ async function mostra(crono, nomesSiHiEs, avisa) {
 	if (crono.fetes) {
 		await self.registration.showNotification(plat + " fetes" + (crono.label ? " | " + crono.label : ""), {
 			...comuns, requireInteraction: false, body: temps(crono.targetMs), data: { crono },
+			actions: [{ action: "segueix", title: "segueix escalfant" }],
 		});
 		return;
 	}
@@ -43,14 +44,17 @@ async function mostra(crono, nomesSiHiEs, avisa) {
 			body: "el bloc " + (p.done + 1) + " de " + p.blocks + " comença a les " + hora(p.breakEndsAt),
 			timestamp: p.breakEndsAt,
 			data: { crono },
-			actions: [{ action: "atura", title: "atura" }],
+			actions: [{ action: "segueix", title: "segueix escalfant" }, { action: "atura", title: "atura" }],
 		});
 		return;
 	}
 	const pausat = !!crono.pausedAt;
 	const fet = (crono.pausedAt ?? Date.now()) - crono.startedAt - crono.pausedMs;
 	// pomodoro: quin bloc és i quant en queda
-	const cos = crono.targetMs
+	// allargat: ja ha passat del temps que tenia
+	const cos = crono.overMs != null
+		? (p ? "bloc " + (p.done + 1) + " de " + p.blocks + " | " : "") + (pausat ? "en pausa, " : "") + temps(fet) + " (+" + temps(Math.max(0, fet - crono.overMs)) + ")"
+		: crono.targetMs
 		? (pausat ? "en pausa, " : "") + "en queden " + temps(Math.max(0, crono.targetMs - fet) + 59_999)
 		: p
 		? "bloc " + (p.done + 1) + " de " + p.blocks + " | " + (pausat ? "en pausa, " : "") + "en queden " + temps(Math.max(0, p.blockMs - fet) + 59_999)
@@ -79,7 +83,7 @@ async function avisaPagines() {
 self.addEventListener("notificationclick", (e) => {
 	const n = e.notification;
 	e.waitUntil((async () => {
-		const ruta = { pausa: "api/timers/pause", continua: "api/timers/resume", atura: "api/timers/stop" }[e.action];
+		const ruta = { pausa: "api/timers/pause", continua: "api/timers/resume", atura: "api/timers/stop", segueix: "api/timers/go-on" }[e.action];
 		if (!ruta) {
 			// tocar la notificació obre l'app (o la porta al davant si ja és oberta)
 			n.close();
