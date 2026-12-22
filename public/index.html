@@ -228,16 +228,23 @@
 			#tria-aparenca button { padding: 0.3em 0.8em; color: var(--gris); border-color: var(--gris-mig); }
 			#tria-aparenca button + button { border-left: 0; }
 			#tria-aparenca button[aria-pressed="true"] { background: var(--text); color: var(--fons); border-color: var(--text); }
-			#tria-grafiques { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4em; margin: 0.3em 0 0.8em; }
-			#tria-grafiques button { padding: 0.3em 0.7em; color: var(--gris); border-color: var(--gris-mig); }
-			#tria-grafiques button[aria-pressed="true"] { background: var(--text); color: var(--fons); border-color: var(--text); }
+			#tria-grafiques label { display: inline-flex; align-items: center; gap: 0.5em; }
+			#tria-grafiques label input { margin: 0; }
+			#tria-grafiques svg { width: 24px; height: 24px; flex: none; }
+			/* el gat tutorial: el que diu, en una caixa amb la punta cap avall, cap al que explica */
+			.diu-gat { position: relative; width: fit-content; max-width: 22em; margin: 0.6em auto 1em; padding: 0.5em 0.9em; border: 1px solid var(--text); text-align: center; }
+			.diu-gat[hidden] { display: none; }
+			.diu-gat::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: var(--fons); border: solid var(--text); border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg); }
 			.pestanyes button { flex: 1; padding: 0.3em 0.4em; }
 			.pestanyes button + button { border-left: 0; }
 			.pestanyes button[aria-pressed="true"] { background: var(--text); color: var(--fons); }
 			tr.total td { font-weight: bold; }
 			.navega { display: flex; justify-content: space-between; align-items: center; gap: 0.8em; margin: 0 0 0.6em; }
 			.navega #periode { align-self: center; }
-			.navega button.quadrat { padding: 0 0.8em; min-height: 2.1em; }
+			.navega button { display: inline-flex; align-items: center; gap: 0.4em; padding: 0 0.7em; min-height: 2.1em; }
+			.navega svg { width: 16px; height: 16px; flex: none; }
+			/* al mòbil, el període a dalt i els dos botons a sota, cadascun a mitja amplada */
+			@media (max-width: 600px) { .navega { flex-wrap: wrap; gap: 0.5em; } .navega #periode { order: -1; flex-basis: 100%; text-align: center; } .navega button { flex: 1; justify-content: center; } }
 			.navega button:disabled { color: var(--gris-mig); border-color: var(--gris-mig); background: var(--fons); cursor: default; }
 			h1 { margin-top: 1.4em; }
 			/* el fum dels natxos, en vermell, sobre la paraula "reheated" */
@@ -668,6 +675,8 @@
 			.llegenda i.ratlla { width: 12px; height: 2px; }
 			/* les files de la taula d'etiquetes trien què es veu a les gràfiques */
 			tr.triable { cursor: pointer; }
+			/* el quadradet, del color que l'etiqueta té a les barres: la taula en fa de llegenda */
+			tr.triable td:first-child::before { content: ""; display: inline-block; box-sizing: border-box; width: 0.7em; height: 0.7em; margin-right: 0.6em; background: var(--quadre, transparent); border: 1px solid var(--vora, var(--text)); }
 			tr.triable:hover td { background: var(--gris-fons); }
 			tr.triable:focus { outline: none; }
 			tr.triable:focus-visible td { outline: 1px solid var(--text); outline-offset: -1px; }
@@ -688,8 +697,15 @@
 				line-height: 1.4;
 				text-align: left;
 				white-space: nowrap;
+				box-sizing: border-box;
+				max-width: 100%;
 			}
 			.bafarada .valor { font-weight: bold; }
+			.bafarada > .gris:not(.etiqueta-bafarada) { white-space: normal; }
+			#mes-estadistiques[hidden] { display: none; }
+			.bafarada .etiqueta-bafarada i { display: inline-block; box-sizing: border-box; width: 0.7em; height: 0.7em; margin-right: 0.45em; border: 1px solid; }
+			.bafarada .etiqueta-bafarada { display: flex; justify-content: space-between; gap: 1em; font-variant-numeric: tabular-nums; }
+			.bafarada .etiqueta-bafarada span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 			.bafarada .plat-bafarada { display: flex; align-items: center; gap: 0.35em; }
 			.bafarada .plat-bafarada img { width: 1.6em; height: 1.6em; }
 			/* quesitos: un per fila, el quesito petit a l'esquerra i la llegenda a la dreta, amb tot l'ample */
@@ -1021,9 +1037,9 @@
 					<button type="button" data-vista="dia">dia</button><button type="button" data-vista="setmana">setmana</button><button type="button" data-vista="mes">mes</button><button type="button" data-vista="any">any</button><button type="button" data-vista="sempre">tot</button>
 				</p>
 				<p class="navega">
-					<button type="button" class="quadrat" id="anterior" aria-label="anterior" title="anterior">&lt;</button>
+					<button type="button" id="anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg>anterior</button>
 					<span id="periode"></span>
-					<button type="button" class="quadrat" id="seguent" aria-label="següent" title="següent">&gt;</button>
+					<button type="button" id="seguent">següent<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15.5M13.5 6l6 6-6 6"/></svg></button>
 				</p>
 				<!-- (1) el període triat comparat amb l'anterior, i (3) el resum de la diferència -->
 				<div class="grafica" id="bloc-temps">
@@ -1057,6 +1073,8 @@
 						<ul class="llegenda-quesito" id="llegenda-etiquetes"></ul>
 					</div>
 				</div>
+				<!-- les gràfiques que no es veuen s'afegeixen a la configuració -->
+				<a class="caixa" id="mes-estadistiques" href="configuracio#grafiques" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>més estadístiques</span><span class="fletxa">›</span></a>
 			</div>
 			</div></div>
 
@@ -1153,8 +1171,10 @@
 				</div>
 			</div>
 			<input type="file" id="tria-foto" accept="image/*" hidden>
-			<h3>gràfiques</h3>
-			<p id="tria-grafiques"></p>
+			<h3 id="titol-grafiques">estadístiques que es veuen</h3>
+			<!-- el gat tutorial (quan hi hagi el dibuix, aquí): només si s'hi arriba amb "més estadístiques" -->
+			<p class="diu-gat" id="gat-grafiques" role="status" hidden><strong>actually!</strong> aquí pots afegir més tipus d'estadístiques.</p>
+			<div class="opcions" id="tria-grafiques"></div>
 			<h3>què veuen els teus amics</h3>
 			<div class="opcions">
 				<p><label><input type="checkbox" id="comparteix-estad">les teves estadístiques</label></p>
@@ -2830,7 +2850,7 @@
 					const ini = dilluns(avui); ini.setDate(ini.getDate() + 7 * d);
 					const fi = new Date(ini); fi.setDate(fi.getDate() + 7);
 					const dg = new Date(fi); dg.setDate(dg.getDate() - 1);
-					const nom = "setmana del " + ini.toLocaleDateString("ca", { day: "numeric", month: "short" }) + " al " + dg.toLocaleDateString("ca", { day: "numeric", month: "short", year: "numeric" });
+					const nom = "setmana del " + (ini.getMonth() === dg.getMonth() ? ini.getDate() : ini.toLocaleDateString("ca", { day: "numeric", month: "short" })) + " al " + dg.toLocaleDateString("ca", { day: "numeric", month: "short", year: "numeric" });
 					return [ini, fi, nom];
 				}
 				if (vista === "mes") {
@@ -2897,9 +2917,16 @@
 					else triada = null;
 				}
 				// cada fila és un botó: tria l'etiqueta que es veu a les gràfiques (TOTAL = totes)
+				// (i el quadradet, el color que té a les barres; amb una de triada, ella en el color del tema i la resta en gris)
+				const colors = colorsEtiquetes(ini, fi);
 				const fila = (clau, cls, nom, ms, nomCls) => {
 					const tr = el("tr", { className: "triable" + (cls ? " " + cls : ""), tabIndex: 0, role: "button" });
 					tr.ariaPressed = String(clau === triada);
+					if (clau !== null) {
+						const color = triada === null ? colors.get(clau) ?? COLOR_ACTUAL : clau === triada ? COLOR_ACTUAL : COLOR_RESTA;
+						tr.style.setProperty("--quadre", color);
+						tr.style.setProperty("--vora", voraDe(color));
+					}
 					tr.append(td(nomCls || "", nom), td("temps" + (ms ? "" : " gris"), ms ? hm(ms) : "—"));
 					const tria = () => { triada = clau; mostraEstadistiques(); };
 					tr.onclick = tria;
@@ -2910,9 +2937,9 @@
 					.map(([k, e]) => fila(k, "", e.nom, e.ms, k === "" ? "gris" : ""));
 				$("estad-taula").replaceChildren(fila(null, "total", "TOTAL", total), ...files);
 				const nomTriada = triada === null ? null : per.get(triada).nom;
-				// les gràfiques que s'han triat a la configuració (per defecte, totes)
+				// les gràfiques que s'han triat a la configuració (per defecte, sense els quesitos)
 				const amaga = (id, si) => { $("bloc-" + id).hidden = si; return !si; };
-				if (amaga("temps", graficaAmagada("temps"))) { pintaComparacio(ini, fi, nom, nomTriada); pintaResum(ini, fi, nomTriada); }
+				if (amaga("temps", graficaAmagada("temps"))) { pintaComparacio(ini, fi, nom, nomTriada, colors); pintaResum(ini, fi, nomTriada); }
 				const plats = amaga("plats", graficaAmagada("plats"));
 				// amb una etiqueta triada, el repartiment entre etiquetes no diu res: no surt
 				const etiquetes = amaga("etiquetes", graficaAmagada("etiquetes") || (!!mirant && !mirant.shareLabels) || triada !== null);
@@ -2920,6 +2947,7 @@
 				if (plats) pintaQuesitoPlats(ini, fi, nomTriada);
 				if (etiquetes) pintaQuesitoEtiquetes(ini, fi);
 				// a "sempre", el mapa de calor és el d'aquest any
+				$("mes-estadistiques").hidden = !!mirant || esDemo() || !grafiquesAmagades.size;
 				if (amaga("calendari", graficaAmagada("calendari"))) pintaCalor(vista === "sempre" ? new Date().getFullYear() : ini.getFullYear(), nomTriada);
 			}
 
@@ -2954,13 +2982,32 @@
 			}
 			// minuts de cada franja: [totes les etiquetes, només la triada]. Per hores, cada sessió es
 			// reparteix entre les hores que ocupa; per dies i mesos compta on comença, com la taula
+			const msFranja = (t, a, b) => vista === "dia"
+				? Math.max(0, Math.min(t.endedAt, b.getTime()) - Math.max(t.startedAt, a.getTime()))
+				: t.startedAt >= a.getTime() && t.startedAt < b.getTime() ? t.endedAt - t.startedAt : 0;
+			// les etiquetes d'una franja, de més a menys temps: [[nom, minuts], ...] (les que no en tenen no hi són)
+			function etiquetesFranja(a, b) {
+				const per = new Map();
+				for (const t of cronos()) {
+					const ms = msFranja(t, a, b), k = clauEtiqueta(t);
+					if (ms && k) per.set(k, [t.label.trim(), (per.get(k)?.[1] ?? 0) + ms / 60000, k]);
+				}
+				return [...per.values()].sort((x, y) => y[1] - x[1]);
+			}
+			// una barra a trossos: [[color, minuts], ...] en l'ordre del quesito (les juntes a "altres", un sol tros)
+			function trossosFranja([a, b], colors) {
+				const per = new Map([...colors.values()].map((c) => [c, 0]));
+				for (const t of cronos()) {
+					const ms = msFranja(t, a, b), c = colors.get(clauEtiqueta(t)) ?? colorAltres();
+					if (ms) per.set(c, (per.get(c) ?? 0) + ms / 60000);
+				}
+				return [...per].filter((x) => x[1] > 0);
+			}
 			function minutsPerFranja(fr) {
 				return fr.map(([a, b]) => {
 					let tot = 0, sel = 0;
 					for (const t of cronos()) {
-						const ms = vista === "dia"
-							? Math.max(0, Math.min(t.endedAt, b.getTime()) - Math.max(t.startedAt, a.getTime()))
-							: t.startedAt >= a.getTime() && t.startedAt < b.getTime() ? t.endedAt - t.startedAt : 0;
+						const ms = msFranja(t, a, b);
 						tot += ms;
 						if (compta(t)) sel += ms;
 					}
@@ -2996,7 +3043,7 @@
 			function mostraBafarada(caixa, x, y, linies) {
 				let b = caixa.querySelector(".bafarada");
 				if (!b) { b = el("div", { className: "bafarada", role: "status" }); caixa.append(b); }
-				b.replaceChildren(...linies.map(([text, cls]) => el("div", cls ? { className: cls } : {}, text)));
+				b.replaceChildren(...linies.map(([text, cls]) => el("div", cls ? { className: cls } : {}, ...[text].flat())));
 				b.hidden = false;
 				// a sobre de la gràfica (fora del dibuix), alineada amb el que s'assenyala: així no tapa res de la gràfica
 				const w = caixa.clientWidth, bw = b.offsetWidth;
@@ -3035,9 +3082,10 @@
 			});
 			const clau = (color, text, ratlla) => el("span", { className: "clau" }, el("i", { className: ratlla ? "ratlla" : "", style: "background:" + color }), text);
 
-			// el període triat: una barra per franja. Amb una etiqueta triada, la seva part en vermell
-			// a baix i la resta en gris a sobre; el període anterior, una ratlleta negra a la seva altura
-			function pintaComparacio(ini, fi, nom, nomTriada) {
+			// el període triat: una barra per franja, desglossada per etiquetes (cadascuna amb el color del quesito, i la
+			// que té més temps a baix). Amb una etiqueta triada, la seva part en vermell a baix i la resta en gris a sobre; el període anterior, una ratlleta negra a la seva altura
+			function pintaComparacio(ini, fi, nom, nomTriada, colors) {
+				const desglossa = !nomTriada && colors.size > 0;
 				// "aquesta setmana" només si és l'actual; si no, el nom del període ("2025", "novembre del 2025"...)
 				const nomActual = despl === 0 ? NOMS_ACTUAL[vista] : nom;
 				const anterior = periode(despl - 1);   // null a "sempre"
@@ -3075,7 +3123,16 @@
 						const yTop = yDe(tot), yBase = sel > 0 ? yDe(sel) - 2 : dalt + H;
 						if (yBase - yTop > 0.5) svg.append(barra(x, yTop, wb, yBase - yTop, COLOR_RESTA));
 					}
-					if (sel > 0) svg.append(barra(x, yDe(sel), wb, dalt + H - yDe(sel), COLOR_ACTUAL));
+					if (desglossa) {
+						let y = dalt + H;
+						for (const [color, min] of trossosFranja(fr[i], colors)) {
+							const h = (min / sostre) * H, buit = h > 3 ? 1 : 0;   // un píxel de fons entre tros i tros
+							y -= h;
+							const tros = barra(x, y + buit, wb, h - buit, color);
+							if (voraDe(color) !== color && h - buit > 2 && wb > 4) for (const [k, v] of Object.entries({ x: x + 0.5, y: y + buit + 0.5, width: wb - 1, height: h - buit - 1, stroke: voraDe(color) })) tros.setAttribute(k, v);
+							svg.append(tros);
+						}
+					} else if (sel > 0) svg.append(barra(x, yDe(sel), wb, dalt + H - yDe(sel), COLOR_ACTUAL));
 					// si no hi caben tots els mesos (mòbil), un de cada dos
 					// si no hi caben totes les etiquetes, només una de cada `salt`
 					const salt = vista === "any" && sw < 30 ? 2 : vista === "sempre" ? Math.max(1, Math.ceil(44 * esc / sw)) : 1;
@@ -3089,16 +3146,27 @@
 					svg.append(sv("line", { x1: cx - w / 2, x2: cx + w / 2, y1: yDe(ant[i]), y2: yDe(ant[i]), stroke: COLOR_ANTERIOR, "stroke-width": 2, "stroke-linecap": "round" }));
 				});
 				// zona sensible: tota la franja, no només la barra; també amb el teclat
-				fr.forEach(([a], i) => {
+				fr.forEach(([a, b], i) => {
 					const [tot, sel] = act[i];
+					// de què és el temps de la barra: les tres etiquetes amb més temps (amb una de triada, ja se sap)
+					const top = nomTriada || (mirant && !mirant.shareLabels) ? [] : etiquetesFranja(a, b).slice(0, 3);
 					const hit = sv("rect", { x: esq + sw * i, y: dalt, width: sw, height: H, fill: "transparent", tabindex: 0,
-						"aria-label": nomFranja(a) + ": " + hmCurt(sel) + (nomTriada ? " de " + nomTriada + " (" + hmCurt(tot) + " en total)" : "") + (nomAnt ? "; " + nomAnt + ": " + hmCurt(ant[i] || 0) : "") });
+						"aria-label": nomFranja(a) + ": " + hmCurt(sel) + (nomTriada ? " de " + nomTriada + " (" + hmCurt(tot) + " en total)" : "") + top.map(([e, m]) => ", " + e + " " + hmCurt(m)).join("") + (nomAnt ? "; " + nomAnt + ": " + hmCurt(ant[i] || 0) : "") });
 					const mostra = () => {
 						fons.setAttribute("x", esq + sw * i); fons.setAttribute("width", sw); fons.setAttribute("visibility", "visible");
-						const linies = [[hmCurt(sel) + (nomTriada ? " de " + nomTriada : ""), "valor"], [nomFranja(a), "gris"]];
-						if (nomTriada) linies.push(["total: " + hmCurt(tot), "gris"]);
-						if (frAnt[i]) linies.push([nomAnt + " (" + nomFranja(frAnt[i][0]) + "): " + hmCurt(ant[i]), "gris"]);
-						mostraBafarada(caixa, esq + sw * i + sw / 2, yDe(Math.max(tot, ant[i] || 0)), linies);
+						// si amb totes tres el quadre surt per dalt de la pantalla, les que hi càpiguen
+						for (let quantes = top.length; quantes >= 0; quantes--) {
+							const linies = [[hmCurt(sel) + (nomTriada ? " de " + nomTriada : ""), "valor"], [nomFranja(a), "gris"]];
+							if (nomTriada) linies.push(["total: " + hmCurt(tot), "gris"]);
+							const quadre = (k) => { const c = colors.get(k) ?? colorAltres(); return el("i", { style: `background:${c};border-color:${voraDe(c)}` }); };
+							const fila = (nom, min, k) => [[el("span", {}, ...(k ? [quadre(k)] : []), nom), el("span", {}, hmCurt(min))], "etiqueta-bafarada"];
+							const vistes = top.slice(0, quantes), resta = tot - vistes.reduce((s, x) => s + x[1], 0);
+							linies.push(...vistes.map(([e, m, k]) => fila(e, m, k)));
+							if (quantes && resta >= 0.5) linies.push([fila("la resta", resta)[0], "etiqueta-bafarada gris"]);
+							if (frAnt[i]) linies.push([nomAnt + " (" + nomFranja(frAnt[i][0]) + "): " + hmCurt(ant[i]), "gris"]);
+							mostraBafarada(caixa, esq + sw * i + sw / 2, yDe(Math.max(tot, ant[i] || 0)), linies);
+							if (caixa.querySelector(".bafarada").getBoundingClientRect().top >= 0) break;
+						}
 					};
 					hit.mostra = mostra;
 					hit.addEventListener("focus", mostra); hit.addEventListener("blur", amaga);
@@ -3108,7 +3176,7 @@
 				bafaradesDe(svg, caixa, (t) => t.closest("rect[tabindex]"), (hit) => hit.mostra(), amaga);
 				caixa.replaceChildren(svg);
 				$("llegenda-periode").replaceChildren(
-					clau(COLOR_ACTUAL, nomTriada || nomActual),
+					...(desglossa ? [] : [clau(COLOR_ACTUAL, nomTriada || nomActual)]),
 					...(nomTriada ? [clau(COLOR_RESTA, "la resta")] : []),
 					...(nomAnt ? [clau(COLOR_ANTERIOR, nomAnt, true)] : []));
 				// la mateixa informació en una taula, per a qui no pot llegir la gràfica
@@ -3153,14 +3221,16 @@
 			}
 
 			// gràfiques que no es volen veure (es trien a la configuració; es recorda aquí per pintar bé de seguida)
-			const GRAFIQUES = [["temps", "temps"], ["plats", "plats"], ["etiquetes", "etiquetes"], ["calendari", "calendari"]];
-			let grafiquesAmagades = new Set();
-			try { grafiquesAmagades = new Set(JSON.parse(localStorage.getItem("grafiques-amagades")) || []); } catch {}
+			const QUESITO = '<circle cx="12" cy="12" r="8.5"/><path d="M12 12V3.5M12 12l7.4 4.2"/>';
+			const GRAFIQUES = [["temps", "barres amb el temps", '<path d="M3.5 20.5h17M6 20.5v-7M12 20.5v-14M18 20.5v-10" />'], ["plats", "quesito dels plats", QUESITO],
+				["etiquetes", "quesito de les etiquetes", QUESITO], ["calendari", "calendari de l'any", '<path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2"/>']];
+			let grafiquesAmagades = new Set(["plats", "etiquetes"]);   // si no s'han triat mai, sense els quesitos
+			try { grafiquesAmagades = new Set(JSON.parse(localStorage.getItem("grafiques-amagades")) || grafiquesAmagades); } catch {}
 			function recordaGrafiques(llista) {
 				const noves = new Set(llista || []);
 				if (noves.size === grafiquesAmagades.size && [...noves].every((g) => grafiquesAmagades.has(g))) return;
 				grafiquesAmagades = noves;
-				if (noves.size) localStorage.setItem("grafiques-amagades", JSON.stringify([...noves])); else localStorage.removeItem("grafiques-amagades");
+				localStorage.setItem("grafiques-amagades", JSON.stringify([...noves]));
 				if (totsElsCronos.length) mostraEstadistiques();
 			}
 
@@ -3252,12 +3322,25 @@
 				document.querySelector("#bloc-plats .titol-quesito").textContent = nomTriada ? "plats | " + nomTriada : "plats";
 				pintaQuesito($("pastis-plats"), $("llegenda-plats"), porcions, "plats escalfats" + (nomTriada ? " amb l'etiqueta " + nomTriada : ""));
 			}
-			// com es reparteix el temps entre les etiquetes ("sense etiqueta", en gris)
-			function pintaQuesitoEtiquetes(ini, fi) {
+			// com es reparteix el temps entre les etiquetes ("sense etiqueta", en un to molt clar)
+			function porcionsEtiquetes(ini, fi) {
 				const tons = tonsQuesito();
 				let n = 0;
-				const porcions = retalla(repartiment(ini, fi, clauEtiqueta, (t) => t.label.trim() || "sense etiqueta"))
-					.map((p) => ({ ...p, color: p.altres ? colorAltres() : p.clau === "" ? colorSenseEtiqueta() : tons[n++ % tons.length] }));
+				return retalla(repartiment(ini, fi, clauEtiqueta, (t) => t.label.trim() || "sense etiqueta"))
+					.map((p) => ({ ...p, color: p.altres ? colorAltres() : p.clau === "" ? colorSenseEtiqueta() : tons[n++] ?? colorAltres() }));
+			}
+			// el color de cada etiqueta del període a les barres i a la taula: el que té al quesito. Buit si no n'hi ha cap
+			// (tot "sense etiqueta"): llavors les barres van del color del tema
+			function colorsEtiquetes(ini, fi) {
+				const porcions = porcionsEtiquetes(ini, fi), colors = new Map(porcions.filter((p) => !p.altres).map((p) => [p.clau, p.color]));
+				if (![...colors.keys()].some((k) => k !== "")) return new Map();
+				if (porcions.some((p) => p.altres)) for (const p of repartiment(ini, fi, clauEtiqueta, () => "")) if (!colors.has(p.clau)) colors.set(p.clau, colorAltres());
+				return colors;
+			}
+			// els dos tons més clars porten una vora, perquè es vegin sobre el fons
+			const voraDe = (c) => c === colorAltres() || c === colorSenseEtiqueta() ? barreja(COLOR_ACTUAL, COLOR_FONS, 0.45) : c;
+			function pintaQuesitoEtiquetes(ini, fi) {
+				const porcions = porcionsEtiquetes(ini, fi);
 				pintaQuesito($("pastis-etiquetes"), $("llegenda-etiquetes"), porcions, "temps per etiqueta");
 			}
 
@@ -3884,7 +3967,7 @@
 				...Object.fromEntries(COMPARTITS.map(([id, camp]) => [camp, $(id).checked])),
 				notificacions: $("notificacions").checked,
 				so: $("so").checked,
-				grafiques: [...document.querySelectorAll("#tria-grafiques button")].filter((b) => b.ariaPressed !== "true").map((b) => b.dataset.grafica),
+				grafiques: [...document.querySelectorAll("#tria-grafiques input")].filter((b) => !b.checked).map((b) => b.dataset.grafica),
 				tema: temaTriat(),
 				mantenir: temaTriat() !== VERMELL && $("mantenir-icona").checked,
 			});
@@ -3941,12 +4024,13 @@
 				} catch (err) { error("No s'ha pogut llegir aquesta imatge."); }
 			};
 
-			$("tria-grafiques").replaceChildren(...GRAFIQUES.map(([id, nom]) => {
-				const b = el("button", { type: "button", textContent: nom });
+			$("tria-grafiques").replaceChildren(...GRAFIQUES.map(([id, nom, dibuix]) => {
+				const b = el("input", { type: "checkbox", onchange: marcaCanvis });
 				b.dataset.grafica = id;
-				b.ariaPressed = "true";
-				b.onclick = () => { b.ariaPressed = String(b.ariaPressed !== "true"); marcaCanvis(); };
-				return b;
+				const l = el("label", { innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' + dibuix + "</svg>" });
+				l.prepend(b);
+				l.append(nom);
+				return el("p", {}, l);
 			}));
 			$("nom-config").oninput = marcaCanvis;
 			$("correu-config").oninput = marcaCanvis;
@@ -4028,7 +4112,7 @@
 				pintaAjustosApp();
 				$("so").checked = soActiu();
 				$("icona-so").innerHTML = soActiu() ? SO_ENCES : SO_APAGAT;
-				for (const b of document.querySelectorAll("#tria-grafiques button")) b.ariaPressed = String(!c.hiddenCharts.includes(b.dataset.grafica));
+				for (const b of document.querySelectorAll("#tria-grafiques input")) b.checked = !c.hiddenCharts.includes(b.dataset.grafica);
 				recordaGrafiques(c.hiddenCharts);
 				desat = { avatar: c.avatar, estat: estatConfig() };
 				pintaFotoConfig();
@@ -4039,6 +4123,12 @@
 				$("notificacions").disabled = !potNotificar();
 				$("sense-notificacions").hidden = potNotificar();
 				posaDesat(await api("api/account/settings"));
+				// des de "més estadístiques": el gat explica on s'afegeixen (un sol cop: en recarregar ja no hi és)
+				if (location.hash === "#grafiques") {
+					history.replaceState(null, "", location.pathname);
+					$("gat-grafiques").hidden = false;
+					$("titol-grafiques").scrollIntoView({ block: "center" });
+				}
 			}
 
 			// eliminar el compte: cal tornar a escriure la contrasenya

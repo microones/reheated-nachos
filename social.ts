@@ -75,6 +75,12 @@ if (!hasColumn("settings", "hideEmail")) {
 // the charts of the stats one doesn't want to see (only for oneself): a comma-separated list of CHARTS
 export const CHARTS = ["temps", "plats", "etiquetes", "calendari"] as const;
 if (!hasColumn("settings", "hiddenCharts")) db.exec("ALTER TABLE settings ADD COLUMN hiddenCharts TEXT NOT NULL DEFAULT ''");
+// chosenCharts: whether they have chosen them; until then, the two pies are hidden. (When it was added, who had
+// hidden some had chosen; who had them all had never touched it)
+const HIDDEN_BY_DEFAULT = ["plats", "etiquetes"];
+if (!hasColumn("settings", "chosenCharts")) {
+  db.exec("ALTER TABLE settings ADD COLUMN chosenCharts INTEGER NOT NULL DEFAULT 0; UPDATE settings SET chosenCharts = 1 WHERE hiddenCharts != ''");
+}
 // hideName: can't be found by name nor suggested to friends of friends (off by default)
 if (!hasColumn("settings", "hideName")) db.exec("ALTER TABLE settings ADD COLUMN hideName INTEGER NOT NULL DEFAULT 0");
 // the nickname that ownerId gives targetId (only ownerId sees it)
@@ -112,8 +118,8 @@ const q = {
   deleteAvatar: db.query<null, [string]>("DELETE FROM avatar WHERE userId = ?"),
   settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number; hideEmail: number; hideName: number }, [string]>(
     "SELECT shareStats, shareLabels, shareLive, hideEmail, hideName FROM settings WHERE userId = ?"),
-  theme: db.query<{ theme: string; keepIcon: number; hiddenCharts: string }, [string]>("SELECT theme, keepIcon, hiddenCharts FROM settings WHERE userId = ?"),
-  saveTheme: db.query<null, [string, string, number, string]>("UPDATE settings SET theme = ?2, keepIcon = ?3, hiddenCharts = ?4 WHERE userId = ?1"),
+  theme: db.query<{ theme: string; keepIcon: number; hiddenCharts: string; chosenCharts: number }, [string]>("SELECT theme, keepIcon, hiddenCharts, chosenCharts FROM settings WHERE userId = ?"),
+  saveTheme: db.query<null, [string, string, number, string, number]>("UPDATE settings SET theme = ?2, keepIcon = ?3, hiddenCharts = ?4, chosenCharts = ?5 WHERE userId = ?1"),
   saveSettings: db.query<null, [string, number, number, number, number, number]>(
     `INSERT INTO settings (userId, shareStats, shareLabels, shareLive, hideEmail, hideName) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
      ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4, hideEmail = ?5, hideName = ?6`),
@@ -183,7 +189,7 @@ const RECENT_MS = 8 * 86_400_000;
 function themeOf(userId: string) {
   const t = q.theme.get(userId);
   return { theme: t && isThemeColour(t.theme) ? t.theme : DEFAULT_THEME, keepIcon: !!t?.keepIcon,
-    hiddenCharts: (t?.hiddenCharts ?? "").split(",").filter((c) => (CHARTS as readonly string[]).includes(c)) };
+    hiddenCharts: t?.chosenCharts ? t.hiddenCharts.split(",").filter((c) => (CHARTS as readonly string[]).includes(c)) : HIDDEN_BY_DEFAULT };
 }
 
 export function settingsOf(userId: string): Settings {
@@ -318,7 +324,9 @@ export async function settingsApi(req: Request): Promise<Response> {
   if (typeof body.theme === "string") t.theme = body.theme;
   if (typeof body.keepIcon === "boolean") t.keepIcon = body.keepIcon;
   if (Array.isArray(body.hiddenCharts)) t.hiddenCharts = CHARTS.filter((c) => (body.hiddenCharts as unknown[]).includes(c));
-  q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","));
+  // the page sends the charts with everything else: the same as before is not a choice
+  const chosen = !!q.theme.get(u.id)?.chosenCharts || t.hiddenCharts.join() !== HIDDEN_BY_DEFAULT.join();
+  q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","), +chosen);
   return json({ name: q.userById.get(u.id)?.name ?? u.name, email: u.email, avatar: avatarOf(u.id), ...s, ...t });
 }
 
