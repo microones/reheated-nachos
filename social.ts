@@ -172,8 +172,8 @@ const q = {
   sentToday: db.query<{ n: number }, [string, number]>("SELECT COUNT(*) AS n FROM friend_request WHERE fromId = ? AND createdAt > ?"),
   // what a friend may see of someone: finished timers (no comments or ratings), the running one,
   // and the time since a given moment (for "this week, together, you have...")
-  timers: db.query<{ label: string; food: string; startedAt: number; endedAt: number }, [string]>(
-    "SELECT label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
+  timers: db.query<{ sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number }, [string]>(
+    "SELECT sessioId, label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   running: db.query<{ label: string; food: string; startedAt: number; pausedAt: number | null; pausedMs: number }, [string]>(
     "SELECT label, food, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   since: db.query<{ ms: number | null }, [string, number]>(

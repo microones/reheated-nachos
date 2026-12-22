@@ -213,7 +213,7 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 }
 
 // ---- admin panel API: only for users with isAdmin ----
-// per user: finished dishes and their time (total and last 7 days), last dish, whether they are heating one
+// per user: finished dishes (a pomodoro session is one) and their time (total and last 7 days), last dish, whether they are heating one
 // now, friends, and when they last used the app. Never comments, ratings or labels
 type AdminUser = {
   id: string; email: string; name: string; createdAt: string; isAdmin: number; mustChangePassword: number;
@@ -222,7 +222,7 @@ type AdminUser = {
 };
 const listUsers = db.query<AdminUser, [number]>(`
   SELECT u.id, u.email, u.name, u.createdAt, u.isAdmin, u.mustChangePassword, u.emailVerified,
-         COUNT(t.id) AS plats,
+         COUNT(DISTINCT COALESCE('s' || t.sessioId, t.id)) AS plats,
          COALESCE(SUM(t.endedAt - t.startedAt), 0) AS totalMs,
          COALESCE(SUM(CASE WHEN t.startedAt >= ?1 THEN t.endedAt - t.startedAt END), 0) AS weekMs,
          MAX(t.startedAt) AS lastAt,
@@ -620,8 +620,8 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     if (typeof f === "string") return json({ error: f }, 400);
     if (!f.where.length) return json(q.all.all(userId));
     // the timers of the items that match (all the blocks of a session that matches)
-    return json(db.query<{ label: string; food: string; startedAt: number; endedAt: number }, (string | number)[]>(
-      `SELECT t.label, t.food, t.startedAt, t.endedAt FROM timer t JOIN (SELECT id, sessio FROM ${ITEMS} WHERE ${f.where.join(" AND ")}) i
+    return json(db.query<{ sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number }, (string | number)[]>(
+      `SELECT t.sessioId, t.label, t.food, t.startedAt, t.endedAt FROM timer t JOIN (SELECT id, sessio FROM ${ITEMS} WHERE ${f.where.join(" AND ")}) i
          ON (i.sessio = 0 AND t.id = i.id) OR (i.sessio = 1 AND t.sessioId = i.id)
        WHERE t.userId = ?1 AND t.endedAt IS NOT NULL ORDER BY t.startedAt`)
       .all(userId, ...f.args));

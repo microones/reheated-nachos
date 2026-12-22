@@ -677,6 +677,8 @@
 			/* cada gràfica, dins d'una caixa amb la vora dels botons */
 			.grafica { margin: 0 0 1em; border: 1px solid var(--text); padding: 0.7em 0.9em 0.5em; }
 			@media (max-width: 600px) { .grafica { padding: 0.6em 0.6em 0.4em; } }
+			#estad-taula .plats { color: var(--gris); font-weight: normal; }
+			@media (max-width: 600px) { #estad-taula span.plats { display: block; font-size: 0.8em; line-height: 1.2; } }
 			table.caixa-taula { border: 1px solid var(--text); }
 			.grafica-caixa { position: relative; }
 			#grafica-periode svg, #calor svg { display: block; overflow: visible; }
@@ -2938,6 +2940,9 @@
 			// etiqueta triada a la taula (clau en minúscules; "" = sense etiqueta). null = TOTAL, totes
 			let triada = null;
 			const clauEtiqueta = (t) => t.label.trim().toLowerCase();
+			// quants plats són: els blocs d'una sessió de pomodoro en fan un de sol, com a "tots els plats"
+			const nPlats = (llista) => new Set(llista.map((t) => t.sessioId ? "s" + t.sessioId : t)).size;
+			const textPlats = (n) => n + (n === 1 ? " plat" : " plats");
 			const compta = (t) => triada === null || clauEtiqueta(t) === triada;
 
 			// de qui són els plats de les gràfiques: els teus, o els de l'amic del perfil obert
@@ -2971,20 +2976,20 @@
 					if (t.startedAt < ini.getTime() || t.startedAt >= fi.getTime()) continue;
 					const ms = t.endedAt - t.startedAt;
 					const k = clauEtiqueta(t);
-					const e = per.get(k) || { nom: t.label.trim() || "sense etiqueta", ms: 0 };
-					e.ms += ms; total += ms;
+					const e = per.get(k) || { nom: t.label.trim() || "sense etiqueta", ms: 0, plats: [] };
+					e.ms += ms; total += ms; e.plats.push(t);
 					per.set(k, e);
 				}
 				// l'etiqueta triada surt a la taula encara que en aquest període no tingui temps
 				if (triada !== null && !per.has(triada)) {
 					const t = cronos().find((x) => clauEtiqueta(x) === triada);
-					if (t) per.set(triada, { nom: t.label.trim() || "sense etiqueta", ms: 0 });
+					if (t) per.set(triada, { nom: t.label.trim() || "sense etiqueta", ms: 0, plats: [] });
 					else triada = null;
 				}
 				// cada fila és un botó: tria l'etiqueta que es veu a les gràfiques (TOTAL = totes)
 				// (i el quadradet, el color que té a les barres; amb una de triada, ella en el color del tema i la resta en gris)
 				const colors = colorsEtiquetes(ini, fi);
-				const fila = (clau, cls, nom, ms, nomCls) => {
+				const fila = (clau, cls, nom, ms, plats, nomCls) => {
 					const tr = el("tr", { className: "triable" + (cls ? " " + cls : ""), tabIndex: 0, role: "button" });
 					tr.ariaPressed = String(clau === triada);
 					if (clau !== null) {
@@ -2992,15 +2997,17 @@
 						tr.style.setProperty("--quadre", color);
 						tr.style.setProperty("--vora", voraDe(color));
 					}
-					tr.append(td(nomCls || "", nom), td("temps" + (ms ? "" : " gris"), ms ? hm(ms) : "—"));
+					// (al mòbil, quants plats són va a sota del temps: de costat no hi cap)
+					const quants = plats.length ? textPlats(nPlats(plats)) : "";
+					tr.append(td(nomCls || "", nom), td("temps plats llarg", quants), td("temps" + (ms ? "" : " gris"), ms ? hm(ms) : "—", el("span", { className: "plats curt" }, quants)));
 					const tria = () => { triada = clau; mostraEstadistiques(); };
 					tr.onclick = tria;
 					tr.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tria(); } };
 					return tr;
 				};
 				const files = [...per.entries()].sort((a, b) => b[1].ms - a[1].ms)
-					.map(([k, e]) => fila(k, "", e.nom, e.ms, k === "" ? "gris" : ""));
-				$("estad-taula").replaceChildren(fila(null, "total", "TOTAL", total), ...files);
+					.map(([k, e]) => fila(k, "", e.nom, e.ms, e.plats, k === "" ? "gris" : ""));
+				$("estad-taula").replaceChildren(fila(null, "total", "TOTAL", total, [...per.values()].flatMap((e) => e.plats)), ...files);
 				const nomTriada = triada === null ? null : per.get(triada).nom;
 				// les gràfiques que s'han triat a la configuració (per defecte, sense els quesitos)
 				const amaga = (id, si) => { $("bloc-" + id).hidden = si; return !si; };
@@ -3264,7 +3271,7 @@
 					const total = plats.reduce((s, t) => s + t.endedAt - t.startedAt, 0);
 					const dies = new Set(plats.map((t) => clauDia(new Date(t.startedAt)))).size;
 					$("resum-periode").replaceChildren(...(nomTriada ? [nomTriada + ": "] : []), el("strong", {}, hm(total)), el("span", { className: "gris" },
-						" | " + plats.length + (plats.length === 1 ? " plat" : " plats") + (dies ? " | " + hmCurt(total / dies / 60000) + " de mitjana els dies que n'has escalfat" : "")));
+						" | " + textPlats(nPlats(plats)) + (dies ? " | " + hmCurt(total / dies / 60000) + " de mitjana els dies que n'has escalfat" : "")));
 					return;
 				}
 				const [iniAnt, fiAnt] = periode(despl - 1);
@@ -3272,6 +3279,7 @@
 				const limAnt = enCurs ? iniAnt.getTime() + (Date.now() - ini.getTime()) : fiAnt.getTime();
 				const total = msEntre(ini.getTime(), fi.getTime());
 				const ant = msEntre(iniAnt.getTime(), Math.min(limAnt, fiAnt.getTime()));
+				const quants = nPlats(cronos().filter((t) => compta(t) && t.startedAt >= ini.getTime() && t.startedAt < fi.getTime()));
 				const ref = NOMS_ANTERIOR[vista] + (enCurs ? " fins al mateix moment" : "");
 				let dif;
 				if (!total && !ant) dif = "sense temps ni ara ni " + ref;
@@ -3282,7 +3290,7 @@
 					dif = Math.round(Math.abs(d) / 60000) === 0 ? "igual que " + ref
 						: (d > 0 ? "↑ " : "↓ ") + hmCurt(Math.abs(d) / 60000) + (d > 0 ? " més" : " menys") + " que " + ref + " (" + (pct > 0 ? "+" : "−") + Math.abs(pct) + " %)";
 				}
-				$("resum-periode").replaceChildren(...(nomTriada ? [nomTriada + ": "] : []), el("strong", {}, hm(total)), el("span", { className: "gris" }, " | " + dif));
+				$("resum-periode").replaceChildren(...(nomTriada ? [nomTriada + ": "] : []), el("strong", {}, hm(total)), el("span", { className: "gris" }, (quants ? " | " + textPlats(quants) : "") + " | " + dif));
 			}
 
 			// gràfiques que no es volen veure (es trien a la configuració; es recorda aquí per pintar bé de seguida)
