@@ -14,7 +14,7 @@
 // - Dos plats alhora: si n'hi ha un en marxa aquí i el dispositiu n'havia començat un altre sense connexió,
 //   el d'aquí continua i el del dispositiu es desa amb el temps que porta. No es perd temps de cap dels dos.
 import { db } from "./auth";
-import { advance, activeSession, canGoOn, goOn, planOf, takeBreak, tidySessions } from "./pomodoro";
+import { advance, activeSession, planOf, takeBreak, tidySessions } from "./pomodoro";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS accio (
@@ -39,6 +39,7 @@ export type Operacions = {
 const MAX_ACTIONS = 1000;
 export const MAX_AGE = 60 * 86_400_000;
 const UID = /^[\w-]{8,64}$/;
+// (go-on: el d'abans, quan les crispetes s'acabaven soles; ara ja segueixen, i no fa res)
 const KINDS = ["start", "stop", "pause", "resume", "label", "go-on", "break", "item"];
 type Accio = Cos & { uid: string; tipus: string; at: number };
 
@@ -46,11 +47,7 @@ type Fila = Record<string, string | number | null>;
 const q = {
   seen: db.query<{ clau: string | null }, [string, string]>("SELECT clau FROM accio WHERE userId = ? AND uid = ?"),
   save: db.query<null, [string, string, string | null, number]>("INSERT INTO accio (userId, uid, clau, at) VALUES (?, ?, ?, ?)"),
-  running: db.query<{ id: number; startedAt: number; pausedAt: number | null; pausedMs: number; overMs: number | null }, [string]>("SELECT id, startedAt, pausedAt, pausedMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
-  ended: db.query<{ timerId: number; startedAt: number; lengthMs: number; at: number }, [string]>(
-    "SELECT a.timerId, a.startedAt, a.lengthMs, a.at FROM acabat a JOIN timer t ON t.id = a.timerId AND t.sessioId IS NULL AND t.startedAt = a.startedAt AND t.endedAt = a.startedAt + a.lengthMs WHERE a.userId = ?"),
-  reopen: db.query<null, [number, number]>("UPDATE timer SET endedAt = NULL, pausedAt = NULL, pausedMs = ?, overMs = NULL WHERE id = ?"),
-  forget: db.query<null, [string]>("DELETE FROM acabat WHERE userId = ?"),
+  running: db.query<{ id: number; startedAt: number; pausedAt: number | null; pausedMs: number; targetMs: number | null; overMs: number | null }, [string]>("SELECT id, startedAt, pausedAt, pausedMs, targetMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   breakUntil: db.query<{ id: number }, [number, number]>("SELECT id FROM descans WHERE sessioId = ? AND endedAt = ?"),
   remove: db.query<null, [number]>("DELETE FROM timer WHERE id = ?"),
   backToBreak: db.query<null, [number, string]>("UPDATE pomodoro SET breakEndsAt = ? WHERE userId = ?"),
@@ -67,27 +64,19 @@ export function clauActiva(userId: string): string | null {
 
 // ---- tornar enrere: el servidor ja ha fet avançar el plat (l'han mirat) més enllà del moment de l'acció ----
 // Per exemple: les crispetes es van posar en pausa sense connexió al minut 3 de 5 i, quan arriba, el servidor
-// ja les ha donat per acabades. Es desfà el que s'ha fet sol després de `at`; mai el que ha fet algú.
+// ja els compta temps de més. Es desfà el que s'ha fet sol després de `at`; mai el que ha fet algú.
 function rewind(userId: string, clau: string, at: number) {
-  const id = Number(clau.slice(1));
-  if (clau[0] === "t") {
-    const e = q.ended.get(userId);
-    if (e && e.timerId === id && at < e.at) {
-      q.reopen.run(e.at - e.startedAt - e.lengthMs, id);
-      q.forget.run(userId);
-    }
-    return;
-  }
-  const p = planOf(userId), r = q.running.get(userId);
-  if (!p || !r || p.sessioId !== id) return;
-  if (r.startedAt > at) {
+  const id = Number(clau.slice(1)), p = planOf(userId), r = q.running.get(userId);
+  if (!r || clauActiva(userId) !== clau) return;
+  const llargada = p ? p.blockMs : r.targetMs;
+  if (p && r.startedAt > at) {
     // el bloc va començar sol en acabar-se el descans, i encara no s'havia acabat
     if (!q.breakUntil.get(id, r.startedAt)) return;
     q.remove.run(r.id);
     q.backToBreak.run(r.startedAt, userId);
   }
-  // el bloc encara no havia arribat al seu temps
-  else if (r.overMs !== null && at < r.startedAt + r.pausedMs + p.blockMs) q.notOver.run(r.id);
+  // el bloc o les crispetes encara no havien arribat al seu temps
+  else if (r.overMs !== null && llargada !== null && at < r.startedAt + r.pausedMs + llargada) q.notOver.run(r.id);
 }
 
 // ---- un plat en marxa d'un altre dispositiu s'aparta mentre es repeteixen les accions, i després torna on era ----
@@ -99,17 +88,13 @@ function park(userId: string): () => void {
   const one = (sql: string, v: string | number) => db.query<Fila, [string | number]>(sql).get(v);
   const plan = one("SELECT * FROM pomodoro WHERE userId = ?", userId);
   const timer = one("SELECT * FROM timer WHERE userId = ? AND endedAt IS NULL", userId);
-  const ended = one("SELECT * FROM acabat WHERE userId = ?", userId);
   const session = plan ? one("SELECT * FROM sessio WHERE id = ?", plan.sessioId!) : null;
   db.query("DELETE FROM pomodoro WHERE userId = ?").run(userId);
   db.query("DELETE FROM timer WHERE userId = ? AND endedAt IS NULL").run(userId);
-  q.forget.run(userId);
   return () => {
     if (session) insert("sessio", session, "OR IGNORE");
     if (timer) insert("timer", timer);
     if (plan) insert("pomodoro", plan);
-    q.forget.run(userId);
-    if (ended) insert("acabat", ended);
   };
 }
 
@@ -168,8 +153,7 @@ export function sincronitza(userId: string, body: Cos, ops: Operacions, now = Da
           const target = typeof a.clau === "string" && a.clau[0] === "u" ? q.seen.get(userId, a.clau.slice(1))?.clau ?? null : (a.clau as string | undefined) ?? null;
           if (target) rewind(userId, target, at);
           advance(userId, at);
-          const goes = a.tipus === "go-on" ? canGoOn(userId, at)?.clau : clauActiva(userId);
-          if (target && goes !== target) r = { status: 409, data: { error: "Aquest plat ja no està en marxa" } };
+          if (target && clauActiva(userId) !== target) r = { status: 409, data: { error: "Aquest plat ja no està en marxa" } };
           else {
             // (els rellotges no són mai exactes: res no pot passar abans que comenci el plat)
             const run = q.running.get(userId);
@@ -177,7 +161,7 @@ export function sincronitza(userId: string, body: Cos, ops: Operacions, now = Da
             const label = typeof a.label === "string" ? a.label : undefined;
             r = a.tipus === "stop" ? ops.stop(userId, label, at)
               : a.tipus === "label" ? ops.label(userId, label)
-              : a.tipus === "go-on" ? (goOn(userId, at) ? { status: 200, data: {} } : { status: 409, data: { error: "Aquest plat ja no es pot continuar" } })
+              : a.tipus === "go-on" ? { status: 200, data: {} }
               : a.tipus === "break" ? (takeBreak(userId, at) ? { status: 200, data: {} } : { status: 409, data: { error: "Ara no toca cap descans" } })
               : ops.pause(userId, a.tipus === "resume", at);
           }

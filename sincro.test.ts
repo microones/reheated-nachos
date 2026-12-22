@@ -8,7 +8,7 @@ process.env.BETTER_AUTH_URL = "http://localhost";
 const { db, createUserWithTempPassword } = await import("./auth");
 const { OPERACIONS } = await import("./server");
 const { sincronitza, MAX_AGE } = await import("./sincro");
-const { advance, canGoOn, planOf } = await import("./pomodoro");
+const { advance, planOf } = await import("./pomodoro");
 const F = require("./public/fora-linia.js");
 
 const MIN = 60_000, T0 = 1_800_000_000_000;
@@ -18,7 +18,7 @@ let u = 0;
 const acc = (tipus: string, at: number, mes = {}) => ({ uid: "prova-" + String(++u).padStart(6, "0"), tipus, at, ...mes });
 const envia = (id: string, accions: unknown[], now: number, ara = now) => sincronitza(id, { de: id, ara, accions }, OPERACIONS, now) as { status: number; data: any };
 const plats = (id: string) => db.query<any, [string]>("SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, targetMs, overMs, sessioId FROM timer WHERE userId = ? ORDER BY startedAt, id").all(id);
-const estat = (id: string, now: number) => { advance(id, now); return { running: plats(id).find((t) => t.endedAt === null) ?? null, pomodoro: planOf(id) ?? null, goOn: canGoOn(id, now) }; };
+const estat = (id: string, now: number) => { advance(id, now); return { running: plats(id).find((t) => t.endedAt === null) ?? null, pomodoro: planOf(id) ?? null }; };
 
 test("un plat fet sense connexió es desa amb les pauses, una sola vegada", async () => {
   const id = await nouCompte(), s = acc("start", T0, { food: "natxos", label: "x" }), clau = "u" + s.uid;
@@ -101,22 +101,22 @@ test("mil sèries d'accions a l'atzar: el mòbil i el servidor coincideixen", as
   const id = await nouCompte();
   let t = T0;
   for (let volta = 0; volta < 1000; volta++) {
-    db.exec("DELETE FROM pomodoro; DELETE FROM acabat; DELETE FROM timer; DELETE FROM sessio;");
+    db.exec("DELETE FROM pomodoro; DELETE FROM timer; DELETE FROM sessio;");
     t += 10_000 * MIN;
     const menes = [{ food: "natxos" }, { food: "crispetes", minutes: 1 + atzar(20) }, { food: "pomodoro", pomodoro: { blocks: 1 + atzar(4), minutes: 1 + atzar(15), breakMinutes: atzar(6) } }];
     const s = acc("start", t, { ...menes[atzar(3)], label: "a" });
     // la meitat de les vegades el plat ja es va començar amb connexió, i mentrestant algú el mira (el servidor avança)
     const enLinia = atzar(2) === 0;
     if (enLinia) envia(id, [s], t);
-    const base = enLinia ? estat(id, t) : { running: null, pomodoro: null, goOn: null };
+    const base = enLinia ? estat(id, t) : { running: null, pomodoro: null };
     const cua: any[] = enLinia ? [] : [s];
     let ara = t;
     for (let k = 0; k < 6; k++) {
       ara += 5_000 + atzar(12 * MIN);
-      const e = F.repeteix(base, cua, ara), clau = F.clauDe(e) ?? e.goOn?.clau;
+      const e = F.repeteix(base, cua, ara), clau = F.clauDe(e);
       if (!clau) break;
       const poden = e.running ? [e.running.pausedAt ? "resume" : "pause", "stop", "label", ...(e.running.overMs != null && e.pomodoro && e.pomodoro.done + 1 < e.pomodoro.blocks ? ["break", "break"] : [])]
-        : [...(e.goOn ? ["go-on", "go-on"] : []), ...(e.pomodoro ? ["stop"] : [])];
+        : ["stop"];
       const tipus = poden[atzar(poden.length)]!;
       cua.push(acc(tipus, ara, { clau, ...(tipus === "label" ? { label: "l" + k } : {}) }));
     }
@@ -125,7 +125,7 @@ test("mil sèries d'accions a l'atzar: el mòbil i el servidor coincideixen", as
     const local = F.repeteix(base, cua, ara);
     const r = envia(id, cua, ara);
     const real = estat(id, ara);
-    const net = (e: any) => ({ marxa: e.running && [e.running.label, e.running.startedAt, e.running.pausedAt, e.running.pausedMs, e.running.overMs], serie: e.pomodoro && [e.pomodoro.done, e.pomodoro.breakEndsAt], segueix: e.goOn && [e.goOn.since, e.goOn.until] });
+    const net = (e: any) => ({ marxa: e.running && [e.running.label, e.running.startedAt, e.running.pausedAt, e.running.pausedMs, e.running.overMs], serie: e.pomodoro && [e.pomodoro.done, e.pomodoro.breakEndsAt] });
     const info = JSON.stringify({ volta, enLinia, s, cua: cua.map((a) => [a.tipus, (a.at - t) / 1000]), ara: (ara - t) / 1000, r: r.data.resultats.map((x: any) => x.error ?? 1) });
     expect([info, net(local)]).toEqual([info, net(real)]);
     const temps = (l: any[]) => l.map((f) => [f.startedAt, f.endedAt]).sort((a, b) => a[0] - b[0]);
@@ -147,8 +147,28 @@ test("corregir sense connexió el temps d'un bloc: el dispositiu i el servidor e
   const b = plats(id)[0], ruta = `/api/sessions/${b.sessioId}/edit`;
   const t = { id: b.sessioId, sessio: 1, label: "", food: "pomodoro", startedAt: T0, endedAt: b.endedAt, ms: 30 * MIN, fil: [{ id: b.id, tipus: "bloc", startedAt: T0, endedAt: b.endedAt }] };
   const canvi = acc("item", T0 + 40 * MIN, { ruta, cos: { label: "nou", blocks: [{ id: b.id, ms: 20 * MIN }] } });
-  const r = F.aplica({ running: null, pomodoro: null, goOn: null, recent: [t], last: t, total: 1, totalMs: 30 * MIN }, [{ id: b.id, sessioId: b.sessioId, label: "", startedAt: T0, endedAt: b.endedAt }], [canvi], T0 + 40 * MIN);
+  const r = F.aplica({ running: null, pomodoro: null, recent: [t], last: t, total: 1, totalMs: 30 * MIN }, [{ id: b.id, sessioId: b.sessioId, label: "", startedAt: T0, endedAt: b.endedAt }], [canvi], T0 + 40 * MIN);
   expect([r.dades.recent[0].ms, r.dades.recent[0].label, r.dades.last.ms, r.dades.totalMs, r.tots[0].endedAt - T0]).toEqual([20 * MIN, "nou", 20 * MIN, 20 * MIN, 20 * MIN]);
   const servidor = envia(id, [canvi], T0 + 41 * MIN).data.resultats[0].data;
   expect([servidor.ms, servidor.label]).toEqual([20 * MIN, "nou"]);
+});
+
+test("les crispetes arriben al seu temps, sonen i segueixen fins que s'aturen", async () => {
+  const id = await nouCompte(), s = acc("start", T0, { food: "crispetes", minutes: 5 }), clau = "u" + s.uid;
+  envia(id, [s], T0);
+  expect(estat(id, T0 + 4 * MIN).running.overMs).toBe(null);
+  expect(estat(id, T0 + 60 * MIN).running.overMs).toBe(5 * MIN);
+  const f = F.guio(F.repeteix({}, [s], T0 + MIN), T0 + MIN).map((x: any) => [x.des - T0, x.so, x.rellotge, x.base - T0, x.botons.map((b: any) => b.text).join(" ")]);
+  expect(f).toEqual([[MIN, null, "avall", 5 * MIN, "pausa atura"], [5 * MIN, "acabat", "amunt", 5 * MIN, "pausa atura"]]);
+  // (go-on: d'una pàgina d'abans; no fa res ni atura la tanda)
+  expect(envia(id, [acc("go-on", T0 + 61 * MIN, { clau }), acc("stop", T0 + 62 * MIN, { clau })], T0 + 62 * MIN).data.resultats.map((x: any) => x.ok)).toEqual([true, true]);
+  expect(plats(id).map((t) => t.endedAt - t.startedAt)).toEqual([62 * MIN]);
+});
+
+test("en pausa sense connexió abans d'hora, i el servidor ja hi comptava temps de més", async () => {
+  const id = await nouCompte(), s = acc("start", T0, { food: "crispetes", minutes: 5 }), clau = "u" + s.uid;
+  envia(id, [s], T0);
+  estat(id, T0 + 10 * MIN);
+  envia(id, [acc("pause", T0 + 3 * MIN, { clau })], T0 + 11 * MIN);
+  expect(estat(id, T0 + 12 * MIN).running).toMatchObject({ pausedAt: T0 + 3 * MIN, overMs: null });
 });

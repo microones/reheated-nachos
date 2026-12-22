@@ -67,7 +67,7 @@ const temps = (ms) => { const m = Math.floor(ms / 60000); return m < 60 ? m + " 
 const cronoDe = (estat) => estat.running ? { ...estat.running, pomodoro: estat.pomodoro }
 	: estat.pomodoro ? { descans: true, food: estat.pomodoro.food, label: estat.pomodoro.label, pomodoro: estat.pomodoro } : null;
 
-// avisa = en un pomodoro, el bloc acaba d'arribar al seu temps o s'ha acabat el descans: aquest cop amb so
+// avisa = el bloc o les crispetes acaben d'arribar al seu temps, o s'ha acabat el descans: aquest cop amb so
 async function mostra(crono, nomesSiHiEs, avisa) {
 	const obertes = await self.registration.getNotifications({ tag: ETIQUETA });
 	if (!crono) { for (const n of obertes) n.close(); return; }
@@ -76,14 +76,6 @@ async function mostra(crono, nomesSiHiEs, avisa) {
 	const plat = NOMS[crono.food] || crono.food || "natxos";
 	const p = crono.pomodoro;
 	const comuns = { tag: ETIQUETA, icon: url("icona-192.png"), badge: url("insignia-96.png"), renotify: !!avisa, silent: !avisa, requireInteraction: true };
-	// les crispetes s'han acabat soles (el temporitzador ha arribat a zero)
-	if (crono.fetes) {
-		await self.registration.showNotification(plat + " fetes" + (crono.label ? " | " + crono.label : ""), {
-			...comuns, requireInteraction: false, body: temps(crono.targetMs), data: { crono },
-			actions: [{ action: "segueix", title: "segueix escalfant" }],
-		});
-		return;
-	}
 	// pomodoro en descans: quan torna a començar; només es pot aturar
 	if (crono.descans) {
 		await self.registration.showNotification("descans" + (crono.label ? " | " + crono.label : ""), {
@@ -130,7 +122,7 @@ async function avisaPagines() {
 self.addEventListener("notificationclick", (e) => {
 	const n = e.notification;
 	e.waitUntil((async () => {
-		const ruta = { pausa: "api/timers/pause", continua: "api/timers/resume", atura: "api/timers/stop", segueix: "api/timers/go-on" }[e.action];
+		const ruta = { pausa: "api/timers/pause", continua: "api/timers/resume", atura: "api/timers/stop" }[e.action];
 		if (!ruta) {
 			// tocar la notificació obre l'app (o la porta al davant si ja és oberta)
 			n.close();

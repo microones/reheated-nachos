@@ -4,19 +4,12 @@
 // - el "guió" de la notificació de l'app d'Android: què ha de mostrar, a quina hora i amb quins botons.
 //   L'app només el segueix: per canviar textos, botons o quan sona, es canvia aquí i es desplega la web.
 const ForaLinia = (() => {
-	const MIN_MS = 10_000, SEGUEIX_MS = 30 * 60_000;
+	const MIN_MS = 10_000;
 
-	// ---- l'estat d'un plat: { running, pomodoro, goOn } com el dona api/timers, i { fets, reoberts } ----
+	// ---- l'estat d'un plat: { running, pomodoro } com el dona api/timers, i { fets } ----
 	// fets: els blocs, plats i descansos que s'han acabat i el servidor encara no té
 	const clauDe = (e) => e.pomodoro ? e.pomodoro.clau || "s" + e.pomodoro.sessioId : e.running ? e.running.clau || "t" + e.running.id : null;
 
-	// les crispetes s'acaben soles: es desen amb el temps just i es podran continuar
-	function acaba(e, fi) {
-		const r = e.running, clau = clauDe(e);
-		e.fets.push({ clau, id: r.id, label: r.label, food: r.food, startedAt: r.startedAt, endedAt: r.startedAt + r.targetMs, sessio: false });
-		e.goOn = { since: fi, until: fi + SEGUEIX_MS, food: r.food, clau, plat: { id: r.id, label: r.label, startedAt: r.startedAt, lengthMs: r.targetMs } };
-		e.running = null;
-	}
 	let comptador = 0;
 	const nouBloc = (p, ara) => ({ id: "b" + ++comptador, label: p.label, food: p.food, startedAt: ara, endedAt: null, pausedAt: null, pausedMs: 0, targetMs: null, overMs: null, comment: "" });
 
@@ -27,12 +20,11 @@ const ForaLinia = (() => {
 		const llargada = r.targetMs ?? (p ? p.blockMs : null);
 		return llargada === null || r.pausedAt || r.overMs != null ? null : r.startedAt + r.pausedMs + llargada;
 	}
-	// un sol pas: el bloc que arriba al seu temps (i segueix sumant), les crispetes o el descans que s'acaben
+	// un sol pas: el bloc o les crispetes que arriben al seu temps (i segueixen sumant), o el descans que s'acaba
 	function pas(e, t) {
 		const p = e.pomodoro;
 		if (!e.running) { e.running = nouBloc(p, t); p.breakEndsAt = null; }
-		else if (p) e.running.overMs = p.blockMs;
-		else acaba(e, t);
+		else e.running.overMs = p ? p.blockMs : e.running.targetMs;
 	}
 	function descansa(e, t) {
 		const p = e.pomodoro;
@@ -47,7 +39,6 @@ const ForaLinia = (() => {
 			if (t === null || t > ara) break;
 			pas(e, t);
 		}
-		if (e.goOn && ara >= e.goOn.until) e.goOn = null;
 	}
 
 	// una acció, amb la seva hora (les mateixes que accepta sincro.ts)
@@ -57,12 +48,11 @@ const ForaLinia = (() => {
 		if (a.tipus === "start") {
 			if (r || p) return;
 			const clau = "u" + a.uid, label = net(a.label);
-			e.goOn = null;
 			if (a.pomodoro) e.pomodoro = { blocks: a.pomodoro.blocks, blockMs: a.pomodoro.minutes * 60_000, breakMs: a.pomodoro.breakMinutes * 60_000, done: 0, label, food: a.food, breakEndsAt: null, clau };
 			e.running = { ...nouBloc({ label, food: a.food }, ara), id: clau, clau, targetMs: a.minutes ? a.minutes * 60_000 : null };
 			return;
 		}
-		if (a.clau && a.clau !== (a.tipus === "go-on" ? e.goOn && e.goOn.clau : clauDe(e))) return;
+		if (a.clau && a.clau !== clauDe(e)) return;
 		if (a.tipus === "stop") {
 			const clau = clauDe(e);
 			if (p) for (const d of e.fets) if (d.descans && d.clau === clau && d.endedAt > ara) d.endedAt = ara;
@@ -70,20 +60,11 @@ const ForaLinia = (() => {
 				const fi = (r.pausedAt ?? ara) - r.pausedMs;
 				if (fi - r.startedAt >= MIN_MS) e.fets.push({ clau, id: r.id, label: a.label === undefined ? r.label : net(a.label), food: r.food, startedAt: r.startedAt, endedAt: fi, sessio: !!p });
 			}
-			e.running = e.pomodoro = e.goOn = null;
+			e.running = e.pomodoro = null;
 		}
 		else if (a.tipus === "pause") { if (r && !r.pausedAt) r.pausedAt = ara; }
 		else if (a.tipus === "resume") { if (r && r.pausedAt) { r.pausedMs += Math.max(0, ara - r.pausedAt); r.pausedAt = null; } }
 		else if (a.tipus === "label") { if (r) r.label = net(a.label); if (p) p.label = net(a.label); }
-		else if (a.tipus === "go-on") {
-			const g = e.goOn;
-			if (!g || r || p) return;
-			const i = e.fets.findIndex((f) => f.id === g.plat.id);
-			if (i >= 0) e.fets.splice(i, 1); else e.reoberts.push(g.plat);
-			e.running = { ...nouBloc({ label: g.plat.label, food: g.food }, g.plat.startedAt), id: g.plat.id, clau: g.clau,
-				pausedMs: g.since - g.plat.startedAt - g.plat.lengthMs, targetMs: g.plat.lengthMs, overMs: g.plat.lengthMs };
-			e.goOn = null;
-		}
 		else if (a.tipus === "break" && p && r && r.overMs != null && p.done + 1 < p.blocks) {
 			e.fets.push({ clau: clauDe(e), id: r.id, label: r.label, food: r.food, startedAt: r.startedAt, endedAt: (r.pausedAt ?? ara) - r.pausedMs, sessio: true });
 			e.running = null;
@@ -94,7 +75,7 @@ const ForaLinia = (() => {
 	}
 
 	const copia = (x) => JSON.parse(JSON.stringify(x));
-	const estatDe = (dades) => ({ running: copia(dades.running ?? null), pomodoro: copia(dades.pomodoro ?? null), goOn: copia(dades.goOn ?? null), fets: [], reoberts: [] });
+	const estatDe = (dades) => ({ running: copia(dades.running ?? null), pomodoro: copia(dades.pomodoro ?? null), fets: [] });
 	function repeteix(dades, accions, ara) {
 		const e = estatDe(dades);
 		for (const a of accions) { avanca(e, a.at); fes(e, a); }
@@ -107,11 +88,6 @@ const ForaLinia = (() => {
 		const e = repeteix(dades, accions, ara);
 		let recent = copia(dades.recent), llista = copia(tots), last = copia(dades.last), total = dades.total, totalMs = dades.totalMs;
 		const tempsDe = (t) => t.ms ?? t.endedAt - t.startedAt;
-		// els que s'han tornat a obrir ja no són acabats
-		for (const g of e.reoberts) {
-			llista = llista.filter((t) => t.id !== g.id);
-			recent = recent.filter((t) => t.sessio || t.id !== g.id);
-		}
 		// els que s'han acabat aquí: cada plat sol, i els blocs de cada pomodoro junts
 		const sessions = new Map();
 		for (const f of e.fets) {
@@ -157,7 +133,7 @@ const ForaLinia = (() => {
 		}
 		llista.sort((a, b) => a.startedAt - b.startedAt);
 		const unlocked = [...new Set([...(dades.unlocked || []), ...e.fets.filter((f) => !f.descans).map((f) => f.food)])];
-		return { dades: { running: e.running, pomodoro: e.pomodoro, goOn: e.goOn, recent, last, total, totalMs, unlocked }, tots: llista };
+		return { dades: { running: e.running, pomodoro: e.pomodoro, recent, last, total, totalMs, unlocked }, tots: llista };
 	}
 
 	// ---- el guió de la notificació de l'app d'Android ----
@@ -166,13 +142,12 @@ const ForaLinia = (() => {
 	// Els botons tornen tal qual, amb l'hora en què s'han premut (`efecte` és el que l'app fa de seguida, mentre
 	// la pàgina no contesta: res, congela el rellotge o treu la notificació).
 	const NOMS = { natxos: "natxos", pomodoro: "tomàquet", crispetes: "crispetes" };
-	// amagada: la pàgina no es veu; l'avís que s'ha acabat s'hi queda (si es veu, ja ho diu ella)
-	function guio(dades, ara, amagada) {
+	function guio(dades, ara) {
 		const e = estatDe(dades), fases = [];
 		avanca(e, ara);
 		let so = null;
 		for (let i = 0, t = ara; i < 40; i++) {
-			const r = e.running, p = e.pomodoro, g = e.goOn, clau = clauDe(e);
+			const r = e.running, p = e.pomodoro, clau = clauDe(e);
 			const canvi = seguentCanvi(e);
 			const nom = (f) => NOMS[f] || f, ambEtiqueta = (text, etiqueta) => text + (etiqueta ? " | " + etiqueta : "");
 			const bloc = p ? "bloc " + (p.done + 1) + " de " + p.blocks : "";
@@ -206,11 +181,7 @@ const ForaLinia = (() => {
 				f.rellotge = "avall";
 				f.base = p.breakEndsAt;
 				f.botons = [atura];
-			} else {
-				// les crispetes s'han acabat: l'avís es queda mentre es pot continuar, i es pot treure
-				if (g && (i > 0 || amagada)) fases.push({ ...f, des: g.since, clau: g.clau + ".fi" + g.since, titol: ambEtiqueta(nom(g.food) + " fetes", g.plat.label), text: "", viva: false, fixa: false, botons: [b("go-on", "segueix escalfant", "res", g.clau)], fins: g.until });
-				break;
-			}
+			} else break;
 			f.fixa = true;
 			fases.push(f);
 			if (canvi === null) break;

@@ -1,7 +1,7 @@
 import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
 import { banIpByHand, check, clearMailConfig, ipOf, isBanned, logoFile, mailConfig, markSeen, modelMessage, overview, render, sendTest, setMailConfig, unbanIp, type Action } from "./correu";
 import { avatarApi, avatarImage, friendsApi, settingsApi } from "./social";
-import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, canGoOn, endSeries, forgetEnded, goOn, planOf, readPlan, relabelSeries, startSeries, stepsOf, takeBreak, tidySessions } from "./pomodoro";
+import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries, stepsOf, takeBreak, tidySessions } from "./pomodoro";
 
 import { sincronitza, type Resposta } from "./sincro";
 
@@ -476,13 +476,11 @@ function startPlat(userId: string, body: Record<string, unknown>, now: number): 
   if (food === POPCORN_FOOD) {
     const ms = readMinutes(body.minutes);
     if (typeof ms === "string") return res({ error: ms }, 400);
-    forgetEnded(userId);
     return res(startPopcorn(userId, cleanLabel(label), food, ms, now), 201);
   }
-  if (food !== POMODORO_FOOD) { forgetEnded(userId); return res(q.start.get(userId, cleanLabel(label), food, now), 201); }
+  if (food !== POMODORO_FOOD) return res(q.start.get(userId, cleanLabel(label), food, now), 201);
   const plan = readPlan(body.pomodoro);
   if (typeof plan === "string") return res({ error: plan }, 400);
-  forgetEnded(userId);
   const t = startSeries(userId, plan, cleanLabel(label), food, now);
   return res({ ...t, pomodoro: planOf(userId) ?? null }, 201);
 }
@@ -492,7 +490,6 @@ function stopPlat(userId: string, label: string | undefined, now: number): Respo
   // stopping a pomodoro ends the whole series (the blocks already done stay saved)
   const series = planOf(userId);
   if (series) endSeries(userId, now);
-  if (series || q.running.get(userId)) forgetEnded(userId);
   // under MIN_MS of time worked (pauses don't count), the timer isn't kept
   const r = q.running.get(userId);
   if (!r && series) { tidySessions(userId); return res({ seriesEnded: true }); }
@@ -645,17 +642,13 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const sum = db.query<{ n: number; ms: number | null }, (string | number)[]>(
       `SELECT COUNT(*) AS n, SUM(ms) AS ms FROM ${ITEMS} ${where}`).get(...args);
     const last = q.last.get(userId);
-    return json({ running: q.running.get(userId), pomodoro: pomodoro(), goOn: canGoOn(userId), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
+    return json({ running: q.running.get(userId), pomodoro: pomodoro(), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
       unlocked: unlockedOf.all(userId).map((u) => u.food) });
   }
   if (req.method === "POST" && path === "/api/timers/start") return send(startPlat(userId, await readBody(req), Date.now()));
   // what was done on a device, with the time of each thing (also without a connection): see sincro.ts
   if (req.method === "POST" && path === "/api/timers/sync") {
     return send(sincronitza(userId, await readBody(req), OPERACIONS));
-  }
-  // "segueix escalfant": the popcorn that has just ended goes on, and the time since then counts
-  if (req.method === "POST" && path === "/api/timers/go-on") {
-    return goOn(userId) ? json({ running: q.running.get(userId), pomodoro: pomodoro() }) : json({ error: "Aquest plat ja no es pot continuar" }, 409);
   }
   // from an extended block to its break (or to the next block, without breaks)
   if (req.method === "POST" && path === "/api/timers/break") {

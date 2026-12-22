@@ -130,7 +130,7 @@
 			.tira-blocs img + img { opacity: 1; clip-path: inset(calc((1 - var(--ple)) * 100%) 0 0 0); }
 			/* sota el rellotge: continuar les crispetes que s'acaben d'acabar, o passar al descans quan el bloc ja ha passat del seu temps */
 			#accio-bloc { margin: 0 0 0.8em; }
-			#accio-bloc[hidden], #accio-bloc button[hidden] { display: none; }
+			#accio-bloc[hidden] { display: none; }
 			#accio-bloc button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; font-variant-numeric: tabular-nums; }
 			#accio-bloc svg { width: 14px; height: 14px; flex: none; }
 			#accio-bloc #boto-descans svg { width: 18px; height: 18px; }
@@ -876,9 +876,8 @@
 			<div id="rellotge">00:00:00</div>
 			<!-- pomodoro en marxa: quin bloc és, o el descans -->
 			<p id="pomodoro-estat" class="gris" hidden></p>
-			<!-- les crispetes s'acaben d'acabar soles: es poden continuar. En un bloc que ja ha passat del seu temps, si en queden més, el descans (o el bloc següent) -->
+			<!-- en un bloc que ja ha passat del seu temps, si en queden més, el descans (o el bloc següent) -->
 			<p id="accio-bloc" hidden>
-				<button type="button" id="boto-segueix"></button>
 				<button type="button" id="boto-descans"></button>
 			</p>
 			<form id="form-crono">
@@ -1230,8 +1229,6 @@
 			// Amb un bloc en marxa, enMarxa és el bloc; en un descans, enMarxa és null i breakEndsAt diu quan s'acaba
 			let pomodoro = null;
 			const enDescans = () => !enMarxa && !!pomodoro;
-			// les crispetes que s'acaben d'acabar i encara es poden continuar (del servidor): { since, until, food }, o null
-			let segueix = null;
 			// allargat: ja ha passat del temps que tenia i compta endavant fins que s'atura (overMs: el temps que tenia)
 			const allargat = () => !!enMarxa && enMarxa.overMs != null;
 			// quin plat hi ha en marxa, per dir-ho en cada acció (si mentrestant se n'ha començat un altre, no el toca)
@@ -2011,8 +2008,7 @@
 			function sonaSiHaAcabat(abans, descansAbans) {
 				const fa = (final) => Date.now() - final < RECENT_MS;
 				if (abans && abans.overMs == null) {
-					const segueixSol = enMarxa && enMarxa.id === abans.id && allargat();
-					if (segueixSol ? fa(enMarxa.startedAt + enMarxa.pausedMs + enMarxa.overMs) : !enMarxa && !pomodoro && abans.targetMs && segueix && fa(segueix.since)) sonaFinal("bloc " + abans.startedAt, "acabat");
+					if (enMarxa && enMarxa.id === abans.id && allargat() && fa(enMarxa.startedAt + enMarxa.pausedMs + enMarxa.overMs)) sonaFinal("bloc " + abans.startedAt, "acabat");
 				} else if (!abans && descansAbans && enMarxa && enMarxa.startedAt === descansAbans.breakEndsAt && fa(descansAbans.breakEndsAt)) {
 					sonaFinal("descans " + descansAbans.breakEndsAt, "ding");
 				}
@@ -2020,7 +2016,6 @@
 
 			// ---- cronòmetre ----
 			let demanatEnAcabar = 0;
-			let crispetesFetes = null;   // el temporitzador de les crispetes acaba d'arribar a zero (per avisar-ne)
 			function pinta() {
 				// el temps en pausa no compta; si està en pausa, el rellotge es queda on era
 				const fet = enMarxa ? (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs : 0;
@@ -2033,8 +2028,8 @@
 				if (im && $("microones").dataset.escalfant !== im) { $("microones").dataset.escalfant = im; $("microones").src = srcIcona(im); }
 				// allargat: només el temps de més, "+03:12" (les hores, quan n'hi ha)
 				$("rellotge").textContent = allargat() ? "+" + duracio(Math.max(0, fet - enMarxa.overMs)).replace(/^00:/, "") : duracio(queda === null ? fet : Math.max(0, Math.ceil(queda / 1000) * 1000));
-				// en arribar a zero, es demana l'estat al servidor (com a molt un cop cada 3 s): el bloc segueix sumant
-				// minuts, les crispetes es desen i, després del descans, comença el bloc següent
+				// en arribar a zero, es demana l'estat al servidor (com a molt un cop cada 3 s): el bloc i les
+				// crispetes segueixen sumant minuts i, després del descans, comença el bloc següent
 				// una mica abans del final es demana l'estat, per no sonar si s'ha aturat o canviat des d'un altre lloc.
 				// Els pips comencen 2 segons abans que s'acabi el temps; el ding del descans, just al final
 				if (queda !== null && queda <= REVISA_MS && clauFinal() !== revisatPer) {
@@ -2049,24 +2044,17 @@
 				if (ara) ara.style.setProperty("--ple", Math.min(1, fet / pomodoro.blockMs).toFixed(3));
 				if (queda !== null && queda <= 0 && Date.now() - demanatEnAcabar > 3000) {
 					demanatEnAcabar = Date.now();
-					if (enMarxa && enMarxa.targetMs) crispetesFetes = { food: enMarxa.food, label: enMarxa.label, targetMs: enMarxa.targetMs };
 					carrega().catch(() => {});
 				}
 			}
-			// "segueix escalfant +3 min": els minuts que han passat des que s'ha acabat, que també comptaran
+			// el botó del descans, en un bloc que ja ha passat del seu temps
 			function pintaAccio() {
-				if (segueix && Date.now() >= segueix.until) segueix = null;
 				const descans = allargat() && !!pomodoro && pomodoro.done + 1 < pomodoro.blocks;
-				$("accio-bloc").hidden = !segueix && !descans;
-				$("boto-segueix").hidden = !segueix;
-				$("boto-descans").hidden = !descans;
+				$("accio-bloc").hidden = !descans;
 				if (descans && $("boto-descans").dataset.descans !== String(pomodoro.breakMs > 0)) {
 					$("boto-descans").dataset.descans = String(pomodoro.breakMs > 0);
 					$("boto-descans").innerHTML = pomodoro.breakMs > 0 ? DESCANS + "<span>descans</span>" : PLAY + "<span>bloc següent</span>";
 				}
-				if (!segueix) return;
-				const min = Math.floor((Date.now() - segueix.since) / 60_000), text = "segueix escalfant" + (min > 0 ? " +" + min + " min" : "");
-				if ($("boto-segueix").textContent !== text) $("boto-segueix").innerHTML = PLAY + "<span>" + text + "</span>";
 			}
 			let avisFi = null;   // per pintar (i sonar) just quan toca, encara que la pàgina sigui en segon pla
 			// el pròxim moment que compta: revisar l'estat, els pips o el final
@@ -2119,7 +2107,7 @@
 				if (actiu) tancaMenjars();
 				if (actiu) $("etiqueta").value = enMarxa ? enMarxa.label : pomodoro.label;
 				mostraConfigPomodoro();
-				if ((enMarxa && !pausa) || descans || segueix) tic = setInterval(pinta, 250);
+				if ((enMarxa && !pausa) || descans) tic = setInterval(pinta, 250);
 				programaAvis();
 				pintaPreferit();
 				mostraComentariActiu();
@@ -2688,14 +2676,13 @@
 					const per = { data: (t) => t.startedAt, temps: tempsDe }[ordre.col], signe = ordre.dir === "asc" ? 1 : -1;
 					estat.recent.sort((a, b) => per ? signe * (per(a) - per(b)) : (a.label === "") - (b.label === "") || signe * a.label.localeCompare(b.label, "ca") || b.startedAt - a.startedAt);
 				}
-				const { running, pomodoro: serie, goOn, last, total, totalMs, unlocked } = estat;
+				const { running, pomodoro: serie, last, total, totalMs, unlocked } = estat;
 				const recent = quants ? estat.recent.slice(0, quants) : estat.recent;
 				cronosFiltrats = filtrats;
 				desaDesbloquejats(unlocked || []);
 				const abans = enMarxa, descansAbans = pomodoro;
 				enMarxa = running;
 				pomodoro = serie;
-				segueix = goOn;
 				sonaSiHaAcabat(abans, descansAbans);
 				if (!running && !serie) $("etiqueta").value = "";
 				mostraEstat();
@@ -2721,7 +2708,7 @@
 				if (!canal || !soc) return;
 				const pendents = (await ForaLinia.accions(soc.id)).length;   // si en queden, l'app obrirà la pàgina en segon pla quan hi hagi xarxa
 				enviaApp({ tipus: "guio", color: temaActual.tema, so: soActiu(), pendents,
-					fases: notificacionsActives() ? ForaLinia.guio({ running: enMarxa, pomodoro, goOn: segueix }, Date.now(), document.visibilityState !== "visible") : [] });
+					fases: notificacionsActives() ? ForaLinia.guio({ running: enMarxa, pomodoro }, Date.now()) : [] });
 			}
 			// el primer cop que s'engega un plat, el permís de les notificacions
 			function demanaPermisApp() {
@@ -2784,18 +2771,10 @@
 				const clau = enMarxa ? enMarxa.id + (enMarxa.pausedAt ? "p" : "r") + (allargat() ? "+" : "") : pomodoro ? "descans" + pomodoro.done : "";
 				const primer = estatNotificat === null;
 				if (!primer && clau === estatNotificat) return;
-				// pomodoro: quan un bloc arriba al seu temps (i segueix) o s'acaba el descans, la notificació avisa (amb so)
-				const canviPomodoro = !primer && !!pomodoro && /^\d+r$|^descans/.test(estatNotificat) && clau !== "" && estatNotificat !== "";
+				// quan un bloc o les crispetes arriben al seu temps (i segueixen) o s'acaba el descans, la notificació avisa (amb so)
+				const haAcabat = !primer && clau !== "" && (clau === estatNotificat + "+" || (!!pomodoro && /^\d+r$|^descans/.test(estatNotificat)));
 				estatNotificat = clau;
-				// les crispetes s'han acabat soles: la notificació ho diu (amb so si no mires la pàgina)
-				const fetes = crispetesFetes;
-				crispetesFetes = null;
-				if (fetes && clau === "" && !primer) {
-					if (notificacionsActives()) navigator.serviceWorker.ready.then((reg) => reg.active && reg.active.postMessage({
-						tipus: "crono", crono: { fetes: true, ...fetes }, nomesSiHiEs: false, avisa: document.visibilityState !== "visible" })).catch(() => {});
-					return;
-				}
-				enviaNotificacio(primer && !!(enMarxa || pomodoro), canviPomodoro && document.visibilityState !== "visible").catch(() => {});
+				enviaNotificacio(primer && !!(enMarxa || pomodoro), haAcabat && document.visibilityState !== "visible").catch(() => {});
 			}
 			// el temps escalfat de la notificació s'actualitza cada minut mentre la pàgina és oberta
 			setInterval(() => { if (!APP && ((enMarxa && !enMarxa.pausedAt) || pomodoro) && notificacionsActives()) enviaNotificacio(true).catch(() => {}); }, 60000);
@@ -3484,13 +3463,13 @@
 				await carrega().catch((err) => error(err.message));
 			};
 
-			// continuar les crispetes, i d'un bloc allargat al descans
-			for (const [id, ruta] of [["boto-segueix", "go-on"], ["boto-descans", "break"]]) $(id).onclick = async () => {
+			// d'un bloc allargat al descans
+			$("boto-descans").onclick = async () => {
 				error();
-				$(id).disabled = true;
-				try { await accio(ruta, { clau: ruta === "go-on" ? segueix?.clau : clauPlatActual() }); } catch (err) { error(err.message); }
+				$("boto-descans").disabled = true;
+				try { await accio("break", { clau: clauPlatActual() }); } catch (err) { error(err.message); }
 				await carrega().catch((err) => error(err.message));
-				$(id).disabled = false;
+				$("boto-descans").disabled = false;
 			};
 
 			// desa l'etiqueta si es canvia mentre el cronòmetre corre
