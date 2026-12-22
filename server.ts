@@ -3,6 +3,8 @@ import { banIpByHand, check, clearMailConfig, ipOf, isBanned, logoFile, mailConf
 import { avatarApi, avatarImage, friendsApi, settingsApi } from "./social";
 import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, canGoOn, endSeries, forgetEnded, goOn, planOf, readPlan, relabelSeries, startSeries, stepsOf, takeBreak, tidySessions } from "./pomodoro";
 
+import { sincronitza, type Resposta } from "./sincro";
+
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
 
@@ -167,8 +169,9 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
 const q = {
   running: db.query<Running, [string]>(
     "SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, comment, targetMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
-  all: db.query<{ label: string; food: string; startedAt: number; endedAt: number }, [string]>(
-    "SELECT label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
+  // (id and sessioId: the page applies to them the changes made offline that haven't been sent yet)
+  all: db.query<{ id: number; sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number }, [string]>(
+    "SELECT id, sessioId, label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   // the latest finished item (the "darrer plat escalfat" box), whatever order the list is in
   last: db.query<Item, [string]>(`SELECT * FROM ${ITEMS} ORDER BY startedAt DESC LIMIT 1`),
   start: db.query<Timer, [string, string, string, number]>(
@@ -460,6 +463,135 @@ async function deleteAccountApi(req: Request): Promise<Response> {
   return res;
 }
 
+// ---- what can be done to a dish, at a given time (`now`): used by the routes below and by the sync (sincro.ts) ----
+const res = (data: unknown, status = 200): Resposta => ({ status, data });
+const send = (r: Resposta) => json(r.data, r.status);
+
+function startPlat(userId: string, body: Record<string, unknown>, now: number): Resposta {
+  if (q.running.get(userId) || planOf(userId)) return res({ error: "Ja hi ha un cronòmetre en marxa" }, 409);
+  const { label, food = "natxos" } = body;
+  if (typeof food !== "string" || !FOODS.includes(food)) return res({ error: "Aquest menjar no existeix" }, 400);
+  // the pomodoro always comes with its blocks, and the popcorn with its minutes; the other dishes, never
+  if (food !== POMODORO_FOOD && body.pomodoro !== undefined) return res({ error: "Aquest menjar no va per blocs" }, 400);
+  if (food !== POPCORN_FOOD && body.minutes !== undefined) return res({ error: "Aquest menjar no té temporitzador" }, 400);
+  if (food === POPCORN_FOOD) {
+    const ms = readMinutes(body.minutes);
+    if (typeof ms === "string") return res({ error: ms }, 400);
+    forgetEnded(userId);
+    return res(startPopcorn(userId, cleanLabel(label), food, ms, now), 201);
+  }
+  if (food !== POMODORO_FOOD) { forgetEnded(userId); return res(q.start.get(userId, cleanLabel(label), food, now), 201); }
+  const plan = readPlan(body.pomodoro);
+  if (typeof plan === "string") return res({ error: plan }, 400);
+  forgetEnded(userId);
+  const t = startSeries(userId, plan, cleanLabel(label), food, now);
+  return res({ ...t, pomodoro: planOf(userId) ?? null }, 201);
+}
+
+// (label undefined: it keeps the one it has)
+function stopPlat(userId: string, label: string | undefined, now: number): Resposta {
+  // stopping a pomodoro ends the whole series (the blocks already done stay saved)
+  const series = planOf(userId);
+  if (series) endSeries(userId, now);
+  if (series || q.running.get(userId)) forgetEnded(userId);
+  // under MIN_MS of time worked (pauses don't count), the timer isn't kept
+  const r = q.running.get(userId);
+  if (!r && series) { tidySessions(userId); return res({ seriesEnded: true }); }
+  if (r && (r.pausedAt ?? now) - r.pausedMs - r.startedAt < MIN_MS) {
+    q.discard.get(r.id, userId);
+    tidySessions(userId);   // a session whose only block is this one goes too
+    return res({ discarded: true });
+  }
+  const t = q.stop.get(now, label === undefined ? r?.label ?? "" : cleanLabel(label), userId);
+  return t ? res(t) : res({ error: "No hi ha cap cronòmetre en marxa" }, 409);
+}
+
+function pausePlat(userId: string, resume: boolean, now: number): Resposta {
+  const t = (resume ? q.resume : q.pause).get(now, userId);
+  if (t) return res(t);
+  if (planOf(userId)) return res({ error: "Durant el descans no es pot posar en pausa" }, 409);
+  return q.running.get(userId)
+    ? res({ error: resume ? "No està en pausa" : "Ja està en pausa" }, 409)
+    : res({ error: "No hi ha cap cronòmetre en marxa" }, 409);
+}
+
+function labelPlat(userId: string, label: unknown): Resposta {
+  // a pomodoro keeps the label for its next blocks (also during a break)
+  const series = planOf(userId);
+  if (series) relabelSeries(userId, cleanLabel(label));
+  const t = q.relabel.get(cleanLabel(label), userId);
+  if (!t && series) return res({ label: cleanLabel(label) });
+  return t ? res(t) : res({ error: "No hi ha cap cronòmetre en marxa" }, 409);
+}
+
+// finished dishes and sessions, one by one; null if the path is not one of these
+function itemApi(userId: string, path: string, body: Record<string, unknown>): Resposta | null {
+  // edit, comment, rate or delete a finished timer: /api/timers/<id>/edit, .../comment, .../rating, .../delete
+  const m = path.match(/^\/api\/timers\/(\d+)\/(edit|comment|rating|delete)$/);
+  if (m) {
+    const id = Number(m[1]);
+    if (m[2] === "rating") {
+      // 1 to 5 stars; null takes the rating away
+      const { rating } = body;
+      if (rating !== null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) {
+        return res({ error: "La valoració ha de ser d'1 a 5 estrelles" }, 400);
+      }
+      const t = q.rate.get(rating as number | null, id, userId);
+      return t ? res(t) : res({ error: "No s'ha trobat el cronòmetre" }, 404);
+    }
+    if (m[2] === "comment") {
+      const { comment } = body;
+      if (typeof comment !== "string") return res({ error: "Falta el comentari" }, 400);
+      if (comment.length > MAX_COMMENT) return res({ error: `El comentari no pot passar de ${MAX_COMMENT} caràcters` }, 400);
+      const t = q.comment.get(comment.replace(/\s+$/, ""), id, userId);
+      return t ? res(t) : res({ error: "No s'ha trobat el cronòmetre" }, 404);
+    }
+    if (m[2] === "delete") {
+      if (!q.remove.get(id, userId)) return res({ error: "No s'ha trobat el cronòmetre" }, 404);
+      tidySessions(userId);
+      return res({ ok: true });
+    }
+    const { label, startedAt, endedAt } = body;
+    const ok = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+    if (!ok(startedAt) || !ok(endedAt)) return res({ error: "La data o el temps no són vàlids" }, 400);
+    if (endedAt < startedAt) return res({ error: "El temps no pot ser negatiu" }, 400);
+    const t = q.edit.get(cleanLabel(label), startedAt, endedAt, id, userId);
+    return t ? res(t) : res({ error: "No s'ha trobat el cronòmetre" }, 404);
+  }
+
+  // a pomodoro session (the parent dish): /api/sessions/<id>/edit (only the label, also of its blocks),
+  // .../comment, .../rating, .../delete (with its blocks and breaks). The one going on can't be edited or deleted
+  const ms = path.match(/^\/api\/sessions\/(\d+)\/(edit|comment|rating|delete)$/);
+  if (ms) {
+    const id = Number(ms[1]);
+    if (!sq.owns.get(id, userId)) return res({ error: "No s'ha trobat la sessió" }, 404);
+    const item = () => { const i = sq.item.get(userId, id); return i ? res(withSteps(i)) : res({ ok: true }); };
+    if (ms[2] === "rating") {
+      const { rating } = body;
+      if (rating !== null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) {
+        return res({ error: "La valoració ha de ser d'1 a 5 estrelles" }, 400);
+      }
+      sq.rate.run(rating as number | null, id);
+      return item();
+    }
+    if (ms[2] === "comment") {
+      const { comment } = body;
+      if (typeof comment !== "string") return res({ error: "Falta el comentari" }, 400);
+      if (comment.length > MAX_COMMENT) return res({ error: `El comentari no pot passar de ${MAX_COMMENT} caràcters` }, 400);
+      sq.comment.run(comment.replace(/\s+$/, ""), id);
+      return item();
+    }
+    if (activeSession(userId) === id) return res({ error: "Aquesta sessió encara no ha acabat" }, 409);
+    if (ms[2] === "delete") { sq.remove.run(id); return res({ ok: true }); }
+    const { label } = body;
+    db.transaction(() => { sq.relabel.run(cleanLabel(label), id); sq.relabelBlocks.run(cleanLabel(label), id); })();
+    return item();
+  }
+  return null;
+}
+
+export const OPERACIONS = { start: startPlat, stop: stopPlat, pause: pausePlat, label: labelPlat, item: itemApi };
+
 async function timersApi(req: Request, path: string): Promise<Response> {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return json({ error: "No has iniciat sessió" }, 401);
@@ -507,26 +639,10 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     return json({ running: q.running.get(userId), pomodoro: pomodoro(), goOn: canGoOn(userId), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
       unlocked: unlockedOf.all(userId).map((u) => u.food) });
   }
-  if (req.method === "POST" && path === "/api/timers/start") {
-    if (q.running.get(userId) || pomodoro()) return json({ error: "Ja hi ha un cronòmetre en marxa" }, 409);
-    const body = await readBody(req);
-    const { label, food = "natxos" } = body;
-    if (typeof food !== "string" || !FOODS.includes(food)) return json({ error: "Aquest menjar no existeix" }, 400);
-    // the pomodoro always comes with its blocks, and the popcorn with its minutes; the other dishes, never
-    if (food !== POMODORO_FOOD && body.pomodoro !== undefined) return json({ error: "Aquest menjar no va per blocs" }, 400);
-    if (food !== POPCORN_FOOD && body.minutes !== undefined) return json({ error: "Aquest menjar no té temporitzador" }, 400);
-    if (food === POPCORN_FOOD) {
-      const ms = readMinutes(body.minutes);
-      if (typeof ms === "string") return json({ error: ms }, 400);
-      forgetEnded(userId);
-      return json(startPopcorn(userId, cleanLabel(label), food, ms), 201);
-    }
-    if (food !== POMODORO_FOOD) { forgetEnded(userId); return json(q.start.get(userId, cleanLabel(label), food, Date.now()), 201); }
-    const plan = readPlan(body.pomodoro);
-    if (typeof plan === "string") return json({ error: plan }, 400);
-    forgetEnded(userId);
-    const t = startSeries(userId, plan, cleanLabel(label), food);
-    return json({ ...t, pomodoro: pomodoro() }, 201);
+  if (req.method === "POST" && path === "/api/timers/start") return send(startPlat(userId, await readBody(req), Date.now()));
+  // what was done on a device, with the time of each thing (also without a connection): see sincro.ts
+  if (req.method === "POST" && path === "/api/timers/sync") {
+    return send(sincronitza(userId, await readBody(req), OPERACIONS));
   }
   // "segueix escalfant": the block (or the popcorn) that has just ended goes on, and the time since then counts
   if (req.method === "POST" && path === "/api/timers/go-on") {
@@ -538,37 +654,10 @@ async function timersApi(req: Request, path: string): Promise<Response> {
   }
   if (req.method === "POST" && path === "/api/timers/stop") {
     const { label } = await readBody(req);
-    // stopping a pomodoro ends the whole series (the blocks already done stay saved)
-    const series = pomodoro();
-    if (series) endSeries(userId);
-    if (series || q.running.get(userId)) forgetEnded(userId);
-    // under MIN_MS of time worked (pauses don't count), the timer isn't kept
-    const r = q.running.get(userId);
-    if (!r && series) { tidySessions(userId); return json({ seriesEnded: true }); }
-    if (r && (r.pausedAt ?? Date.now()) - r.pausedMs - r.startedAt < MIN_MS) {
-      q.discard.get(r.id, userId);
-      tidySessions(userId);   // a session whose only block is this one goes too
-      return json({ discarded: true });
-    }
-    const t = q.stop.get(Date.now(), cleanLabel(label), userId);
-    return t ? json(t) : json({ error: "No hi ha cap cronòmetre en marxa" }, 409);
+    return send(stopPlat(userId, cleanLabel(label), Date.now()));
   }
-  if (req.method === "POST" && (path === "/api/timers/pause" || path === "/api/timers/resume")) {
-    const t = (path.endsWith("pause") ? q.pause : q.resume).get(Date.now(), userId);
-    if (t) return json(t);
-    if (pomodoro()) return json({ error: "Durant el descans no es pot posar en pausa" }, 409);
-    return q.running.get(userId)
-      ? json({ error: path.endsWith("pause") ? "Ja està en pausa" : "No està en pausa" }, 409)
-      : json({ error: "No hi ha cap cronòmetre en marxa" }, 409);
-  }
-  if (req.method === "POST" && path === "/api/timers/label") {
-    const { label } = await readBody(req);
-    // a pomodoro keeps the label for its next blocks (also during a break)
-    if (pomodoro()) relabelSeries(userId, cleanLabel(label));
-    const t = q.relabel.get(cleanLabel(label), userId);
-    if (!t && pomodoro()) return json({ label: cleanLabel(label) });
-    return t ? json(t) : json({ error: "No hi ha cap cronòmetre en marxa" }, 409);
-  }
+  if (req.method === "POST" && (path === "/api/timers/pause" || path === "/api/timers/resume")) return send(pausePlat(userId, path.endsWith("resume"), Date.now()));
+  if (req.method === "POST" && path === "/api/timers/label") return send(labelPlat(userId, (await readBody(req)).label));
 
   // every finished timer as a standard CSV file (RFC 4180), to use in other apps
   if (req.method === "GET" && path === "/api/timers/export") {
@@ -588,66 +677,9 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     } });
   }
 
-  // edit, comment, rate or delete a finished timer: /api/timers/<id>/edit, .../comment, .../rating, .../delete
-  const m = path.match(/^\/api\/timers\/(\d+)\/(edit|comment|rating|delete)$/);
-  if (req.method === "POST" && m) {
-    const id = Number(m[1]);
-    if (m[2] === "rating") {
-      // 1 to 5 stars; null takes the rating away
-      const { rating } = await readBody(req);
-      if (rating !== null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) {
-        return json({ error: "La valoració ha de ser d'1 a 5 estrelles" }, 400);
-      }
-      const t = q.rate.get(rating as number | null, id, userId);
-      return t ? json(t) : json({ error: "No s'ha trobat el cronòmetre" }, 404);
-    }
-    if (m[2] === "comment") {
-      const { comment } = await readBody(req);
-      if (typeof comment !== "string") return json({ error: "Falta el comentari" }, 400);
-      if (comment.length > MAX_COMMENT) return json({ error: `El comentari no pot passar de ${MAX_COMMENT} caràcters` }, 400);
-      const t = q.comment.get(comment.replace(/\s+$/, ""), id, userId);
-      return t ? json(t) : json({ error: "No s'ha trobat el cronòmetre" }, 404);
-    }
-    if (m[2] === "delete") {
-      if (!q.remove.get(id, userId)) return json({ error: "No s'ha trobat el cronòmetre" }, 404);
-      tidySessions(userId);
-      return json({ ok: true });
-    }
-    const { label, startedAt, endedAt } = await readBody(req);
-    const ok = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
-    if (!ok(startedAt) || !ok(endedAt)) return json({ error: "La data o el temps no són vàlids" }, 400);
-    if (endedAt < startedAt) return json({ error: "El temps no pot ser negatiu" }, 400);
-    const t = q.edit.get(cleanLabel(label), startedAt, endedAt, id, userId);
-    return t ? json(t) : json({ error: "No s'ha trobat el cronòmetre" }, 404);
-  }
-
-  // a pomodoro session (the parent dish): /api/sessions/<id>/edit (only the label, also of its blocks),
-  // .../comment, .../rating, .../delete (with its blocks and breaks). The one going on can't be edited or deleted
-  const ms = path.match(/^\/api\/sessions\/(\d+)\/(edit|comment|rating|delete)$/);
-  if (req.method === "POST" && ms) {
-    const id = Number(ms[1]);
-    if (!sq.owns.get(id, userId)) return json({ error: "No s'ha trobat la sessió" }, 404);
-    const item = () => { const i = sq.item.get(userId, id); return i ? json(withSteps(i)) : json({ ok: true }); };
-    if (ms[2] === "rating") {
-      const { rating } = await readBody(req);
-      if (rating !== null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) {
-        return json({ error: "La valoració ha de ser d'1 a 5 estrelles" }, 400);
-      }
-      sq.rate.run(rating as number | null, id);
-      return item();
-    }
-    if (ms[2] === "comment") {
-      const { comment } = await readBody(req);
-      if (typeof comment !== "string") return json({ error: "Falta el comentari" }, 400);
-      if (comment.length > MAX_COMMENT) return json({ error: `El comentari no pot passar de ${MAX_COMMENT} caràcters` }, 400);
-      sq.comment.run(comment.replace(/\s+$/, ""), id);
-      return item();
-    }
-    if (activeSession(userId) === id) return json({ error: "Aquesta sessió encara no ha acabat" }, 409);
-    if (ms[2] === "delete") { sq.remove.run(id); return json({ ok: true }); }
-    const { label } = await readBody(req);
-    db.transaction(() => { sq.relabel.run(cleanLabel(label), id); sq.relabelBlocks.run(cleanLabel(label), id); })();
-    return item();
+  if (req.method === "POST") {
+    const r = itemApi(userId, path, await readBody(req));
+    if (r) return send(r);
   }
   return json({ error: "No trobat" }, 404);
 }
@@ -779,8 +811,8 @@ Bun.serve({
       return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
     }
     // installable web app (PWA): manifest and service worker, never cached so updates show up at once
-    if (path === "/manifest.webmanifest" || path === "/sw.js") {
-      const type = path === "/sw.js" ? "text/javascript; charset=utf-8" : "application/manifest+json";
+    if (path === "/manifest.webmanifest" || path === "/sw.js" || path === "/fora-linia.js") {
+      const type = path.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/manifest+json";
       return new Response(Bun.file(new URL(`./public${path}`, import.meta.url)), { headers: { "content-type": type, "cache-control": "no-cache" } });
     }
     // images next to the page (only plain file names, no subfolders)

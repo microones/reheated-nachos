@@ -154,13 +154,20 @@ export const startPopcorn = (userId: string, label: string, food: string, target
 export const forgetEnded = (userId: string) => { q.forget.run(userId); };
 // what can be opened again now, if anything: { since: when it ended, until: until when it can be }.
 // Between blocks, during the break; after the last one (or the popcorn), for GO_ON_MS
-export function canGoOn(userId: string, now = Date.now()): { since: number; until: number; food: string } | null {
+// (clau: "t<id>" o "s<id de la sessió>"; plat i serie: el que cal a la pàgina per reobrir-lo ella mateixa sense connexió)
+export type GoOn = { since: number; until: number; food: string; clau: string; plat: { id: number; label: string; startedAt: number; lengthMs: number };
+  serie: { blocks: number; blockMs: number; breakMs: number; sessioId: number } | null };
+export function canGoOn(userId: string, now = Date.now()): GoOn | null {
   const e = q.ended.get(userId);
   if (!e || q.running.get(userId)) return null;
   const p = q.plan.get(userId);
   if (p && p.sessioId !== e.sessioId) return null;
   const until = p?.breakEndsAt ?? e.at + GO_ON_MS;
-  return now < until ? { since: e.at, until, food: e.food } : null;
+  if (now >= until) return null;
+  const s = e.sessioId !== null ? q.sessionPlan.get(e.sessioId) : null;
+  return { since: e.at, until, food: e.food, clau: e.sessioId !== null ? "s" + e.sessioId : "t" + e.timerId,
+    plat: { id: e.timerId, label: e.label, startedAt: e.startedAt, lengthMs: e.lengthMs },
+    serie: s ? { blocks: s.blocks, blockMs: s.blockMs, breakMs: s.breakMs, sessioId: e.sessioId! } : null };
 }
 export const goOn = db.transaction((userId: string, now = Date.now()): boolean => {
   if (!canGoOn(userId, now)) return false;

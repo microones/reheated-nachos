@@ -1,8 +1,55 @@
-// Service worker: perquè l'app es pugui instal·lar i per a la notificació del plat en marxa.
-// No desa res: totes les peticions van a la xarxa com sempre, així mai no es veuen dades velles.
-self.addEventListener("install", () => self.skipWaiting());
+// Service worker: perquè l'app es pugui instal·lar, perquè s'obri sense internet i per a la notificació del plat en marxa.
+self.addEventListener("install", (e) => e.waitUntil(desaFitxers().then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
-self.addEventListener("fetch", () => {});
+
+// ---- sense internet ----
+// Es desa la pàgina, les imatges i els sons. Amb connexió, sempre primer la xarxa (es veu la versió nova); la còpia
+// només surt si la xarxa falla. Les respostes de l'API no es desen mai aquí: les dades, les desa la pàgina (fora-linia.js).
+const COPIA = "app";
+const FITXERS = ["./", "fora-linia.js", "manifest.webmanifest", "so-ding.mp3", "so-acabat.mp3", "favicon.png", "favicon.ico", "icona-192.png",
+	"fum.svg", "natxo.svg", "icona.svg", "natxos.png", "natxos-color.png", "natxos-color-fosc.png", "tomaquet.png", "tomaquet-color.png",
+	"crispetes.png", "crispetes-color.png", "crispetes-color-fosc.png", "microones-a-ma-bw-1.webp", "microones-reheating-nachos-a-ma-bw-1.webp",
+	"microones-reheating-pomodoro-a-ma-bw-1.webp", "microones-reheating-crispetes-1.webp", "microones-reheating-crispetes-2.webp", "microones-reheating-crispetes-3.webp"];
+async function desaFitxers() {
+	const copia = await caches.open(COPIA);
+	await Promise.allSettled(FITXERS.map((f) => copia.add(f)));
+}
+const caiguda = (r) => r.status >= 502 && r.status <= 504;   // nginx hi és, però l'app no
+async function pagina(req) {
+	const copia = await caches.open(COPIA), guardada = await copia.match("./");
+	// una connexió que no contesta: al cap de 6 segons, la còpia
+	const massa = guardada && new Promise((si) => setTimeout(() => si(null), 6000));
+	try {
+		const xarxa = fetch(req).then((r) => {
+			if (r.ok && !r.redirected && (r.headers.get("content-type") || "").startsWith("text/html")) copia.put("./", r.clone());
+			return r;
+		});
+		const r = await (massa ? Promise.race([xarxa, massa.then((x) => { xarxa.catch(() => {}); return x; })]) : xarxa);
+		return r && !(guardada && caiguda(r)) ? r : guardada;
+	} catch (err) { if (guardada) return guardada; throw err; }
+}
+async function fitxer(req) {
+	const copia = await caches.open(COPIA);
+	try {
+		const r = await fetch(req);
+		if (r.status === 200) copia.put(req.url.split("?")[0], r.clone());
+		if (!caiguda(r)) return r;
+	} catch {}
+	const guardat = await copia.match(req, { ignoreSearch: true, ignoreVary: true });
+	const tros = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get("range") || "");
+	if (!guardat || !tros) return guardat || Response.error();
+	// els sons es demanen a trossos
+	const tot = await guardat.arrayBuffer(), des = Number(tros[1]), fins = tros[2] ? Math.min(Number(tros[2]), tot.byteLength - 1) : tot.byteLength - 1;
+	return new Response(tot.slice(des, fins + 1), { status: 206, headers: { "content-type": guardat.headers.get("content-type"), "content-range": `bytes ${des}-${fins}/${tot.byteLength}`, "accept-ranges": "bytes" } });
+}
+self.addEventListener("fetch", (e) => {
+	const u = new URL(e.request.url), arrel = new URL(self.registration.scope);
+	if (e.request.method !== "GET" || u.origin !== arrel.origin || !u.pathname.startsWith(arrel.pathname)) return;
+	const ruta = u.pathname.slice(arrel.pathname.length);
+	if (ruta.startsWith("api/") || ruta.startsWith("demo")) return;
+	if (e.request.mode === "navigate") e.respondWith(pagina(e.request));
+	else if (/^[\w-]+\.\w+$/.test(ruta)) e.respondWith(fitxer(e.request));
+});
 
 // ---- notificació del plat que s'està escalfant ----
 // La pàgina hi envia l'estat del cronòmetre ({ tipus: "crono", crono, nomesSiHiEs }); aquí es construeix la

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- compila.sh hi posa l'identificador, el nom, la versió i l'adreça (@...@) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cat.microones.reheatednachos">
+	<uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+	<uses-permission android:name="android.permission.INTERNET" />
+	<!-- per saber quan torna la connexió i enviar els canvis pendents -->
+	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+	<!-- notificacions en directe (Android 16) -->
+	<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+	<!-- que soni a l'hora justa: és un temporitzador -->
+	<uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+	<!-- tornar a mostrar el plat en marxa després de reiniciar el mòbil -->
+	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+	<queries>
+		<intent><action android:name="android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS" /></intent>
+	</queries>
+	<application android:label="@LABEL@" android:icon="@mipmap/icona" android:theme="@style/Tema"
+		android:allowBackup="false" android:usesCleartextTraffic="@LOCAL@" android:enableOnBackInvokedCallback="true">
+		<activity android:name="cat.microones.reheatednachos.Principal" android:exported="true" android:launchMode="singleTask"
+			android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|density"
+			android:windowSoftInputMode="adjustResize">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN" />
+				<category android:name="android.intent.category.LAUNCHER" />
+			</intent-filter>
+			<!-- els enllaços dels correus obren l'app (cal servir /.well-known/assetlinks.json: docs/android.md) -->
+			<intent-filter android:autoVerify="true">
+				<action android:name="android.intent.action.VIEW" />
+				<category android:name="android.intent.category.DEFAULT" />
+				<category android:name="android.intent.category.BROWSABLE" />
+				<data android:scheme="https" android:host="reheated-nachos.microones.cat" android:pathPrefix="/app/" />
+			</intent-filter>
+		</activity>
+		<!-- els botons de la notificació i les alarmes: només des de la mateixa app -->
+		<receiver android:name="cat.microones.reheatednachos.Receptor" android:exported="false" />
+		<!-- el sistema: mòbil reiniciat, app actualitzada, hora canviada -->
+		<receiver android:name="cat.microones.reheatednachos.Sistema" android:exported="true">
+			<intent-filter>
+				<action android:name="android.intent.action.BOOT_COMPLETED" />
+				<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+				<action android:name="android.intent.action.TIME_SET" />
+				<action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+			</intent-filter>
+		</receiver>
+		<service android:name="cat.microones.reheatednachos.Feina" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+	</application>
+</manifest>

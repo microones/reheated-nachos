@@ -116,6 +116,12 @@ A la configuració, "el plat en marxa" (per dispositiu: es desa al navegador i d
 - **Icones**: `icona-192.png` a dins i `insignia-96.png` (blanca i transparent) a la barra d'estat d'Android. Amb l'app instal·lada a Chrome d'Android, la notificació surt com d'una app pròpia; sense instal·lar, o a Firefox, surt com del navegador.
 - El rellotge no corre dins de la notificació (les webs no poden fer-ho) i a Android es pot treure lliscant; si es treu, no torna a sortir fins que el plat canvia d'estat.
 
+### Sense internet
+Un cop oberta amb connexió, l'app es pot obrir i fer servir sense: començar, pausar, aturar, el pomodoro, les crispetes, i editar, valorar, comentar o esborrar plats. A dalt hi diu "sense connexió" i quants canvis hi ha pendents; s'envien sols en tornar la connexió, amb l'hora en què es van fer i sense repetir-se. Per als amics, la configuració, els plats preferits, els filtres, entrar i sortir cal connexió. En sortir s'esborra el que hi havia desat al dispositiu. La part del navegador és a `public/fora-linia.js` i `public/sw.js`; la del servidor, a `sincro.ts` (proves: `DB_PATH=:memory: bun test --timeout 50000`).
+
+### L'app d'Android
+La mateixa web, amb el rellotge a la notificació i els sons encara que l'app estigui tancada. Com funciona, com es compila i com es publica: [docs/android.md](docs/android.md).
+
 ### Pendent: temporitzadors conjunts
 Un microones compartit per escalfar plats amb amics alhora. Està tot descrit a [docs/temporitzadors-conjunts.md](docs/temporitzadors-conjunts.md).
 

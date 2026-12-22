@@ -1,0 +1,131 @@
+# L'app d'Android
+
+L'app és la mateixa web (`public/index.html`) dins d'una finestra pròpia (un *WebView*: el Chrome del mòbil, sense la barra). La carpeta `android/` només té el que una web no pot fer: la notificació amb el rellotge que corre, els sons amb l'app tancada i enviar els canvis pendents quan torna la connexió. És a posta: així gairebé tot es canvia desplegant la web.
+
+| què canvies | què cal fer |
+| --- | --- |
+| pantalles, textos, plats, temes, gràfiques, estadístiques | desplegar la web |
+| textos, botons, fases i color de la notificació; com funciona el pomodoro; el mode sense internet | desplegar la web (`public/fora-linia.js`, `index.html`) |
+| els **sons** de la notificació, la icona i el nom de l'app, els permisos, el domini | versió nova a Google Play |
+| la versió d'Android que exigeix Google (un cop l'any) | versió nova a Google Play |
+
+Una versió nova de la web ha de funcionar amb les apps ja instal·lades. Si mai no pot ser, s'apuja `VERSIO` a `Pagina.java` i `APP_MINIMA` a `index.html`: a qui tingui l'app vella li surt "actualitza l'app".
+
+## Com funciona
+- **El guió.** La pàgina envia a l'app una llista de fases amb l'hora de cadascuna ("escalfant fins a les 10:25", "descans fins a les 10:30", "fet") amb el títol, els botons i el so. L'app les segueix sola, amb alarmes del sistema. No sap què és un pomodoro.
+- **Els botons** es desen amb l'hora en què s'han premut i l'app obre la pàgina un moment, sense ensenyar-la, perquè ho faci. Si no pot, ho torna a provar quan hi ha connexió.
+- **Sense internet** (també a la web): `sw.js` desa la pàgina i `fora-linia.js` les dades. Cada canvi es desa amb un identificador i l'hora, i s'envia a `POST /app/api/timers/sync`, que el repeteix com si hagués arribat a la seva hora (`sincro.ts`). Un identificador que ja ha arribat no es torna a fer mai.
+- **Dos plats alhora** (un al mòbil sense connexió i un altre a l'ordinador): continua el del servidor i el del mòbil es desa com a acabat. No es perd temps de cap dels dos.
+- **Cal connexió** per a amics, configuració, plats preferits, filtres, entrar i sortir.
+- **Límit conegut**: si pauses a l'ordinador, la notificació del mòbil no se n'assabenta fins que obres l'app. Per arreglar-ho caldria Firebase (els avisos de Google).
+
+## Compilar i provar
+Cal l'SDK d'Android (`build-tools` 36.0.0 i `platforms/android-36`) i Java 17 o més nou. No cal Android Studio.
+
+```bash
+android/compila.sh local
+```
+
+Fa `android/out/nachos-local.apk`, que obre el servidor d'aquest ordinador (port 3002; un altre, amb `PORT=...` al davant). Amb el mòbil connectat amb el cable i la "depuració USB" activada (configuració > informació del telèfon > tocar set cops el "número de compilació"; després, opcions per a desenvolupadors):
+
+```bash
+~/Library/Android/sdk/platform-tools/adb reverse tcp:3002 tcp:3002
+```
+```bash
+~/Library/Android/sdk/platform-tools/adb install -r android/out/nachos-local.apk
+```
+
+`android/compila.sh prova` fa el mateix però amb la web de debò: `nachos-prova.apk` es pot passar al mòbil com qualsevol fitxer. **Necessita que la web amb aquests canvis estigui desplegada.** Les tres versions (local, prova i la de Google Play) poden conviure al mateix mòbil.
+
+Les proves de la sincronització:
+
+```bash
+DB_PATH=:memory: bun test --timeout 50000
+```
+
+Què s'ha de mirar al mòbil abans de publicar: crispetes d'1 minut amb l'app tancada i la pantalla apagada; pausa, continua i atura des de la notificació; el mateix en mode avió; reiniciar el mòbil amb un plat en marxa. Si el so no arriba, gairebé sempre és l'estalvi de bateria del fabricant: a la informació de l'app, bateria "sense restriccions" (i a Xiaomi, també "inici automàtic").
+
+## Abans de publicar
+
+### 1. Còpia de seguretat i desplegar la web
+Al servidor, a la carpeta de l'app, **abans** d'actualitzar res (la base de dades només guanya una taula, `accio`; no se'n toca cap altra):
+
+```bash
+sqlite3 reheated-nachos.db ".backup 'copia-abans-android.db'"
+```
+
+Després, el desplegament de sempre. Per tornar enrere n'hi ha prou amb desplegar la versió anterior: la taula de més no molesta.
+
+### 2. La clau de pujada
+És el que demostra a Google que qui puja l'app ets tu. Es fa un sol cop i demana una contrasenya:
+
+```bash
+mkdir -p ~/claus-reheated-nachos
+```
+```bash
+/opt/homebrew/opt/openjdk/bin/keytool -genkeypair -keystore ~/claus-reheated-nachos/pujada.jks -alias pujada -keyalg RSA -keysize 4096 -validity 10000
+```
+
+És fora del repositori, i `android/.gitignore` no deixa entrar-hi cap clau. Guarda'n **dues còpies** en llocs diferents (per exemple, un gestor de contrasenyes i un llapis USB), i la contrasenya al gestor. La clau que signa l'app que rep la gent és una altra, i la guarda Google (*Play App Signing*).
+
+### 3. bundletool
+Google Play no vol un APK sinó un AAB, i el fa `bundletool`, una eina de Google (32,5 MB). Es baixa de la [pàgina oficial](https://github.com/google/bundletool/releases) i es desa a `android/claus/bundletool.jar`.
+
+### 4. El que falta a la web
+- **Eliminar el compte.** Google exigeix que se'n puguin esborrar les dades. Ara, en eliminar el compte, els plats, les etiquetes i els comentaris es conserven sense el correu (`softDelete` a `server.ts`). S'ha de canviar perquè s'esborrin, o bé justificar què es guarda i per què a la política de privacitat.
+- **Una pàgina pública de privacitat**, i una (pot ser la mateixa) que expliqui com eliminar el compte sense tenir l'app. Ha de dir: qui n'és responsable i un correu de contacte; que es desen el correu, el nom, la foto (si se'n posa), la contrasenya xifrada, els plats amb l'hora, l'etiqueta, la valoració i el comentari, els amics i la IP dels intents d'entrada; per a què; que no hi ha anuncis ni analítiques; que els correus surten per Gmail; quant temps es guarden; i com s'esborren.
+
+## Publicar a Google Play, pas a pas
+
+1. **Compte de desenvolupador** a [play.google.com/console](https://play.google.com/console): 25 dòlars, un sol cop, i verificar la identitat amb un document. Tria "personal". Al perfil públic hi surten el teu nom legal, el país i un correu: val la pena fer-ne servir un només per a això.
+2. **Declaració de comerciant**: pregunta si ets *trader*. Per a una afició sense ingressos, Google diu que és poc probable que ho siguis. Si dius que sí, es publiquen el telèfon i l'adreça.
+3. **Crea l'app**: nom "reheated nachos", idioma català, app (no joc), gratuïta (després no es pot fer de pagament).
+4. **Compila** i puja `android/out/nachos.aab` a *Proves > Prova interna*:
+   ```bash
+   android/compila.sh play
+   ```
+   L'identificador `cat.microones.reheatednachos` queda fixat per sempre en pujar-la. La prova interna arriba en minuts a fins a 100 persones: és on s'ha de provar primer.
+5. **Els enllaços dels correus** (que obrin l'app i no el navegador): a *Integritat de l'app > Signatura* copia l'empremta SHA-256 de la "clau de signatura de l'app" i afegeix-la a l'nginx, fora de `/app`:
+   ```nginx
+   location = /.well-known/assetlinks.json {
+       default_type application/json;
+       return 200 '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"cat.microones.reheatednachos","sha256_cert_fingerprints":["AQUÍ L EMPREMTA"]}}]';
+   }
+   ```
+   Sense això tot funciona igual, però els enllaços s'obren al navegador.
+6. **Contingut de l'app** (el formulari llarg):
+   - política de privacitat: l'adreça de la pàgina;
+   - accés: cal compte, així que has de donar a qui ho revisa un compte de prova (creat a posta, no el teu ni el demo, que entra sense contrasenya);
+   - anuncis: no; públic: 13 anys o més (si hi poses menors, hi ha normes més estrictes);
+   - seguretat de les dades: es recullen correu, nom, foto, contingut de l'usuari i activitat a l'app; van xifrades (https); no es comparteixen amb tercers; es poden esborrar (l'adreça de com fer-ho);
+   - **alarmes exactes** (`USE_EXACT_ALARM`): declara que l'app és un temporitzador i que ha de sonar a l'hora justa.
+7. **Fitxa**: descripció curta (80 caràcters) i llarga, icona de 512 × 512 (`public/icona-512.png`), una imatge de 1024 × 500 (s'ha de fer) i de 2 a 8 captures del mòbil.
+8. **Prova tancada**: amb un compte personal nou, Google exigeix **12 persones apuntades durant 14 dies seguits** abans de deixar publicar per a tothom. Crea la prova, afegeix-hi els correus de Google i envia'ls l'enllaç. Val més apuntar-ne 15 o més, per si algú se'n va.
+9. **Demana accés a producció**: unes preguntes sobre com ha anat la prova. Després, *Producció > Crea una versió*. La revisió pot trigar uns quants dies.
+
+**Una altra via, o a més a més**: un cop pujada, a *Explorador de paquets* es pot baixar l'APK signat per Google i penjar-lo a la web. És la mateixa app, i s'actualitza des de Play. Fora de Play, Android demana permís per instal·lar "apps desconegudes", i a partir del 2027 Google anirà exigint a tot el món que qui l'ha feta estigui verificat (amb el compte de Play ja ho estàs).
+
+## Publicar una versió nova
+1. A `android/compila.sh`, apuja `VERSIO` (sempre un número més gran) i `NOM_VERSIO`.
+2. `android/compila.sh play` i puja-la a la prova interna; prova-la.
+3. Passa-la a producció amb un **llançament gradual** (20 %, i l'endemà la resta).
+
+**Un cop l'any**, cap a l'agost, Google apuja la versió d'Android que s'ha de fer servir. Ara cal la 36, i és la que hi ha. S'instal·la la plataforma nova, es canvien `36` a `compila.sh` i `targetSdkVersion` a `AndroidManifest.xml`, es llegeixen els canvis de comportament i es repeteixen les proves. Si no es fa, l'app continua funcionant, però no es pot actualitzar i deixa de sortir als mòbils més nous.
+
+## Si passa alguna cosa
+- **La web nova falla**: es desplega l'anterior. L'app la segueix de seguida; no cal tocar res a Play.
+- **Una versió de l'app surt malament**: a Play, atura el llançament. Qui ja la té no pot tornar enrere: cal pujar-ne una de corregida amb un número més gran.
+- **Perds la clau de pujada o la contrasenya**: a *Integritat de l'app > Signatura*, "demana restablir la clau de pujada", amb una clau nova. No es perd res: la que signa l'app la té Google.
+- **Perds el compte de Google**: això sí que és greu, perquè sense el compte no es pot actualitzar. Verificació en dos passos i codis de recuperació ben desats.
+- **Canvies de domini**: cal una versió nova, perquè l'app només confia en `reheated-nachos.microones.cat`. Deixa el vell funcionant mentre la gent s'actualitza.
+
+## D'on surten les normes
+Consultades el 22 de desembre del 2026; canvien sovint, val la pena tornar-les a mirar:
+[versió d'Android](https://support.google.com/googleplay/android-developer/answer/11926878),
+[prova de 12 persones](https://support.google.com/googleplay/android-developer/answer/14151465),
+[alarmes exactes](https://support.google.com/googleplay/android-developer/answer/16558241),
+[signatura](https://support.google.com/googleplay/android-developer/answer/9842756),
+[eliminar el compte](https://support.google.com/googleplay/android-developer/answer/13327111),
+[dades públiques](https://support.google.com/googleplay/android-developer/answer/13628312),
+[comerciant](https://support.google.com/googleplay/android-developer/answer/17594752),
+[notificacions en directe](https://developer.android.com/develop/ui/views/notifications/live-update).

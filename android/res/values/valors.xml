@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- DayNight: així la pàgina sap si el mòbil és en mode clar o fosc -->
+	<style name="Tema" parent="@android:style/Theme.DeviceDefault.DayNight">
+		<item name="android:windowNoTitle">true</item>
+		<item name="android:windowActionBar">false</item>
+		<item name="android:windowBackground">@android:color/white</item>
+		<item name="android:windowLightStatusBar">true</item>
+		<item name="android:statusBarColor">@android:color/transparent</item>
+	</style>
+</resources>

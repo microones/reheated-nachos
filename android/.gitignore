@@ -1,0 +1,11 @@
+# res del que surt de compilar, ni cap clau ni contrasenya
+out/
+claus/
+*.jks
+*.keystore
+*.p12
+*.pem
+*.properties
+*.apk
+*.aab
+*.jar
