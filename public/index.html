@@ -46,6 +46,15 @@
 				text-align: center;
 			}
 			small, .gris { color: var(--gris); }
+			/* títols que no es veuen, però que els lectors de pantalla diuen */
+			.nomes-lector { position: absolute !important; width: 1px; height: 1px; margin: 0 !important; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+			/* capçalera d'una pàgina: la fletxa per tornar i el títol, centrat */
+			.capcalera-pagina { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 0.5em; margin: 1em 0; }
+			.capcalera-pagina h2 { margin: 0 !important; }
+			@media (max-width: 600px) { .capcalera-pagina h2 { font-size: 1.2em; } }
+			.enrere { justify-self: start; display: inline-flex; border: 1px solid var(--text); padding: 0.35em 0.6em; }
+			.enrere:hover { background: var(--gris-fons); }
+			.enrere svg { width: 1.25em; height: 1.25em; display: block; }
 			a, button.enllac { color: inherit; }
 			input, button { font: inherit; }
 			input, select, textarea { background-color: var(--fons); color: var(--text); }
@@ -104,6 +113,11 @@
 			#pomodoro-config input:invalid { border-color: #fb2d2e; }
 			#pomodoro-estat { margin: -0.4em 0 0.4em; font-variant-numeric: tabular-nums; }
 			#rellotge.en-descans { color: var(--gris); }
+			/* els blocs: un quadret per bloc, que es van omplint */
+			.tira-blocs { display: inline-flex; align-items: center; gap: 0.35em; }
+			.tira-blocs i { width: 0.7em; height: 0.7em; border: 1px solid var(--tema); box-sizing: border-box; }
+			.tira-blocs i.fet { background: var(--tema); }
+			.tira-blocs i.ara { background: linear-gradient(to top, var(--tema) 50%, transparent 50%); }
 			/* les caixetes dels apartats: com el botó del selector de plats, però són enllaços */
 			.caixa { border: 1px solid var(--text); color: inherit; text-decoration: none; text-align: left; margin: 0.5em 0; }
 			#apartats { margin-top: 0.5em; }
@@ -124,8 +138,9 @@
 			.cos-apartat > :first-child { margin-top: 0; }
 			#exporta { margin: 0.3em 0; }
 			/* darrer plat escalfat */
-			#darrer { border: 1px solid var(--text); padding: 0.6em 0.8em 0.7em; margin: 1.6em 0 0.8em; text-align: left; }
-			#darrer .titol-darrer { margin: 0 0 0.3em; font-size: 0.85em; color: var(--gris); }
+			#darrer { position: relative; border: 1px solid var(--text); padding: 0.6em 0.8em 0.7em; margin: 1.6em 0 0.8em; text-align: left; }
+			/* el títol, sobre la línia de dalt */
+			#darrer .titol-darrer { position: absolute; top: -0.65em; left: 0.7em; margin: 0; padding: 0 0.4em; line-height: 1.3; font-size: 0.85em; background: var(--fons); color: var(--gris); }
 			/* el dibuix del plat a la llista; a la caixa del darrer plat ja hi és en gran */
 			td.plat { width: 1%; padding-right: 0.2em; line-height: 0; }
 			td.plat img { width: 28px; height: 28px; display: block; }
@@ -244,23 +259,38 @@
 			#rellotge.en-marxa { color: var(--tema); }
 			/* en pausa: els natxos es queden al microones però en blanc i negre, i el rellotge gris parpelleja */
 			#microones.en-pausa { filter: grayscale(1); }
-			#microones.amb-receptes { cursor: pointer; }
-			/* receptes preferides: una caixa sota el microones, com el selector de plats */
-			#receptes { list-style: none; padding: 0; margin: 0.3em auto 0.6em; max-width: 24em; border: 1px solid var(--text); text-align: left; background: var(--fons); }
+			/* plats preferits: l'estrella, al costat del selector; els desats, al pop-up que s'obre prement el microones */
+			.fila-menjar { display: flex; gap: 0.5em; margin: 0.5em 0; }
+			.fila-menjar .desplegable { flex: 1; min-width: 0; margin: 0; }
+			#boto-preferit svg { width: 14px; height: 14px; }
+			@media (max-width: 600px) { #boto-preferit { padding: 0 0.8em; } }
+			#boto-preferit[aria-pressed="true"] { color: var(--tema); }
+			#boto-preferit[hidden] { display: none; }
+			.cap-preferits > svg { width: 20px; height: 20px; margin: 0 2px; flex: none; }
+			.lloc-microones { position: relative; width: 280px; max-width: 100%; margin: 0 auto; }
+			#microones.amb-preferits { cursor: pointer; }
+			/* escrit a dins del microones, al fons (la mida va amb la del dibuix, no amb la de la lletra) */
+			#pista-preferits { position: absolute; left: 15%; top: 22%; width: 41%; height: 46%; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1.3; pointer-events: none; }
+			#pista-preferits[hidden] { display: none; }
+			#preferits { width: 24em; max-width: calc(100vw - 2.4em); max-height: 80vh; box-sizing: border-box; padding: 0; border: 1px solid var(--text); border-radius: 0; background: var(--fons); color: var(--text); overflow-y: auto; }
+			#preferits::backdrop { background: rgb(0 0 0 / 0.45); }
+			.cap-preferits { position: sticky; top: 0; display: flex; align-items: center; gap: 0.5em; margin: 0; padding: 0.4em 0.6em; background: var(--fons); border-bottom: 1px solid var(--text); }
+			.cap-preferits button { margin-left: auto; padding: 0.3em; }
+			.descans-recepta svg { width: 1.15em; height: 1.15em; display: block; }
+			#receptes { list-style: none; padding: 0; margin: 0; text-align: left; background: var(--fons); }
 			#receptes li { display: flex; align-items: center; gap: 0.5em; padding: 0.35em 0.6em; cursor: pointer; }
 			#receptes li + li { border-top: 1px solid var(--gris-clar); }
 			#receptes li:hover { background: var(--gris-fons); }
 			#receptes li img { width: 24px; height: 24px; flex: none; }
 			#receptes .nom-recepta { overflow-wrap: anywhere; }
 			#receptes .text-recepta { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.5em; }
-			#receptes .detall-recepta { color: var(--gris); font-size: 0.85em; margin-left: auto; white-space: nowrap; }
+			#receptes .detall-recepta { display: inline-flex; align-items: center; gap: 0.35em; color: var(--gris); font-size: 0.85em; margin-left: auto; white-space: nowrap; }
 			/* al mòbil, el detall sota el nom */
 			@media (max-width: 600px) {
 				#receptes .text-recepta { flex-direction: column; gap: 0; }
 				#receptes .detall-recepta { margin-left: 0; white-space: normal; }
 			}
-			#receptes li.desa-recepta { color: var(--gris); }
-			#receptes li.desa-recepta svg, #receptes button svg { width: 14px; height: 14px; }
+			#receptes button svg { width: 14px; height: 14px; }
 			#receptes button { border: 0; background: none; padding: 0.2em; cursor: pointer; color: var(--gris); display: inline-flex; }
 			#receptes button:hover { color: var(--text); }
 			#icona-so { display: inline-flex; vertical-align: -0.15em; margin-right: 0.35em; }
@@ -404,14 +434,17 @@
 			/* desplegable petit (sol·licituds enviades): una fila amb la fletxa a la dreta */
 			details.plegable { margin: 1.2em 0 0.3em; }
 			details.plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: center; border-bottom: 1px solid var(--gris-mig); padding: 0.2em 0.2em; color: var(--gris); }
+			#filtres > summary svg { width: 1.2em; height: 1.2em; margin-right: 0.45em; }
 			details.plegable > summary::-webkit-details-marker { display: none; }
 			details.plegable > summary .gir { margin-left: auto; display: inline-block; transition: transform 0.15s; }
 			details.plegable[open] > summary .gir { transform: rotate(180deg); }
 			details.plegable > summary:hover { color: var(--text); }
 			#form-amic .en-linia { justify-content: flex-start; }
 			#form-amic input { max-width: none; }
-			button.envia svg { width: 22px; height: 22px; }
+			button.envia svg { width: 22px; height: 22px; flex: none; }
 			.llista-amics button.envia, #relacio-perfil button.envia { width: 36px; height: 36px; padding: 0; flex: none; }
+			#relacio-perfil button.amb-text:not(.nomes-icona) { width: auto; padding: 0 0.8em; gap: 0.5em; white-space: nowrap; }
+			#relacio-perfil button.nomes-icona span { display: none; }
 			#entre-tots strong, #resum-admin strong { white-space: nowrap; }
 			/* al mòbil, a la llista d'amics l'estat (o el temps de la setmana) va sota el nom */
 			@media (max-width: 600px) {
@@ -478,10 +511,14 @@
 			.insignia { display: inline-block; min-width: 1.4em; line-height: 1.4em; border-radius: 0.7em; background: var(--tema); color: var(--fons); font-size: 0.8em; text-align: center; }
 			.opcions { text-align: left; width: fit-content; margin: 0 auto; }
 			.opcions label { cursor: pointer; }
+			.opcions.avisos { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.6em; margin-top: 1.4em; }
+			.opcions.avisos label > svg { width: 1.25em; height: 1.25em; vertical-align: -0.22em; margin-right: 0.35em; }
 			.opcions input { width: auto; margin: 0 0.4em 0 0; accent-color: var(--tema); }
 			#admin-estat { border: 1px solid var(--text); padding: 0.4em 0.6em; }
 			#admin-estat code { font-size: 1.1em; user-select: all; }
-			#usuaris td.accions { font-size: 0.9em; white-space: normal; min-width: 7em; }
+			#usuaris td.accions { font-size: 0.9em; white-space: normal; min-width: 6.5em; }
+			#usuaris td.accions button.icona { padding: 0.2em 0.3em; }
+			#usuaris td.accions button.icona svg { width: 17px; height: 17px; }
 			#usuaris td.usuari { min-width: 13em; }
 			#usuaris td.accions button { white-space: nowrap; }
 			#cerca-usuari { width: 100%; margin: 0 0 0.4em; }
@@ -756,8 +793,7 @@
 		</section>
 
 		<section id="vista-admin" hidden>
-			<p style="text-align: left"><a href="./">← torna a l'app</a></p>
-			<h2>panell d'admin</h2>
+			<div class="capcalera-pagina"><a class="enrere" href="./" title="torna a l&#39;app" aria-label="torna a l&#39;app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>panell d'admin</h2></div>
 
 			<!-- el més important, en quatre xifres; el detall, plegat -->
 			<div id="xifres-admin"></div>
@@ -803,9 +839,11 @@
 		</section>
 
 		<section id="vista-app" hidden>
-			<img id="microones" src="microones-a-ma-bw-1.webp?v=2" alt="Un microones buit dibuixat a mà" width="1400" height="881">
-			<!-- les receptes preferides: surten clicant el microones (quan no s'escalfa res) -->
-			<ul id="receptes" hidden></ul>
+			<!-- prement el microones (si no s'escalfa res i n'hi ha algun) s'obren els plats preferits -->
+			<div class="lloc-microones">
+				<img id="microones" src="microones-a-ma-bw-1.webp?v=2" alt="Un microones buit dibuixat a mà" width="1400" height="881">
+				<p id="pista-preferits" role="status" hidden>prem sobre el microones per veure els teus plats preferits</p>
+			</div>
 			<div id="rellotge">00:00:00</div>
 			<!-- pomodoro en marxa: quin bloc és, o el descans -->
 			<p id="pomodoro-estat" class="gris" hidden></p>
@@ -821,11 +859,15 @@
 						</span>
 					</p>
 					<div id="comentari-actiu"></div>
+					<div class="fila-menjar">
 					<div class="desplegable">
 						<button type="button" id="menjar" aria-haspopup="listbox" aria-expanded="false" aria-label="menjar">
 							<img alt="" width="24" height="24"><span></span><span class="fletxa">▾</span>
 						</button>
 						<ul id="menjars" role="listbox" hidden></ul>
+					</div>
+					<!-- l'estrella desa el que hi ha triat a "plats preferits" (plena: ja hi és, i el treu) -->
+					<button type="button" id="boto-preferit" class="quadrat" aria-pressed="false" hidden></button>
 					</div>
 					<!-- crispetes: el temporitzador, de quants minuts -->
 					<p id="crispetes-config" class="config-plat" hidden>
@@ -840,6 +882,11 @@
 					</p>
 				</div>
 			</form>
+			<!-- els plats preferits: s'obre en afegir-n'hi un amb l'estrella, o prement el microones -->
+			<dialog id="preferits" aria-labelledby="titol-preferits">
+				<p class="cap-preferits"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="square" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg><strong id="titol-preferits">plats preferits</strong><button type="button" class="icona" id="tanca-preferits" title="tanca" aria-label="tanca"></button></p>
+				<ul id="receptes"></ul>
+			</dialog>
 
 			<!-- l'últim plat acabat, més vistós que les files de la llista: amb el dibuix del plat i dins d'una caixa -->
 			<div id="darrer" hidden>
@@ -856,10 +903,10 @@
 				<div class="cos-apartat">
 			<!-- primer els darrers plats (i els filtres, que també fan servir les gràfiques); després les gràfiques,
 			     de la que diu més a la que menys: el temps, el calendari i els quesitos -->
-			<h2>tots els plats</h2>
+			<h2 class="nomes-lector">tots els plats</h2>
 			<!-- filtres per columna: camps tancats (llistes), excepte el temps i el text dels comentaris -->
 			<details id="filtres" class="plegable">
-				<summary><span id="compte-filtres">filtres</span><span class="gir">▾</span></summary>
+				<summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3.5 5h17l-6.5 8v6.5l-4-2V13z"/></svg><span id="compte-filtres">filtres</span><span class="gir">▾</span></summary>
 				<form id="form-filtres">
 					<div class="fila-filtre">
 						<span class="nom-filtre">data</span>
@@ -1038,7 +1085,7 @@
 
 		<section id="vista-amics" hidden>
 			<div id="perfil-amic">
-				<p style="text-align: left"><a href="./#amics" id="torna-amics">← torna a l'app</a></p>
+				<p style="text-align: left"><a class="enrere" id="torna-amics" href="./#amics" title="torna a l&#39;app" aria-label="torna a l&#39;app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a></p>
 				<div id="foto-perfil"></div>
 				<h2 id="nom-amic"></h2>
 				<p class="gris" id="nom-real-amic" hidden></p>
@@ -1057,8 +1104,7 @@
 		</section>
 
 		<section id="vista-configuracio" hidden>
-			<p style="text-align: left"><a href="./">← torna a l'app</a></p>
-			<h2>configuració</h2>
+			<div class="capcalera-pagina"><a class="enrere" href="./" title="torna a l&#39;app" aria-label="torna a l&#39;app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>configuració</h2></div>
 			<!-- tot es desa d'un cop amb aquest botó, que només surt si hi ha canvis sense desar -->
 			<p id="barra-desa" hidden><button type="button" id="desa-config" class="principal">desa els canvis</button></p>
 			<h3>perfil</h3>
@@ -1084,13 +1130,10 @@
 			<div class="opcions">
 				<p><label><input type="checkbox" id="es-pot-trobar">et pot trobar pel nom</label></p>
 			</div>
-			<h3>so</h3>
-			<div class="opcions">
-				<p><label><input type="checkbox" id="so"><span id="icona-so" aria-hidden="true"></span>en acabar o aturar el plat</label></p>
-			</div>
-			<h3>notificacions</h3>
-			<div class="opcions">
-				<p><label><input type="checkbox" id="notificacions">el plat en marxa</label></p>
+			<h3 class="nomes-lector">so i notificacions</h3>
+			<div class="opcions avisos">
+				<p><label title="en acabar o aturar el plat"><input type="checkbox" id="so"><span id="icona-so" aria-hidden="true"></span>so</label></p>
+				<p><label title="el plat en marxa"><input type="checkbox" id="notificacions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 17v-6a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4"/></svg>notificacions</label></p>
 				<p id="sense-notificacions" class="gris" hidden>aquest navegador no en permet.</p>
 			</div>
 			<h3>tema</h3>
@@ -1125,8 +1168,7 @@
 		</section>
 
 		<section id="vista-canvia-contrasenya" hidden>
-			<p style="text-align: left"><a href="configuracio">← configuració</a></p>
-			<h2>canviar contrasenya</h2>
+			<div class="capcalera-pagina"><a class="enrere" href="configuracio" title="torna a la configuració" aria-label="torna a la configuració"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>canviar contrasenya</h2></div>
 			<form id="form-canvia">
 				<p><input name="actual" type="password" placeholder="contrasenya actual" autocomplete="current-password" required aria-label="contrasenya actual"></p>
 				<p><input name="nova" type="password" placeholder="contrasenya nova" autocomplete="new-password" minlength="8" required aria-label="contrasenya nova"></p>
@@ -1370,6 +1412,7 @@
 					mostraVista(apartat || "app");
 					await carrega();
 					if (location.hash === "#amics" && !esDemo()) $("apartat-amics").scrollIntoView();
+					if (!esDemo() && !apartat) await carregaReceptes().catch((err) => error(err.message));
 					if (!esDemo()) await carregaAmics().catch((err) => error(err.message));
 					// el tema desat al compte (el demo, que és de tothom, sempre té el de sempre)
 					if (esDemo()) { if (temaActual.tema !== VERMELL || temaActual.mantenir) aplicaTema(VERMELL, false); }
@@ -1515,11 +1558,11 @@
 					function omple() {
 						if (u.email === "demo@microones.cat") return accions.replaceChildren(el("span", { className: "gris" }, "protegit"));
 						// (un compte eliminat ja no té ni nom ni correu de debò: no s'edita)
-						const edita = u.email.endsWith("@eliminat.invalid") ? "" : boto("edita", editaUsuari);
-						if (u.id === soc.id) return accions.replaceChildren(edita, " | ", el("span", { className: "gris" }, "tu"));
+						const edita = u.email.endsWith("@eliminat.invalid") ? "" : icona(LLAPIS, "edita", editaUsuari);
+						if (u.id === soc.id) return accions.replaceChildren(edita, " ", el("span", { className: "gris" }, "tu"));
 						accions.replaceChildren(
-							...(edita ? [edita, " | "] : []),
-							boto("nova contrasenya", () => confirma("nova contrasenya per a " + u.email + "?", async () => {
+							...(edita ? [edita, " "] : []),
+							icona(CLAU, "nova contrasenya", () => confirma("nova contrasenya per a " + u.email + "?", async () => {
 								try { mostraContrasenya("nova contrasenya per a", u.email, (await api("api/admin/users/" + u.id + "/reset", {})).password); await carregaUsuaris(); }
 								catch (err) { error(err.message); }
 							})),
@@ -1761,6 +1804,7 @@
 					li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); };
 					return li;
 				}));
+				pintaPreferit();
 			}
 			// els números del pomodoro: els últims que s'han fet servir en aquest dispositiu (si no, 4 de 25 amb 5 de descans)
 			const POMO_CAMPS = [["pomo-blocs", "blocks", 4], ["pomo-minuts", "minutes", 25], ["pomo-descans", "breakMinutes", 5]];
@@ -1838,9 +1882,12 @@
 				// en pausa i al descans del pomodoro, el plat es queda al microones en blanc i negre
 				$("microones").classList.toggle("en-pausa", pausa || descans);
 				$("pomodoro-estat").hidden = !pomodoro;
-				if (pomodoro) $("pomodoro-estat").textContent = descans
-					? "descans | després, bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks
-					: "bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks;
+				// un quadret per bloc: plens els fets, mig ple el d'ara (al descans, cap de mig ple)
+				if (pomodoro) {
+					const que = descans ? "descans; després, bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks : "bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks;
+					$("pomodoro-estat").replaceChildren(...(descans ? ["descans "] : []), el("span", { className: "tira-blocs", title: que, role: "img", ariaLabel: que },
+						...Array.from({ length: pomodoro.blocks }, (_, n) => el("i", { className: n < pomodoro.done ? "fet" : n === pomodoro.done && !descans ? "ara" : "" }))));
+				}
 				// en pausa, el botó de pausa passa a ser el play que reprèn
 				$("boto-pausa").innerHTML = pausa ? PLAY : PAUSA;
 				$("boto-pausa").title = $("boto-pausa").ariaLabel = pausa ? "continua" : "pausa";
@@ -1863,11 +1910,7 @@
 				const fet = enMarxa ? Date.now() - enMarxa.startedAt - enMarxa.pausedMs : 0;
 				const queda = pausa ? null : enMarxa && enMarxa.targetMs ? enMarxa.targetMs - fet : pomodoro ? (enMarxa ? pomodoro.blockMs - fet : pomodoro.breakEndsAt - Date.now()) : null;
 				if (queda !== null && queda > 0) avisFi = setTimeout(pinta, queda + 50);
-				const ambReceptes = !actiu && !esDemo();
-				$("microones").classList.toggle("amb-receptes", ambReceptes);
-				$("microones").tabIndex = ambReceptes ? 0 : -1;
-				$("microones").title = ambReceptes ? "receptes" : "";
-				if (actiu) tancaReceptes();
+				pintaPreferit();
 				mostraComentariActiu();
 				pinta();
 			}
@@ -1890,6 +1933,8 @@
 			// l'altaveu de l'opció del so, amb ones o creuat
 			const SO_ENCES = svg('<path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d="M10.5 5.5c.9 1.4.9 3.6 0 5M12.5 3.5c1.9 2.5 1.9 6.5 0 9"/>');
 			const SO_APAGAT = svg('<path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d="M10.5 6l4 4M14.5 6l-4 4"/>');
+			const CLAU = svg('<path d="M1.5 5.5h5v5h-5zM6.5 8h8M11.5 8v2.5M14.5 8v2"/>');
+			const DESCANS = svg('<path d="M3 6h8v4.2a2.8 2.8 0 0 1-2.8 2.8H5.8A2.8 2.8 0 0 1 3 10.2zM11 7h1.2a1.5 1.5 0 0 1 0 3H11M5.7 2v2M8.3 2v2"/>');
 			const BROSSA = svg('<path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.8 9h6.4l.8-9M6.7 7v4.5M9.3 7v4.5"/>');
 
 			const el = (tag, props = {}, ...fills) => { const e = Object.assign(document.createElement(tag), props); e.append(...fills); return e; };
@@ -3039,33 +3084,66 @@
 				} catch (err) { error(err.message); await carrega().catch(() => {}); }
 			};
 
-			// ---- receptes preferides: clicant el microones (quan no s'escalfa res), la llista; triar-ne una posa el plat,
-			// l'etiqueta i els números, a punt per començar. A sota, desar el que hi ha ara
-			let receptes = null;   // del servidor, quan s'obre la llista per primer cop
-			const detallRecepta = (r) => r.food === "pomodoro" ? r.blocks + " × " + r.minutes + " min | " + (r.breakMinutes ? r.breakMinutes + " min de descans" : "sense descans")
-				: r.food === "crispetes" ? r.minutes + " min" : "";
-			function tancaReceptes() { $("receptes").hidden = true; $("microones").ariaExpanded = "false"; }
+			// ---- plats preferits (receptes): el plat, l'etiqueta i els números. L'estrella del costat del selector hi desa el que hi ha
+			// triat i obre el pop-up, perquè es vegi on ha anat a parar; triar-ne un el posa a punt per començar
+			let receptes = [];
+			const detallRecepta = (r) => r.food === "pomodoro" ? [r.blocks + " × " + r.minutes + " min", ...(r.breakMinutes ? [el("span", { className: "descans-recepta", title: "descans", innerHTML: DESCANS }), r.breakMinutes + " min"] : [])]
+				: r.food === "crispetes" ? [r.minutes + " min"] : [];
+			async function carregaReceptes() { receptes = await api("api/recipes"); pintaReceptes(); }
+			async function treuRecepta(r) {
+				error();
+				try { receptes = await api("api/recipes/" + r.id + "/delete", {}); pintaReceptes(); } catch (err) { error(err.message); }
+			}
 			function pintaReceptes() {
-				const files = receptes.map((r) => {
+				$("receptes").replaceChildren(...receptes.map((r) => {
 					const m = menjarDe(r.food);
-					const treu = el("button", { type: "button", title: "treu-la", ariaLabel: "treu la recepta", innerHTML: BROSSA });
-					treu.onclick = async (e) => {
-						e.stopPropagation();
-						try { receptes = await api("api/recipes/" + r.id + "/delete", {}); pintaReceptes(); } catch (err) { error(err.message); }
-					};
+					const treu = el("button", { type: "button", title: "treu-lo", ariaLabel: "treu-lo dels preferits", innerHTML: BROSSA });
+					treu.onclick = (e) => { e.stopPropagation(); treuRecepta(r); };
 					const li = el("li", { tabIndex: 0, role: "button" }, el("img", { src: iconaSelector(m), alt: m.nom }),
-						el("span", { className: "text-recepta" }, el("span", { className: "nom-recepta" }, r.label || m.nom), el("span", { className: "detall-recepta" }, detallRecepta(r))), treu);
+						el("span", { className: "text-recepta" }, el("span", { className: "nom-recepta" }, r.label || m.nom), el("span", { className: "detall-recepta" }, ...detallRecepta(r))), treu);
 					li.onclick = () => posaRecepta(r);
 					li.onkeydown = (e) => { if (e.target === li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); posaRecepta(r); } };
 					return li;
-				});
-				const desa = el("li", { className: "desa-recepta", tabIndex: 0, role: "button" });
-				desa.innerHTML = MES;
-				desa.append(el("span", { className: "text-recepta" }, el("span", { className: "nom-recepta" }, "desa " + ($("etiqueta").value.trim() || menjarDe(menjar).nom)), el("span", { className: "detall-recepta" }, detallRecepta(receptaActual()))));
-				desa.onclick = desaRecepta;
-				desa.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); desaRecepta(); } };
-				$("receptes").replaceChildren(...files, desa);
+				}));
+				pintaPreferit();
 			}
+			// el preferit que és igual que el que hi ha triat ara (si n'hi ha)
+			function preferitActual() {
+				const a = receptaActual();
+				return receptes.find((r) => r.food === a.food && r.label === a.label && ["blocks", "minutes", "breakMinutes"].every((c) => (r[c] ?? null) === (a[c] ?? null)));
+			}
+			// mentre s'escalfa un plat no es pot triar res: ni l'estrella ni els preferits
+			function pintaPreferit() {
+				const actiu = !!(enMarxa || pomodoro), b = $("boto-preferit"), ja = !actiu && !!preferitActual();
+				b.hidden = esDemo();
+				b.disabled = actiu;
+				b.innerHTML = ja ? ESTRELLA_PLENA : ESTRELLA;
+				b.ariaPressed = String(ja);
+				b.title = b.ariaLabel = ja ? "treu-lo dels preferits" : "afegeix-lo als preferits";
+				const obrible = !actiu && !esDemo() && receptes.length > 0, m = $("microones");
+				m.classList.toggle("amb-preferits", obrible);
+				m.tabIndex = obrible ? 0 : -1;
+				m.title = obrible ? "plats preferits" : "";
+				// hi ha escrit com veure'ls des del primer que es desa fins que es prem el microones,
+				// i un altre cop si fa més de 30 dies que no es prem (es desa quan s'ha premut; "1" = encara mai)
+				const premut = localStorage.getItem("pista-preferits");
+				$("pista-preferits").hidden = !obrible || premut === null || Date.now() - Number(premut) < 30 * 24 * 60 * 60 * 1000;
+				if (!obrible) $("preferits").close();
+			}
+			function obrePreferits() { if (!$("preferits").open) $("preferits").showModal(); }
+			$("microones").onclick = () => {
+				if (!$("microones").classList.contains("amb-preferits")) return;
+				localStorage.setItem("pista-preferits", String(Date.now()));
+				pintaPreferit();
+				obrePreferits();
+			};
+			$("microones").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("microones").click(); } };
+			$("tanca-preferits").innerHTML = NO;
+			$("tanca-preferits").onclick = () => $("preferits").close();
+			// tocar fora del pop-up (el fons és el mateix <dialog>) el tanca
+			$("preferits").onclick = (e) => { if (e.target === $("preferits")) $("preferits").close(); };
+			$("boto-preferit").onclick = () => { const r = preferitActual(); if (r) treuRecepta(r); else desaRecepta(); };
+			$("form-crono").addEventListener("input", pintaPreferit);
 			// el que hi ha triat ara, com a recepta
 			function receptaActual() {
 				const r = { food: menjar, label: $("etiqueta").value.trim() };
@@ -3082,7 +3160,9 @@
 					receptes = await api("api/recipes", { food: r.food, label: r.label,
 						...(r.food === "pomodoro" ? { pomodoro: { blocks: r.blocks, minutes: r.minutes, breakMinutes: r.breakMinutes } } : {}),
 						...(r.food === "crispetes" ? { minutes: r.minutes } : {}) });
+					if (localStorage.getItem("pista-preferits") === null) localStorage.setItem("pista-preferits", "1");
 					pintaReceptes();
+					obrePreferits();
 				} catch (err) { error(err.message); }
 			}
 			function posaRecepta(r) {
@@ -3090,23 +3170,10 @@
 				$("etiqueta").value = r.label;
 				if (r.food === "pomodoro") { $("pomo-blocs").value = r.blocks; $("pomo-minuts").value = r.minutes; $("pomo-descans").value = r.breakMinutes; }
 				if (r.food === "crispetes") $("crispetes-minuts").value = r.minutes;
-				tancaReceptes();
+				pintaPreferit();
+				$("preferits").close();
 				$("boto-crono").focus();
 			}
-			async function obreReceptes() {
-				if (enMarxa || pomodoro || esDemo()) return;
-				if (!$("receptes").hidden) return tancaReceptes();
-				error();
-				try { receptes ??= await api("api/recipes"); } catch (err) { return error(err.message); }
-				pintaReceptes();
-				$("receptes").hidden = false;
-				$("microones").ariaExpanded = "true";
-			}
-			$("microones").onclick = obreReceptes;
-			$("microones").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); obreReceptes(); } };
-			document.addEventListener("click", (e) => { if (!e.target.closest("#receptes, #microones")) tancaReceptes(); });
-			document.addEventListener("keydown", (e) => { if (e.key === "Escape") tancaReceptes(); });
-
 			$("boto-pausa").onclick = async () => {
 				if (!enMarxa) return;
 				error();
@@ -3427,7 +3494,7 @@
 				return li;
 			}
 			// segons com estàs amb algú: enviar-li una sol·licitud, acceptar la seva, o només dir-ho
-			function accioRelacio(p, enCanvi) {
+			function accioRelacio(p, enCanvi, ambText) {
 				const envia = async () => {
 					error();
 					try {
@@ -3440,6 +3507,8 @@
 				};
 				if (p.relation === "cap") {
 					const b = el("button", { type: "button", className: "quadrat envia", title: "envia la sol·licitud", ariaLabel: "envia la sol·licitud a " + p.name, innerHTML: AFEGEIX });
+					// al perfil, amb el text (si no hi cap, només la icona: encaixaEnvia)
+					if (ambText) { b.classList.add("amb-text"); b.append(el("span", {}, "enviar sol·licitud d'amistat")); }
 					b.onclick = envia;
 					return b;
 				}
@@ -3474,10 +3543,18 @@
 				$("nom-amic").textContent = obert.name;
 				$("nom-real-amic").hidden = true;
 				$("foto-perfil").replaceChildren(...(obert.avatar ? [foto(obert.id, obert.avatar, 88)] : []));
-				const pinta = () => $("relacio-perfil").replaceChildren(accioRelacio(obert, () => { if (obert.relation === "amic") { obert = null; pintaAmics(); } else pinta(); }));
+				const pinta = () => $("relacio-perfil").replaceChildren(accioRelacio(obert, () => { if (obert.relation === "amic") { obert = null; pintaAmics(); } else pinta(); }, true));
 				pinta();
 				$("relacio-perfil").hidden = false;
+				encaixaEnvia();
 			}
+			function encaixaEnvia() {
+				const lloc = $("relacio-perfil"), b = lloc.querySelector("button.amb-text");
+				if (!b) return;
+				b.classList.remove("nomes-icona");
+				b.classList.toggle("nomes-icona", b.getBoundingClientRect().width > lloc.clientWidth);
+			}
+			new ResizeObserver(encaixaEnvia).observe($("relacio-perfil"));
 
 			// el que heu fet junts, en positiu: dies que tots dos heu escalfat plats aquesta setmana i ratxa conjunta
 			function pintaJunts() {

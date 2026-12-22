@@ -407,7 +407,7 @@ async function recipesApi(req: Request, path: string): Promise<Response> {
   const userId = session.user.id;
   if (req.method === "GET" && path === "/api/recipes") return json(recipesOf.all(userId));
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
-  if (session.user.email === DEMO_EMAIL) return json({ error: "Al compte demo no es poden desar receptes" }, 403);
+  if (session.user.email === DEMO_EMAIL) return json({ error: "Al compte demo no es poden desar plats preferits" }, 403);
   const del = path.match(/^\/api\/recipes\/(\d+)\/delete$/);
   if (del) {
     db.query("DELETE FROM recipe WHERE id = ? AND userId = ?").run(Number(del[1]), userId);
@@ -432,7 +432,7 @@ async function recipesApi(req: Request, path: string): Promise<Response> {
   const list = recipesOf.all(userId);
   // the same recipe twice is pointless: it stays once
   if (list.some((r) => r.food === food && r.label === label && r.blocks === blocks && r.minutes === minutes && r.breakMinutes === breakMinutes)) return json(list);
-  if (list.length >= MAX_RECIPES) return json({ error: `Com a molt ${MAX_RECIPES} receptes` }, 400);
+  if (list.length >= MAX_RECIPES) return json({ error: `Com a molt ${MAX_RECIPES} plats preferits` }, 400);
   db.query("INSERT INTO recipe (userId, food, label, blocks, minutes, breakMinutes, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(userId, food, label, blocks, minutes, breakMinutes, Date.now());
   return json(recipesOf.all(userId), 201);
