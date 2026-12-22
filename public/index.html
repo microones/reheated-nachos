@@ -382,6 +382,7 @@
 			.llista-amics .qui { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.8em; }
 			.llista-amics .nom { overflow-wrap: anywhere; }
 			.llista-amics .estat { margin-left: auto; text-align: right; overflow-wrap: anywhere; }
+			.llista-amics .comuns { flex-basis: 100%; font-size: 0.85em; }
 			.llista-amics .correu { flex-basis: 100%; font-size: 0.85em; overflow-wrap: anywhere; }
 			/* al mòbil (o si no hi cap), l'estat baixa a sota del nom i fa salts de línia */
 			@media (max-width: 600px) {
@@ -407,6 +408,7 @@
 			#form-amic .en-linia { justify-content: flex-start; }
 			#form-amic input { max-width: none; }
 			button.envia svg { width: 22px; height: 22px; }
+			.llista-amics button.envia, #relacio-perfil button.envia { width: 36px; height: 36px; padding: 0; flex: none; }
 			#entre-tots strong, #resum-admin strong { white-space: nowrap; }
 			/* al mòbil, a la llista d'amics l'estat (o el temps de la setmana) va sota el nom */
 			@media (max-width: 600px) {
@@ -1011,12 +1013,18 @@
 					<summary><span id="compte-enviades"></span><span class="gir">▾</span></summary>
 					<table><tbody id="llista-enviades"></tbody></table>
 				</details>
-				<!-- afegir un amic, a baix de tot -->
+				<!-- amics dels teus amics -->
+				<div id="suggerits" hidden>
+					<h3>potser coneixes</h3>
+					<ul class="llista-amics" id="llista-suggerits"></ul>
+				</div>
+				<!-- afegir un amic, a baix de tot: amb un nom, cerca; amb un correu, envia la sol·licitud -->
 				<h3>afegeix un amic</h3>
 				<form id="form-amic"><p class="en-linia">
-					<input name="email" type="email" placeholder="exemple@gmail.com" aria-label="correu del teu amic" required>
-					<button class="quadrat envia" title="envia la sol·licitud" aria-label="envia la sol·licitud"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="M21 3 10 13"/></svg></button>
+					<input name="qui" placeholder="nom o correu" aria-label="nom o correu del teu amic" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+					<button class="quadrat envia" id="boto-amic"></button>
 				</p></form>
+				<ul class="llista-amics" id="llista-cercats" hidden></ul>
 			</div>
 				</div>
 			</details>
@@ -1068,6 +1076,10 @@
 				<p><label><input type="checkbox" id="comparteix-etiquetes">les etiquetes dels plats</label></p>
 				<p><label><input type="checkbox" id="comparteix-viu">el plat que escalfes ara mateix</label></p>
 				<p><label><input type="checkbox" id="comparteix-correu">el teu correu electrònic</label></p>
+			</div>
+			<h3>qui no és amic teu</h3>
+			<div class="opcions">
+				<p><label><input type="checkbox" id="es-pot-trobar">et pot trobar pel nom</label></p>
 			</div>
 			<h3>so</h3>
 			<div class="opcions">
@@ -3226,6 +3238,21 @@
 				$("llista-amics").replaceChildren(...trobats.map((f) => filaAmic(f, true)));
 				$("cap-trobat").hidden = trobats.length > 0 || !filtre;
 
+				// amics dels teus amics
+				// (els que ja es veien i els has enviat la sol·licitud es queden al seu lloc, per si la vols cancel·lar)
+				const nous = new Map(amics.suggested.map((p) => [p.id, p]));
+				suggerits = [...suggerits.map((p) => nous.get(p.id) || (solicitudA(p.id) && { ...p, relation: "enviada" })).filter(Boolean),
+					...amics.suggested.filter((p) => !suggerits.some((s) => s.id === p.id))];
+				$("suggerits").hidden = suggerits.length === 0;
+				$("llista-suggerits").replaceChildren(...suggerits.map(filaAmicDeAmic));
+				// els trobats pel nom, amb la relació d'ara
+				for (const p of cercats) {
+					if (amics.friends.some((f) => f.id === p.id)) p.relation = "amic";
+					else if (solicitudA(p.id)) p.relation = "enviada";
+					else if (p.relation === "enviada") p.relation = "cap";
+				}
+				if (cercats.length) $("llista-cercats").replaceChildren(...cercats.map(filaAmicDeAmic));
+
 				// enviades i encara pendents (plegades)
 				$("compte-enviades").textContent = "pendents de resposta: " + amics.sent.length;
 				$("enviades").hidden = amics.sent.length === 0;
@@ -3240,17 +3267,38 @@
 				refrescaVius();
 			}
 
+			let suggerits = [], cercats = [];   // el que es veu a "potser coneixes" i a la cerca
+			// la sol·licitud pendent que li has enviat des d'una llista (les enviades a un correu no hi compten)
+			const solicitudA = (id) => amics && amics.sent.find((r) => r.to === id);
 			$("form-amic").onsubmit = async (e) => {
 				e.preventDefault();
 				const f = e.target;
 				error();
 				try {
-					const r = await api("api/friends/request", { email: f.email.value });
-					avis(r.friend ? "ara ets amic de " + r.friend.name + "." : "sol·licitud enviada a " + f.email.value.trim() + ".");
+					const qui = f.qui.value.trim();
+					if (!qui.includes("@")) {
+						cercats = await api("api/friends/search", { name: qui });
+						$("llista-cercats").replaceChildren(...(cercats.length ? cercats.map(filaAmicDeAmic) : [el("li", { className: "gris" }, "ningú amb aquest nom.")]));
+						$("llista-cercats").hidden = false;
+						return;
+					}
+					const r = await api("api/friends/request", { email: qui });
+					avis(r.friend ? "ara ets amic de " + r.friend.name + "." : "sol·licitud enviada a " + qui + ".");
 					f.reset();
+					botoAmic();
 					await carregaAmics();
 				} catch (err) { error(err.message); }
 			};
+			// la lupa si s'hi escriu un nom, la personeta amb un + si és un correu
+			const LUPA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>';
+			const AFEGEIX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="9.5" cy="8" r="3.8"/><path d="M2.5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/><path d="M19 7v6M16 10h6"/></svg>';
+			function botoAmic() {
+				const correu = $("form-amic").qui.value.includes("@"), b = $("boto-amic");
+				b.innerHTML = correu ? AFEGEIX : LUPA;
+				b.title = b.ariaLabel = correu ? "envia la sol·licitud" : "cerca";
+			}
+			botoAmic();
+			$("form-amic").qui.oninput = () => { botoAmic(); $("llista-cercats").hidden = true; };
 			$("cerca-amic").oninput = pintaAmics;
 
 			// ---- perfil d'un amic ----
@@ -3356,30 +3404,45 @@
 					: el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px` }, [...nomDe(p).trim()][0] || "?");
 				const li = el("li");
 				const pinta = () => {
-					const accio = accioRelacio(p, pinta);
-					accio.classList.add("estat");
+					const accio = accioRelacio(p, pinta), afegir = p.relation === "cap";   // el botó, a la dreta de tot (també al mòbil)
+					if (!afegir) accio.classList.add("estat");
 					li.replaceChildren(el("span", { className: "amb-foto" }, img), el("span", { className: "qui" },
 						p.relation === "jo" ? el("span", { className: "nom" }, p.name) : el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(p.id) }, nomDe(p)),
-						accio));
+						...(afegir ? [] : [accio]),
+						...(p.common ? [el("span", { className: "comuns gris" }, p.common + (p.common === 1 ? " amic en comú" : " amics en comú"))] : [])), ...(afegir ? [accio] : []));
 				};
 				pinta();
 				return li;
 			}
 			// segons com estàs amb algú: enviar-li una sol·licitud, acceptar la seva, o només dir-ho
 			function accioRelacio(p, enCanvi) {
-				const envia = (text) => boto(text, async () => {
+				const envia = async () => {
 					error();
 					try {
 						const r = await api("api/friends/request", { id: p.id });
 						p.relation = r.friend ? "amic" : "enviada";
-						avis(r.friend ? "ara ets amic de " + r.friend.name + "." : "sol·licitud enviada a " + p.name + ".");
+						if (r.friend) avis("ara ets amic de " + r.friend.name + ".");
 						await carregaAmics();
 						enCanvi();
 					} catch (err) { error(err.message); }
-				});
-				if (p.relation === "cap") return el("span", {}, envia("envia sol·licitud"));
-				if (p.relation === "rebuda") return el("span", {}, envia("accepta la sol·licitud"));
-				const text = { jo: "tu", amic: "amics", enviada: "sol·licitud enviada" }[p.relation] || "";
+				};
+				if (p.relation === "cap") {
+					const b = el("button", { type: "button", className: "quadrat envia", title: "envia la sol·licitud", ariaLabel: "envia la sol·licitud a " + p.name, innerHTML: AFEGEIX });
+					b.onclick = envia;
+					return b;
+				}
+				if (p.relation === "rebuda") return el("span", {}, boto("accepta la sol·licitud", envia));
+				if (p.relation === "enviada") return el("span", { className: "gris" }, "sol·licitud d'amistat enviada ", icona(NO, "cancel·la la sol·licitud", async () => {
+					error();
+					try {
+						const r = solicitudA(p.id);
+						if (r) await api("api/friends/requests/" + r.id + "/cancel", {});
+						p.relation = "cap";
+						await carregaAmics();
+						enCanvi();
+					} catch (err) { error(err.message); }
+				}));
+				const text = { jo: "tu", amic: "amics" }[p.relation] || "";
 				return el("span", { className: "gris" }, text);
 			}
 
@@ -3432,7 +3495,7 @@
 
 			// la foto a la configuració: el quadret (buit si no n'hi ha) i els botons
 			// ---- configuració: tot es desa d'un cop amb "desa els canvis", que només surt si n'hi ha ----
-			const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"], ["comparteix-correu", "shareEmail"]];
+			const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"], ["comparteix-correu", "shareEmail"], ["es-pot-trobar", "findable"]];
 			let desat = null;          // la configuració tal com és al servidor (i les notificacions d'aquest dispositiu)
 			let fotoNova;              // undefined = sense canvis; null = treure-la; { blob, url } = la que s'ha triat
 
