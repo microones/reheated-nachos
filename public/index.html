@@ -1858,8 +1858,8 @@
 			document.addEventListener("click", (e) => { if (!e.target.closest(".desplegable")) tancaMenjars(); });
 			document.addEventListener("keydown", (e) => { if (e.key === "Escape") tancaMenjars(); });
 
-			// ---- sons: el ding (s'atura el plat, o s'acaba el descans del pomodoro) i els pips llargs (s'acaba el
-			// temps sense que hi facis res: el temporitzador de les crispetes o un bloc del pomodoro). D'aquest dispositiu,
+			// ---- sons: el ding (s'atura el plat, o s'acaba el descans del pomodoro) i els pips llargs (quan queden
+			// 2 segons perquè s'acabi el temporitzador de les crispetes o un bloc del pomodoro). D'aquest dispositiu,
 			// encesos si no s'han apagat a la configuració
 			const SONS = { ding: new Audio("so-ding.mp3"), acabat: new Audio("so-acabat.mp3") };
 			for (const a of Object.values(SONS)) a.preload = "auto";
@@ -1870,7 +1870,28 @@
 				a.currentTime = 0;
 				a.play().catch(() => {});   // sense haver tocat la pàgina, el navegador no deixa
 			}
-			let sonatPer = null;   // a quin final ja s'ha sonat (perquè soni un cop)
+			const PIPS_MS = 2000, REVISA_MS = 15_000;
+			const RECENT_MS = 5 * 60_000;   // si fa més que s'ha acabat, ja no sona (el dispositiu dormia)
+			let sonatPer = null;     // a quin final ja s'ha sonat (perquè soni un cop)
+			let revisatPer = null;   // de quin final ja s'ha tornat a demanar l'estat
+			let revisant = false;
+			const clauFinal = () => enMarxa ? "bloc " + enMarxa.startedAt : "descans " + pomodoro.breakEndsAt;
+			function sonaFinal(final, nom) {
+				if (final === sonatPer) return;
+				sonatPer = final;
+				sona(nom);
+			}
+			// si el final ha passat sense que la pàgina el veiés (en segon pla, els temporitzadors van tard), sona en
+			// saber-ho: el que hi havia abans s'ha acabat sol, i no perquè s'hagi aturat
+			function sonaSiHaAcabat(abans, descansAbans) {
+				const fa = (final) => Date.now() - final < RECENT_MS;
+				if (abans && abans.overMs == null) {
+					const segueixSol = enMarxa && enMarxa.id === abans.id && allargat();
+					if (segueixSol ? fa(enMarxa.startedAt + enMarxa.pausedMs + enMarxa.overMs) : !enMarxa && !pomodoro && abans.targetMs && segueix && fa(segueix.since)) sonaFinal("bloc " + abans.startedAt, "acabat");
+				} else if (!abans && descansAbans && enMarxa && enMarxa.startedAt === descansAbans.breakEndsAt && fa(descansAbans.breakEndsAt)) {
+					sonaFinal("descans " + descansAbans.breakEndsAt, "ding");
+				}
+			}
 
 			// ---- cronòmetre ----
 			let demanatEnAcabar = 0;
@@ -1887,12 +1908,16 @@
 				if (im && $("microones").dataset.escalfant !== im) { $("microones").dataset.escalfant = im; $("microones").src = srcIcona(im); }
 				// allargat: només el temps de més, "+03:12" (les hores, quan n'hi ha)
 				$("rellotge").textContent = allargat() ? "+" + duracio(Math.max(0, fet - enMarxa.overMs)).replace(/^00:/, "") : duracio(queda === null ? fet : Math.max(0, Math.ceil(queda / 1000) * 1000));
-				// en arribar a zero sona, i es demana l'estat al servidor (com a molt un cop cada 3 s): el bloc segueix sumant
+				// en arribar a zero, es demana l'estat al servidor (com a molt un cop cada 3 s): el bloc segueix sumant
 				// minuts, les crispetes es desen i, després del descans, comença el bloc següent
-				// el so, un cop per final (i no si fa més de 5 minuts que s'ha acabat: el dispositiu dormia)
-				if (queda !== null && queda <= 0 && queda > -5 * 60_000) {
-					const final = enMarxa ? "bloc " + enMarxa.startedAt : "descans " + pomodoro.breakEndsAt;
-					if (final !== sonatPer) { sonatPer = final; sona(enMarxa ? "acabat" : "ding"); }
+				// una mica abans del final es demana l'estat, per no sonar si s'ha aturat o canviat des d'un altre lloc.
+				// Els pips comencen 2 segons abans que s'acabi el temps; el ding del descans, just al final
+				if (queda !== null && queda <= REVISA_MS && clauFinal() !== revisatPer) {
+					revisatPer = clauFinal();
+					revisant = true;
+					carrega().catch(() => {}).finally(() => { revisant = false; pinta(); programaAvis(); });
+				} else if (queda !== null && !revisant && queda <= (enMarxa ? PIPS_MS : 0) && queda > -RECENT_MS) {
+					sonaFinal(clauFinal(), enMarxa ? "acabat" : "ding");
 				}
 				pintaAccio();
 				const ara = pomodoro && enMarxa && $("pomodoro-estat").querySelector(".ara");
@@ -1918,7 +1943,17 @@
 				const min = Math.floor((Date.now() - segueix.since) / 60_000), text = "segueix escalfant" + (min > 0 ? " +" + min + " min" : "");
 				if ($("boto-segueix").textContent !== text) $("boto-segueix").innerHTML = PLAY + "<span>" + text + "</span>";
 			}
-			let avisFi = null;   // per pintar (i sonar) just quan s'acaba el temps, encara que la pàgina sigui en segon pla
+			let avisFi = null;   // per pintar (i sonar) just quan toca, encara que la pàgina sigui en segon pla
+			// el pròxim moment que compta: revisar l'estat, els pips o el final
+			// (en segon pla, els intervals van molt més lents; un sol temporitzador, no)
+			function programaAvis() {
+				clearTimeout(avisFi);
+				if ((enMarxa && enMarxa.pausedAt) || allargat()) return;
+				const fet = enMarxa ? Date.now() - enMarxa.startedAt - enMarxa.pausedMs : 0;
+				const queda = enMarxa && enMarxa.targetMs ? enMarxa.targetMs - fet : pomodoro ? (enMarxa ? pomodoro.blockMs - fet : pomodoro.breakEndsAt - Date.now()) : null;
+				const quan = queda === null ? undefined : [REVISA_MS, ...(enMarxa ? [PIPS_MS] : []), 0].find((ms) => queda > ms);
+				if (quan !== undefined) avisFi = setTimeout(() => { pinta(); programaAvis(); }, queda - quan + 20);
+			}
 			function atura() { clearInterval(tic); tic = null; clearTimeout(avisFi); }
 
 			function mostraEstat() {
@@ -1960,10 +1995,7 @@
 				if (actiu) $("etiqueta").value = enMarxa ? enMarxa.label : pomodoro.label;
 				mostraConfigPomodoro();
 				if ((enMarxa && !pausa) || descans || segueix) tic = setInterval(pinta, 250);
-				// (en segon pla, els intervals van molt més lents; un sol temporitzador, no)
-				const fet = enMarxa ? Date.now() - enMarxa.startedAt - enMarxa.pausedMs : 0;
-				const queda = pausa || allargat() ? null : enMarxa && enMarxa.targetMs ? enMarxa.targetMs - fet : pomodoro ? (enMarxa ? pomodoro.blockMs - fet : pomodoro.breakEndsAt - Date.now()) : null;
-				if (queda !== null && queda > 0) avisFi = setTimeout(pinta, queda + 50);
+				programaAvis();
 				pintaPreferit();
 				mostraComentariActiu();
 				pinta();
@@ -2518,9 +2550,11 @@
 					filtre.size ? api("api/timers/all?" + filtre) : null]);
 				cronosFiltrats = filtrats;
 				desaDesbloquejats(unlocked || []);
+				const abans = enMarxa, descansAbans = pomodoro;
 				enMarxa = running;
 				pomodoro = serie;
 				segueix = goOn;
+				sonaSiHaAcabat(abans, descansAbans);
 				if (!running && !serie) $("etiqueta").value = "";
 				mostraEstat();
 				mostraDarrer(last);

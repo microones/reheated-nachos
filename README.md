@@ -105,9 +105,9 @@ Es desen al compte, a la taula `recipe` (`GET /api/recipes`, `POST /api/recipes`
 
 ### So
 - **Ding** (`public/so-ding.mp3`): quan atures el plat (els natxos sempre s'aturen a mà; també el tomàquet o les crispetes abans d'hora) i quan s'acaba el descans del tomàquet.
-- **Pips llargs** (`public/so-acabat.mp3`): quan s'acaba el temps sense que hi facis res, el temporitzador de les crispetes o un bloc del tomàquet.
+- **Pips llargs** (`public/so-acabat.mp3`): comencen quan queden 2 segons perquè s'acabi el temps, el del temporitzador de les crispetes o el d'un bloc del tomàquet. Mentre un bloc suma minuts de més no sona res: ni el descans ni els blocs següents avancen fins que es demana el descans.
 
-Sona a la pàgina oberta (també en segon pla: hi ha un temporitzador just per a l'hora d'acabar), un cop per final; no sona si fa més de 5 minuts que s'ha acabat (el dispositiu dormia). Els navegadors només deixen sonar una pàgina que ja s'ha tocat. S'apaga a la configuració. Els sons són de Pixabay ("microwave done sfx", de mrstokes302, i "microwave ding", de freesound_community), retallats el silenci inicial i passats a mono a 96 kbps amb `ffmpeg`.
+Sona a la pàgina oberta (també en segon pla: hi ha un temporitzador just per a l'hora d'acabar), un cop per final. 15 segons abans es torna a demanar l'estat al servidor, per no sonar si el plat s'ha aturat des d'un altre lloc; si el final passa sense que la pàgina el vegi, sona quan ho sap. No sona si fa més de 5 minuts que s'ha acabat (el dispositiu dormia). Els navegadors només deixen sonar una pàgina que ja s'ha tocat. S'apaga a la configuració. Els sons són de Pixabay ("microwave done sfx", de mrstokes302, i "microwave ding", de freesound_community), retallats el silenci inicial i passats a mono a 96 kbps amb `ffmpeg`.
 
 ### Notificacions
 A la configuració, "el plat en marxa" (per dispositiu: es desa al navegador i demana permís). Mentre hi ha un plat escalfant-se surt una notificació amb el plat, l'etiqueta i des de quina hora s'escalfa; canvia en fer pausa o continuar, el temps s'actualitza cada minut mentre la pàgina és oberta (fins i tot en segon pla) i desapareix en aturar. La fa el service worker (`public/sw.js`), sense servidor de push: només surt al dispositiu on s'ha engegat.
