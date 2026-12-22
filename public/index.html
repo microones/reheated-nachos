@@ -1307,7 +1307,7 @@
 				document.body.classList.toggle("sense-xarxa", !si);
 				pintaConnexio();
 				// en tornar: el que no es podia veure (el plat i els canvis pendents ja els porta qui l'ha notat)
-				if (si && soc && !esDemo()) setTimeout(() => { carregaAmics().catch(() => {}); if (!apartat) carregaReceptes().catch(() => {}); if (apartat === "configuracio" && !desat) carregaConfiguracio().catch(() => {}); });
+				if (si && soc && !esDemo()) setTimeout(() => { carregaAmics().catch(() => {}); carregaReceptes().catch(() => {}); if (apartat === "configuracio" && !desat) carregaConfiguracio().catch(() => {}); });
 			}
 			async function pintaConnexio() {
 				const n = soc ? (await ForaLinia.accions(soc.id)).length : 0;
@@ -1318,7 +1318,12 @@
 			const COPIES = ["api/auth/get-session", "api/timers/all", "api/recipes", "api/account/settings"];
 			const clauCopia = (path) => COPIES.includes(path) ? path : /^api\/timers\?limit=\d+&sort=\w+&dir=\w+&$/.test(path) ? "api/timers" : null;
 
+			// els amics també es desen, però només per pintar-los de seguida en obrir l'app (sense connexió no es veuen)
+			const AMICS_DESATS = "api/friends";
+			let sessioVista = null;   // promesa: només mentre es comprova la sessió amb la còpia ja pintada
 			async function api(path, body) {
+				// amb la còpia pintada però sense saber encara si la sessió és la mateixa, la resta espera
+				if (sessioVista && !path.startsWith("api/auth/")) { await sessioVista; if (!soc) throw new SenseXarxa(); }
 				const copia = body === undefined ? clauCopia(path) : null;
 				let res = null;
 				try {
@@ -1336,6 +1341,7 @@
 				const data = await res.json().catch(() => null);
 				if (res.status === 429) throw new Error("Massa intents seguits. Espera una mica i torna-ho a provar.");
 				if (!res.ok) throw new Error((data && (missatges[data.code] || data.error || data.message)) || "Hi ha hagut un error (" + res.status + ")");
+				if (data && soc && body === undefined && path.startsWith("api/friends?")) await ForaLinia.desa(AMICS_DESATS, { de: soc.id, dades: data });
 				// (de la llista, només els més nous: són els que surten a la principal)
 				if (copia && data && (copia !== "api/timers" || path.includes("sort=data&dir=desc"))) {
 					// de la sessió, només qui és: el testimoni no es desa mai
@@ -1425,14 +1431,69 @@
 				{ ruta: "configuracio", nom: "configuració", icona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>' },
 			];
 			const PAGINES = [...APARTATS.map((a) => a.ruta), "canvia-contrasenya", "admin"];
-			let apartat = location.pathname.replace(/\/$/, "").split("/").pop();
-			if (!PAGINES.includes(apartat)) apartat = "";
+			// quin apartat diu l'adreça ("" = la principal). /app/amics és la llista; amb ?amic=<id>, el perfil d'un amic
+			let apartat, amicObert;
+			function llegeixAdreca() {
+				apartat = location.pathname.replace(/\/$/, "").split("/").pop();
+				if (!PAGINES.includes(apartat)) apartat = "";
+				amicObert = apartat === "amics" ? new URLSearchParams(location.search).get("amic") : null;
+				$("pagina-amics").hidden = !!amicObert;
+				$("perfil-amic").hidden = !amicObert;
+			}
 			// quan eren desplegables de la principal, s'hi arribava amb #amics i #estadistiques
-			if (!apartat && ["#amics", "#estadistiques"].includes(location.hash)) location.replace(location.hash.slice(1));
-			// /app/amics és la llista; amb ?amic=<id>, el perfil d'un amic
-			const amicObert = apartat === "amics" ? new URLSearchParams(location.search).get("amic") : null;
-			$("pagina-amics").hidden = !!amicObert;
-			$("perfil-amic").hidden = !amicObert;
+			if (["#amics", "#estadistiques"].includes(location.hash)) history.replaceState(null, "", location.hash.slice(1));
+			llegeixAdreca();
+
+			// Anar d'una pàgina a l'altra no torna a carregar res: es mostra de seguida amb el que ja se sap, i mentrestant es
+			// demana si hi ha res de nou. (Si fa més d'una hora que és oberta, es carrega sencera, per tenir la versió nova.)
+			const VELLA_MS = 3600_000;
+			function ves(adreca, substitueix) {
+				history[substitueix ? "replaceState" : "pushState"](null, "", adreca);
+				obrePagina();
+				const plats = apartat === "estadistiques" && location.hash === "#plats";
+				if (plats) $("tots-els-plats").scrollIntoView(); else if (location.hash !== "#grafiques") scrollTo(0, 0);
+			}
+			function obrePagina() {
+				llegeixAdreca();
+				error();
+				if ($("preferits").open) $("preferits").close();
+				// les gràfiques tornen del perfil d'un amic
+				if (mirant) { mirant = null; triada = null; despl = 0; vistaTriada = false; $("lloc-estad").append($("bloc-estad")); }
+				obert = confirmantDeixar = editantNickname = null;
+				$("lloc-estad-amic").hidden = true;
+				mostraVista(apartat || "app");
+				mostraEstat();
+				if (apartat === "estadistiques") mostraEstadistiques();
+				if (amicObert && amics) buidaPerfil();
+				pintaAmics();
+				carrega(true).catch(diuError);
+				if (!esDemo() && !amicObert) carregaAmics().catch(diuError);
+				if (apartat === "configuracio") carregaConfiguracio().catch(diuError);
+			}
+			document.addEventListener("click", (e) => {
+				const a = e.target.closest("a[href]");
+				if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute("download")) return;
+				const u = new URL(a.href), ruta = u.pathname.startsWith(aqui()) ? u.pathname.slice(aqui().length) : null;
+				if (u.origin !== location.origin || (ruta !== "" && !PAGINES.includes(ruta)) || ruta === "admin" || apartat === "admin") return;
+				// (amb canvis de la configuració sense desar, el navegador ho pregunta)
+				if (!soc || soc.mustChangePassword || performance.now() > VELLA_MS || (apartat === "configuracio" && hiHaCanvis())) return;
+				e.preventDefault();
+				ves(u.href);
+			});
+			// enrere i endavant
+			addEventListener("popstate", () => {
+				if (!soc || soc.mustChangePassword) return;
+				const abans = apartat, amicAbans = amicObert;
+				llegeixAdreca();
+				if (abans === apartat && amicAbans === amicObert) return;
+				if (abans === "configuracio" && hiHaCanvis()) {
+					if (confirm("Hi ha canvis sense desar. Vols sortir?")) { desat = null; return location.reload(); }
+					history.pushState(null, "", "configuracio");
+					return llegeixAdreca();
+				}
+				if (abans === "admin" || apartat === "admin") return location.reload();
+				obrePagina();
+			});
 
 			// desplegables: cada dispositiu recorda quins tens oberts i quins tancats
 			// (sense res desat, com venen: "potser coneixes" obert, la resta tancats)
@@ -1572,17 +1633,63 @@
 
 			// (que no hi ha connexió ja ho diu l'avís de dalt)
 			const diuError = (err) => { if (!(err instanceof SenseXarxa)) error(err.message); };
+			// En obrir l'app, primer es pinta el que hi ha desat en aquest dispositiu (com estava l'últim cop) i, quan el
+			// servidor contesta, es posa al dia. Mentre és provisional no sona res ni es toca la notificació, i els botons
+			// del plat esperen la resposta (alDia)
+			let provisional = false, jaAlDia, jaSessio = () => {};
+			const dadesFresques = new Promise((r) => { jaAlDia = r; });
+			async function pintaCopia() {
+				if (apartat === "admin" || tokenContrasenya) return;
+				const [s, estat, tots, seus, preferits, config] = await Promise.all(["api/auth/get-session", "api/timers", "api/timers/all", AMICS_DESATS, "api/recipes", "api/account/settings"].map((c) => ForaLinia.llegeix(c)));
+				const u = s && s.dades.user, meva = (c) => c && c.de === u.id;
+				if (!u || u.mustChangePassword || !meva(estat) || !meva(tots)) return;
+				const ara = ForaLinia.aplica(estat.dades, tots.dades, await ForaLinia.accions(u.id), Date.now());
+				soc = u;
+				provisional = true;
+				sessioVista = new Promise((r) => { jaSessio = r; });
+				pintaSessio();
+				mostraVista(apartat || "app");
+				pintaDades({ estat: ara.dades, tots: ara.tots, filtrats: null, perData: null });
+				if (esDemo()) return;
+				if (meva(preferits)) { receptes = preferits.dades; pintaReceptes(); }
+				// (qui escalfava aleshores potser ja no: això no es diu fins que se sap)
+				if (meva(seus)) { amics = { ...seus.dades, friends: seus.dades.friends.map((f) => ({ ...f, live: null })) }; mostraFotoMeva(amics.avatar); insignia(amics.received.length); if (!amicObert) pintaAmics(); }
+				if (apartat === "configuracio" && meva(config)) posaDesat(config.dades);
+				vesAlsPlats();
+			}
+			const vesAlsPlats = () => { if (apartat === "estadistiques" && location.hash === "#plats") $("tots-els-plats").scrollIntoView(); };
+			// si el que es veu encara és la còpia, espera el servidor; fals si el plat ja no és el que es veia (i no s'ha de fer res)
+			async function alDia() {
+				if (!provisional) return true;
+				const clau = clauPlatActual();
+				await dadesFresques;
+				return !!soc && clau === clauPlatActual();
+			}
+			function pintaSessio() {
+				// l'admin pot clicar el seu correu per obrir el panell
+				$("avis-demo").hidden = !esDemo();
+				$("correu").textContent = soc.isAdmin ? "" : soc.email;
+				$("correu-admin").textContent = soc.email;
+				$("correu-admin").hidden = !soc.isAdmin || !!soc.mustChangePassword;
+				$("qui").hidden = false;
+				// amics i configuració no hi són al compte demo (és compartit per tothom)
+				for (const a of APARTATS) $("cap-a-" + a.ruta).hidden = esDemo() && !a.demo;
+			}
+
 			async function inicia() {
-				soc = null;
-				const s = await api("api/auth/get-session").catch((err) => { if (err instanceof SenseXarxa) error("Per entrar cal connexió a internet."); return null; });
+				try { await iniciaSessio(); }
+				finally { deixaPassar(); provisional = false; jaAlDia(); }
+			}
+			const deixaPassar = () => { sessioVista = null; jaSessio(); };
+			async function iniciaSessio() {
+				if (!provisional) soc = null;
+				let falla = false;
+				const s = await api("api/auth/get-session").catch((err) => { falla = true; if (err instanceof SenseXarxa) error("Per entrar cal connexió a internet."); return null; });
 				if (s && s.user) {
-					// l'admin pot clicar el seu correu per obrir el panell
+					if (soc && soc.id !== s.user.id) amics = null;
 					soc = s.user;
-					$("avis-demo").hidden = s.user.email !== "demo@microones.cat";
-					$("correu").textContent = s.user.isAdmin ? "" : s.user.email;
-					$("correu-admin").textContent = s.user.email;
-					$("correu-admin").hidden = !s.user.isAdmin || !!s.user.mustChangePassword;
-					$("qui").hidden = false;
+					deixaPassar();
+					pintaSessio();
 					if (s.user.mustChangePassword) {
 						// compte creat amb crea-usuari.ts: primer cal triar una contrasenya nova
 						$("camp-actual").hidden = !!contrasenyaLogin;
@@ -1594,19 +1701,23 @@
 					contrasenyaLogin = null;   // ja no cal: no la guardem més del necessari
 					// (el servidor ja no serveix /app/admin a qui no és admin; per si de cas)
 					if (apartat === "admin" && !s.user.isAdmin) { apartat = ""; history.replaceState(null, "", "./"); }
-					// amics i configuració no hi són al compte demo (és compartit per tothom)
-					for (const a of APARTATS) $("cap-a-" + a.ruta).hidden = esDemo() && !a.demo;
+					const pintada = provisional;
 					mostraVista(apartat || "app");
-					await carrega();
-					if (apartat === "estadistiques" && location.hash === "#plats") $("tots-els-plats").scrollIntoView();
-					if (!esDemo() && !apartat) await carregaReceptes().catch(diuError);
-					if (!esDemo()) await carregaAmics().catch(diuError);
+					// tot alhora: cap consulta n'espera una altra
+					const altres = esDemo() ? [] : [carregaReceptes().catch(diuError), carregaAmics().catch(diuError)];
+					await carrega(true);
+					if (!pintada) vesAlsPlats();
 					// el tema desat al compte (el demo, que és de tothom, sempre té el de sempre)
 					if (esDemo()) { if (temaActual.tema !== VERMELL || temaActual.mantenir) aplicaTema(VERMELL, false); }
-					else api("api/account/settings").then((c) => { recordaGrafiques(c.hiddenCharts); recordaTema(c.theme, c.keepIcon); if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon); }).catch(() => {});
-					if (apartat === "configuracio") await carregaConfiguracio().catch(diuError);
-					if (apartat === "admin") await carregaAdmin().catch(diuError);
+					else if (apartat !== "configuracio") api("api/account/settings").then((c) => { recordaGrafiques(c.hiddenCharts); recordaTema(c.theme, c.keepIcon); if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon); }).catch(() => {});
+					if (apartat === "configuracio") altres.push(carregaConfiguracio().catch(diuError));
+					if (apartat === "admin") altres.push(carregaAdmin().catch(diuError));
+					await Promise.all(altres);
+					if (!amicObert) pintaAmics();   // (el que heu escalfat entre tots compta els teus plats)
 				} else {
+					// la sessió s'ha acabat: el que hi havia desat ja no s'ha de tornar a pintar
+					if (!falla) await ForaLinia.oblidaCopies();
+					soc = enMarxa = pomodoro = amics = null;
 					$("qui").hidden = true;
 					$("avis-demo").hidden = true;
 					mostraVista(tokenContrasenya ? "nova-contrasenya" : "login");
@@ -2033,7 +2144,7 @@
 			for (const a of Object.values(SONS)) a.preload = "auto";
 			const soActiu = () => localStorage.getItem("so") !== "0";
 			function sona(nom) {
-				if (!soActiu()) return;
+				if (!soActiu() || provisional) return;
 				if (APP && document.visibilityState !== "visible") return;   // ja sona la notificació de l'app
 				const a = SONS[nom];
 				a.currentTime = 0;
@@ -2079,7 +2190,8 @@
 				// crispetes segueixen sumant minuts i, després del descans, comença el bloc següent
 				// una mica abans del final es demana l'estat, per no sonar si s'ha aturat o canviat des d'un altre lloc.
 				// Els pips comencen 2 segons abans que s'acabi el temps; el ding del descans, just al final
-				if (queda !== null && queda <= REVISA_MS && clauFinal() !== revisatPer) {
+				if (provisional) { /* encara no se sap si segueix en marxa */ }
+				else if (queda !== null && queda <= REVISA_MS && clauFinal() !== revisatPer) {
 					revisatPer = clauFinal();
 					revisant = true;
 					carrega().catch(() => {}).finally(() => { revisant = false; pinta(); programaAvis(); });
@@ -2090,7 +2202,7 @@
 				$("franja-temps").textContent = (enDescans() ? "descans | " : enMarxa && enMarxa.pausedAt ? "en pausa | " : "") + $("rellotge").textContent;
 				const ara = pomodoro && enMarxa && $("pomodoro-estat").querySelector(".ara");
 				if (ara) ara.style.setProperty("--ple", Math.min(1, fet / pomodoro.blockMs).toFixed(3));
-				if (queda !== null && queda <= 0 && Date.now() - demanatEnAcabar > 3000) {
+				if (!provisional && queda !== null && queda <= 0 && Date.now() - demanatEnAcabar > 3000) {
 					demanatEnAcabar = Date.now();
 					carrega().catch(() => {});
 				}
@@ -2670,7 +2782,7 @@
 			// els paràmetres dels filtres per a l'API (només els que tenen valor; els d'un mateix filtre, repetits)
 			function parametresFiltres() {
 				const f = $("form-filtres"), p = new URLSearchParams();
-				if (!connexio || apartat !== "estadistiques") return p;   // els filtres els fa el servidor
+				if (!connexio) return p;   // els filtres els fa el servidor
 				const valor = (c, nom) => c.querySelector(`[name="${nom}"]`).value;
 				for (const c of campsDe("data")) {
 					const des = valor(c, "des"), fins = valor(c, "fins");
@@ -2742,45 +2854,65 @@
 			$("mostra-mes").onclick = () => { quants = (quants || PLATS_DE_PRIMER) + 10; carrega().catch((err) => error(err.message)); };
 			$("mostra-tots").onclick = () => { quants = 0; carrega().catch((err) => error(err.message)); };
 
-			async function carrega() {
+			// `suau`: en segon pla; si no hi ha res de nou, les llistes no es tornen a pintar (i no es perd el que s'hi edita)
+			let nCarrega = 0, carregaPintada = 0, signatura = null;
+			async function carrega(suau = false) {
+				const torn = ++nCarrega;
 				// amb filtres, les gràfiques es fan només amb els plats que hi passen (totsElsCronos són sempre tots:
 				// en surten les etiquetes del filtre i el que compten els amics)
 				if ((await ForaLinia.accions(soc.id)).length) diuRebutjades(await sincronitza());
 				let filtre = parametresFiltres();
 				// se'n demanen com a mínim 50, perquè sense connexió n'hi hagi més dels que es veuen
-				// a la principal, sempre els més nous. L'ordre que s'ha triat a "tots els plats" només és d'allà, i llavors
-				// també es demanen els més nous, que són els que es desen per quan no hi ha connexió
-				const ord = apartat === "estadistiques" ? ordre : PER_DATA, demanaLlista = (o, f) => api("api/timers?limit=" + (quants && Math.max(quants, 50)) + "&sort=" + o.col + "&dir=" + o.dir + "&" + f);
-				const demana = () => Promise.all([demanaLlista(ord, filtre), api("api/timers/all"),
+				// els recents de la principal són sempre els més nous: amb filtres o amb un altre ordre a "tots els plats", es
+				// demanen a part (i són els que es desen al dispositiu)
+				const demanaLlista = (o, f) => api("api/timers?limit=" + (quants && Math.max(quants, 50)) + "&sort=" + o.col + "&dir=" + o.dir + "&" + f);
+				const demana = () => Promise.all([demanaLlista(ordre, filtre), api("api/timers/all"),
 					filtre.size ? api("api/timers/all?" + filtre) : null,
-					connexio && (ord.col !== PER_DATA.col || ord.dir !== PER_DATA.dir) ? demanaLlista(PER_DATA, "") : null]);
+					connexio && (filtre.size || ordre.col !== PER_DATA.col || ordre.dir !== PER_DATA.dir) ? demanaLlista(PER_DATA, "") : null]);
 				let rebut;
 				try { rebut = await demana(); }
 				catch (err) { if (!(err instanceof SenseXarxa) || !filtre.size) throw err; filtre = parametresFiltres(); rebut = await demana(); }
-				let [estat, tots, filtrats] = rebut;
-				if (!connexio) {
-					({ dades: estat, tots } = ForaLinia.aplica(estat, tots, await ForaLinia.accions(soc.id), Date.now()));
-					const per = { data: (t) => t.startedAt, temps: tempsDe }[ord.col], signe = ord.dir === "asc" ? 1 : -1;
+				let [estat, tots, filtrats, perData] = rebut;
+				if (!connexio) ({ dades: estat, tots } = ForaLinia.aplica(estat, tots, await ForaLinia.accions(soc.id), Date.now()));
+				// (una resposta que arriba tard no trepitja una de més nova)
+				if (torn < carregaPintada || !soc) return;
+				carregaPintada = torn;
+				pintaDades({ estat, tots, filtrats, perData }, suau);
+			}
+			// pinta el que ha dit el servidor o, en obrir l'app (provisional) i sense connexió, el que hi ha desat
+			function pintaDades({ estat, tots, filtrats, perData }, suau) {
+				const deCopia = provisional && nCarrega === 0;
+				if (!connexio || deCopia) {
+					// (la còpia són els més nous: l'ordre de "tots els plats" es fa aquí)
+					perData = { ...estat, recent: [...estat.recent].sort((a, b) => b.startedAt - a.startedAt) };
+					const per = { data: (t) => t.startedAt, temps: tempsDe }[ordre.col], signe = ordre.dir === "asc" ? 1 : -1;
 					estat.recent.sort((a, b) => per ? signe * (per(a) - per(b)) : (a.label === "") - (b.label === "") || signe * a.label.localeCompare(b.label, "ca") || b.startedAt - a.startedAt);
 				}
-				const { running, pomodoro: serie, last, total, totalMs, unlocked } = estat;
+				const { running, pomodoro: serie, last, total, totalMs, unlocked } = estat, nous = perData || estat;
 				const recent = quants ? estat.recent.slice(0, quants) : estat.recent;
 				cronosFiltrats = filtrats;
-				desaDesbloquejats(unlocked || []);
+				const eraCopia = provisional && !deCopia;
+				if (eraCopia) { provisional = false; }
 				const abans = enMarxa, descansAbans = pomodoro;
 				enMarxa = running;
 				pomodoro = serie;
-				sonaSiHaAcabat(abans, descansAbans);
-				if (!running && !serie) $("etiqueta").value = "";
-				mostraEstat();
+				desaDesbloquejats(unlocked || []);
+				if (!deCopia && !eraCopia) sonaSiHaAcabat(abans, descansAbans);
+				// (el que s'ha escrit per al plat següent no s'esborra)
+				if (!running && !serie && (abans || descansAbans)) $("etiqueta").value = "";
 				totsElsCronos = tots;
-				if (!apartat) { mostraDarrer(last); mostraRecents(estat.recent, last, total); }
-				if (apartat === "estadistiques") {
+				mostraEstat();
+				if (eraCopia) jaAlDia();
+				const nova = JSON.stringify([recent, last, total, totalMs, nous.recent.slice(0, RECENTS + 1), nous.total, tots, filtrats, connexio, ordre, clauDia(new Date())]);
+				if (!suau || nova !== signatura) {
+					mostraDarrer(last);
+					mostraRecents(nous.recent, last, nous.total);
 					omplEtiquetesFiltre();
 					mostraLlista(recent, total, totalMs);
-					mostraEstadistiques();
+					if (apartat === "estadistiques") mostraEstadistiques();
 				}
-				actualitzaNotificacio();
+				signatura = nova;
+				if (!deCopia) actualitzaNotificacio();
 			}
 
 			// ---- l'app d'Android (carpeta android/) ----
@@ -2794,7 +2926,7 @@
 			let canal = null, permisosApp = { notificacions: false, directe: false, bateria: false }, botoVist = 0;
 			const enviaApp = (m) => { if (canal) canal.postMessage(JSON.stringify({ vist: botoVist, ...m })); };
 			async function enviaGuio() {
-				if (!canal || !soc) return;
+				if (!canal || !soc || provisional) return;
 				const pendents = (await ForaLinia.accions(soc.id)).length;   // si en queden, l'app obrirà la pàgina en segon pla quan hi hagi xarxa
 				enviaApp({ tipus: "guio", color: temaActual.tema, so: soActiu(), pendents,
 					fases: notificacionsActives() ? ForaLinia.guio({ running: enMarxa, pomodoro }, Date.now()) : [] });
@@ -2875,11 +3007,11 @@
 				navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.tipus === "crono-canviat" && soc) carrega().catch(() => {}); });
 			}
 			// en tornar a la pàgina, l'estat pot haver canviat des d'un altre lloc (o pot haver acabat un bloc)
-			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && soc && !soc.mustChangePassword) carrega().catch(() => {}); });
+			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && soc && !soc.mustChangePassword) carrega(true).catch(() => {}); });
 
 			// en tornar la connexió, i cada 20 segons mentre no n'hi ha, es prova d'enviar el que hi ha pendent
-			addEventListener("online", () => { if (soc) carrega().catch(() => {}); });
-			setInterval(() => { if (!connexio && soc && document.visibilityState === "visible") carrega().catch(() => {}); }, 20000);
+			addEventListener("online", () => { if (soc) carrega(true).catch(() => {}); });
+			setInterval(() => { if (!connexio && soc && document.visibilityState === "visible") carrega(true).catch(() => {}); }, 20000);
 
 			// ---- estadístiques ----
 			let totsElsCronos = [];
@@ -3526,6 +3658,7 @@
 			$("form-crono").onsubmit = async (e) => {
 				e.preventDefault();
 				error();
+				if (!(await alDia())) return;
 				const label = $("etiqueta").value;
 				const actiu = enMarxa || pomodoro;
 				if (actiu && e.submitter !== $("boto-crono")) { $("etiqueta").blur(); return; }   // Enter: només desa l'etiqueta (onchange)
@@ -3648,7 +3781,7 @@
 				$("boto-crono").focus();
 			}
 			$("boto-pausa").onclick = async () => {
-				if (!enMarxa) return;
+				if (!enMarxa || !(await alDia()) || !enMarxa) return;
 				error();
 				try { await accio(enMarxa.pausedAt ? "resume" : "pause", { clau: clauPlatActual() }); }
 				catch (err) { error(err.message); }
@@ -3658,6 +3791,7 @@
 			// d'un bloc allargat al descans
 			$("boto-descans").onclick = async () => {
 				error();
+				if (!(await alDia())) return;
 				$("boto-descans").disabled = true;
 				try { await accio("break", { clau: clauPlatActual() }); } catch (err) { error(err.message); }
 				await carrega().catch((err) => error(err.message));
@@ -3665,7 +3799,8 @@
 			};
 
 			// desa l'etiqueta si es canvia mentre el cronòmetre corre
-			$("etiqueta").onchange = () => {
+			$("etiqueta").onchange = async () => {
+				if (!(await alDia())) return;
 				if (enMarxa || pomodoro) accio("label", { label: $("etiqueta").value, clau: clauPlatActual() })
 					.then(() => {
 						if (enMarxa) enMarxa.label = $("etiqueta").value.trim();
@@ -3897,6 +4032,11 @@
 			}
 
 			let confirmantDeixar = null;   // id de l'amic del qual es pregunta si vols deixar de ser-ne amic
+			// en obrir un perfil sense recarregar, res del que es va veure abans
+			function buidaPerfil() {
+				for (const i of ["foto-perfil", "nom-amic", "estat-amic", "deixa-amic", "correu-amic"]) $(i).replaceChildren();
+				for (const i of ["nom-real-amic", "compte-amics-amic", "llista-amics-amic", "relacio-perfil", "junts", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
+			}
 			async function obrePerfil(id) {
 				const f = amics.friends.find((x) => x.id === id);
 				if (!f) return obrePerfilReduit(id);
@@ -3912,8 +4052,11 @@
 					$("junts").hidden = true;
 					$("no-comparteix").hidden = true;
 					$("lloc-estad-amic").hidden = true;
-					try { obert = await api("api/friends/" + encodeURIComponent(id)); }
+					let rebut;
+					try { rebut = await api("api/friends/" + encodeURIComponent(id)); }
 					catch (err) { return error(err.message); }
+					if (amicObert !== id) return;   // ja s'ha anat a una altra pàgina
+					obert = rebut;
 					if (obert.shareStats) {
 						mirant = { timers: obert.timers, shareLabels: obert.shareLabels, amagades: new Set(obert.hiddenCharts || []), buit: nomDe(f) + " encara no ha escalfat cap plat." };
 						despl = 0; triada = null; vistaTriada = false;
@@ -3939,7 +4082,7 @@
 				$("deixa-amic").replaceChildren(...(confirmantDeixar === id
 					? ["segur que vols deixar de ser amic de " + nomDe(f) + "? ",
 						Object.assign(icona(SI, "sí, deixa de ser amics", async () => {
-							try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); confirmantDeixar = null; location.href = "amics"; }
+							try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); ves("amics"); }
 							catch (err) { error(err.message); }
 						}), { className: "icona perill" }), icona(NO, "no", () => { confirmantDeixar = null; pintaAmics(); })]
 					: [boto("deixa de ser amics", () => { confirmantDeixar = id; pintaAmics(); })]));
@@ -4018,8 +4161,11 @@
 					$("correu-amic").textContent = "";
 					$("estat-amic").replaceChildren();
 					$("deixa-amic").replaceChildren();
-					try { obert = await api("api/friends/" + encodeURIComponent(id)); }
-					catch { return location.replace("amics"); }
+					let rebut;
+					try { rebut = await api("api/friends/" + encodeURIComponent(id)); }
+					catch { if (amicObert === id) ves("amics", true); return; }
+					if (amicObert !== id) return;
+					obert = rebut;
 				}
 				// si mentrestant us heu fet amics, el perfil sencer
 				if (obert.friend || obert.relation === "amic") { obert = null; return carregaAmics(); }
@@ -4202,6 +4348,7 @@
 					// el correu nou: l'enllaç hi va, i no canvia fins que s'hi clica (fins llavors, es queda el d'ara)
 					if (correuNou) await api("api/auth/change-email", { newEmail: correuNou, callbackURL: location.pathname + "?correu=canviat" });
 					posaDesat(c);
+					await ForaLinia.desa("api/account/settings", { de: soc.id, dades: c });
 					if (errNotif) error(errNotif);
 					else avis(correuNou ? "T'hem enviat un enllaç a " + correuNou + " per confirmar-lo. Fins llavors, el correu és el d'ara." : "desat.");
 				} catch (err) { error(err.message); }
@@ -4232,13 +4379,16 @@
 			async function carregaConfiguracio() {
 				$("notificacions").disabled = !potNotificar();
 				$("sense-notificacions").hidden = potNotificar();
-				posaDesat(await api("api/account/settings"));
 				// des de "més estadístiques": el gat explica on s'afegeixen (un sol cop: en recarregar ja no hi és)
-				if (location.hash === "#grafiques") {
-					history.replaceState(null, "", location.pathname);
-					$("gat-grafiques").hidden = false;
-					$("titol-grafiques").scrollIntoView({ block: "center" });
-				}
+				$("gat-grafiques").hidden = location.hash !== "#grafiques";
+				if (location.hash) history.replaceState(null, "", location.pathname);
+				const alGat = () => { if (!$("gat-grafiques").hidden) $("titol-grafiques").scrollIntoView({ block: "center" }); };
+				// de seguida, el que ja se sap; el que diu el servidor no trepitja res que s'hagi començat a canviar
+				if (!desat) { const c = await ForaLinia.llegeix("api/account/settings"); if (c && c.de === soc.id && !desat) posaDesat(c.dades); }
+				alGat();
+				const abans = JSON.stringify(desat), c = await api("api/account/settings");
+				if (!hiHaCanvis()) posaDesat(c);
+				if (JSON.stringify(desat) !== abans) alGat();
 			}
 
 			// eliminar el compte: cal tornar a escriure la contrasenya
@@ -4273,7 +4423,7 @@
 			setInterval(() => { if (document.visibilityState === "visible") refrescaAmics(); }, 20000);
 			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refrescaAmics(); });
 			// el navegador pot tornar a mostrar la pàgina tal com era (en anar enrere): també és vella
-			window.addEventListener("pageshow", (e) => { if (e.persisted) { refrescaAmics(); if (soc && !soc.mustChangePassword) carrega().catch(() => {}); } });
+			window.addEventListener("pageshow", (e) => { if (e.persisted) { refrescaAmics(); if (soc && !soc.mustChangePassword) carrega(true).catch(() => {}); } });
 
 			triaMenjar(menjar);
 			// les caixetes cap a les subpàgines, a baix de la principal
@@ -4289,7 +4439,7 @@
 			{ let t = null; try { t = JSON.parse(localStorage.getItem("tema")); } catch {} aplicaTema(t ? t.tema : VERMELL, !!(t && t.mantenir)); }
 			if (APP && APP < APP_MINIMA) { $("avis-app").hidden = false; }
 			// (quan ja se sap qui és i què escalfa; l'app hi pot tenir botons premuts pendents)
-			const carregada = inicia().catch(diuError);
+			const carregada = pintaCopia().catch(() => {}).then(inicia).catch(diuError);
 			// permet instal·lar-la com a app (PWA)
 			if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 		</script>

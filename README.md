@@ -145,6 +145,8 @@ Totes, menys `/app/demo` i `/app/privacitat`, requereixen sessió iniciada; sens
 | `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
 | `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss), `durada_segons`, `valoracio` (1-5, buida si no se n'ha fet) i `comentari` (el markdown tal qual) |
 
+En obrir l'app es pinten de seguida les últimes dades desades al dispositiu (les mateixes que es fan servir sense connexió, i la llista d'amics) i, quan el servidor contesta, es posen al dia soles. Mentrestant no sona res, i els botons del plat esperen la resposta. El primer cop en un dispositiu, o després de tancar la sessió, no hi ha res desat i cal esperar. Anar d'una subpàgina a l'altra no torna a carregar la pàgina (menys el panell d'admin, o si fa més d'una hora que és oberta, per tenir la versió nova).
+
 A les subpàgines, mentre s'escalfa un plat, a dalt hi ha una franja amb el plat i el temps; clicant-la es torna al microones.
 
 Els apartats fan servir la mateixa pàgina (`public/index.html`), que mostra la vista que toca segons la ruta. Per afegir-ne un: el nom a `SECTIONS` de `server.ts`, i una entrada a `APARTATS` i un `<section id="vista-<nom>">` a `index.html`.
