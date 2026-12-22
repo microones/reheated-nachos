@@ -733,31 +733,31 @@
 			.bafarada .etiqueta-bafarada span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 			.bafarada .plat-bafarada { display: flex; align-items: center; gap: 0.35em; }
 			.bafarada .plat-bafarada img { width: 1.6em; height: 1.6em; }
-			/* quesitos: un per fila, el quesito petit a l'esquerra i la llegenda a la dreta, amb tot l'ample */
-			.quesitos { display: grid; gap: 1em; margin: 1em 0; }
-			.quesitos .grafica { margin: 0; }
-			.quesitos[hidden], .quesito[hidden] { display: none; }
-			.titol-quesito { margin: 0 0 0.4em; font-size: 0.85em; color: var(--gris-fosc); }
+			/* formatgets: un per fila, el formatget petit a l'esquerra i la llegenda a la dreta, amb tot l'ample */
+			.formatgets { display: grid; gap: 1em; margin: 1em 0; }
+			.formatgets .grafica { margin: 0; }
+			.formatgets[hidden], .formatget[hidden] { display: none; }
+			.titol-formatget { margin: 0 0 0.4em; font-size: 0.85em; color: var(--gris-fosc); }
 			/* petits: la llegenda ja diu les xifres */
 			/* petit, al costat de la llegenda (que és on hi ha les xifres) */
-			.quesito { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1em; align-items: center; }
-			.quesito .titol-quesito { grid-column: 1 / -1; }
-			.quesito svg { display: block; width: 5.5em; height: auto; }
+			.formatget { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1em; align-items: center; }
+			.formatget .titol-formatget { grid-column: 1 / -1; }
+			.formatget svg { display: block; width: 5.5em; height: auto; }
 			/* al mòbil la llegenda no hi cap al costat: a sota, amb tot l'ample */
 			@media (max-width: 600px) {
-				.quesito { grid-template-columns: minmax(0, 1fr); row-gap: 0.6em; }
-				.quesito svg { width: 5em; margin: 0 auto; }
+				.formatget { grid-template-columns: minmax(0, 1fr); row-gap: 0.6em; }
+				.formatget svg { width: 5em; margin: 0 auto; }
 			}
-			.quesito svg path { cursor: pointer; transition: opacity 0.15s; }
-			.llegenda-quesito { list-style: none; margin: 0; padding: 0; font-size: 0.85em; text-align: left; }
-			.llegenda-quesito li { display: flex; align-items: center; gap: 0.45em; padding: 0.12em 0.3em; margin: 0 -0.3em; }
-			.llegenda-quesito li.marcada { background: var(--tema-clar); }
-			.llegenda-quesito li.marcada .nom-quesito, .llegenda-quesito li.marcada .xifra { color: var(--text); }
-			.llegenda-quesito .nom-quesito { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-			.llegenda-quesito .xifra { color: var(--gris-fosc); white-space: nowrap; font-variant-numeric: tabular-nums; }
-			.llegenda-quesito .xifra strong { color: var(--text); font-weight: normal; }
-			.llegenda-quesito i { flex: none; width: 0.8em; height: 0.8em; }
-			.llegenda-quesito img { flex: none; width: 1.4em; height: 1.4em; }
+			.formatget svg path { cursor: pointer; transition: opacity 0.15s; }
+			.llegenda-formatget { list-style: none; margin: 0; padding: 0; font-size: 0.85em; text-align: left; }
+			.llegenda-formatget li { display: flex; align-items: center; gap: 0.45em; padding: 0.12em 0.3em; margin: 0 -0.3em; }
+			.llegenda-formatget li.marcada { background: var(--tema-clar); }
+			.llegenda-formatget li.marcada .nom-formatget, .llegenda-formatget li.marcada .xifra { color: var(--text); }
+			.llegenda-formatget .nom-formatget { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			.llegenda-formatget .xifra { color: var(--gris-fosc); white-space: nowrap; font-variant-numeric: tabular-nums; }
+			.llegenda-formatget .xifra strong { color: var(--text); font-weight: normal; }
+			.llegenda-formatget i { flex: none; width: 0.8em; height: 0.8em; }
+			.llegenda-formatget img { flex: none; width: 1.4em; height: 1.4em; }
 
 			/* ---- mòbil ---- */
 			@media (max-width: 600px) {
@@ -983,7 +983,7 @@
 
 		<section id="vista-estadistiques" hidden>
 			<div class="capcalera-pagina"><a class="enrere" href="./" title="torna a l&#39;app" aria-label="torna a l&#39;app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>estadístiques</h2></div>
-			<!-- primer les gràfiques, de la que diu més a la que menys (el temps, el calendari i els quesitos);
+			<!-- primer les gràfiques, de la que diu més a la que menys (el temps, el calendari i els formatgets);
 			     després tots els plats, amb els filtres, que també fan servir les gràfiques -->
 			<!-- el bloc de les gràfiques; al perfil d'un amic es mou allà i hi dibuixa els seus plats -->
 			<!-- amb filtres a "tots els plats", les gràfiques també els fan servir -->
@@ -1018,17 +1018,17 @@
 				</div>
 				</div>
 
-				<!-- els quesitos del període: quins plats, i com es reparteix entre les etiquetes -->
-				<div class="quesitos">
-					<div class="grafica quesito" id="bloc-plats">
-						<p class="titol-quesito">plats</p>
+				<!-- els formatgets del període: quins plats, i com es reparteix entre les etiquetes -->
+				<div class="formatgets">
+					<div class="grafica formatget" id="bloc-plats">
+						<p class="titol-formatget">plats</p>
 						<div class="grafica-caixa"><div id="pastis-plats"></div></div>
-						<ul class="llegenda-quesito" id="llegenda-plats"></ul>
+						<ul class="llegenda-formatget" id="llegenda-plats"></ul>
 					</div>
-					<div class="grafica quesito" id="bloc-etiquetes">
-						<p class="titol-quesito">etiquetes</p>
+					<div class="grafica formatget" id="bloc-etiquetes">
+						<p class="titol-formatget">etiquetes</p>
 						<div class="grafica-caixa"><div id="pastis-etiquetes"></div></div>
-						<ul class="llegenda-quesito" id="llegenda-etiquetes"></ul>
+						<ul class="llegenda-formatget" id="llegenda-etiquetes"></ul>
 					</div>
 				</div>
 				<!-- les gràfiques que no es veuen s'afegeixen a la configuració -->
@@ -3145,15 +3145,15 @@
 					.map(([k, e]) => fila(k, "", e.nom, e.ms, e.plats, k === "" ? "gris" : ""));
 				$("estad-taula").replaceChildren(fila(null, "total", "TOTAL", total, [...per.values()].flatMap((e) => e.plats)), ...files);
 				const nomTriada = triada === null ? null : per.get(triada).nom;
-				// les gràfiques que s'han triat a la configuració (per defecte, sense els quesitos)
+				// les gràfiques que s'han triat a la configuració (per defecte, sense els formatgets)
 				const amaga = (id, si) => { $("bloc-" + id).hidden = si; return !si; };
 				if (amaga("temps", graficaAmagada("temps"))) { pintaComparacio(ini, fi, nom, nomTriada, colors); pintaResum(ini, fi, nomTriada); }
 				const plats = amaga("plats", graficaAmagada("plats"));
 				// amb una etiqueta triada, el repartiment entre etiquetes no diu res: no surt
 				const etiquetes = amaga("etiquetes", graficaAmagada("etiquetes") || (!!mirant && !mirant.shareLabels) || triada !== null);
-				document.querySelector(".quesitos").hidden = !plats && !etiquetes;
-				if (plats) pintaQuesitoPlats(ini, fi, nomTriada);
-				if (etiquetes) pintaQuesitoEtiquetes(ini, fi);
+				document.querySelector(".formatgets").hidden = !plats && !etiquetes;
+				if (plats) pintaFormatgetPlats(ini, fi, nomTriada);
+				if (etiquetes) pintaFormatgetEtiquetes(ini, fi);
 				// a "sempre", el mapa de calor és el d'aquest any
 				$("mes-estadistiques").hidden = !!mirant || esDemo() || !grafiquesAmagades.size;
 				if (amaga("calendari", graficaAmagada("calendari"))) pintaCalor(vista === "sempre" ? new Date().getFullYear() : ini.getFullYear(), nomTriada, colors);
@@ -3212,7 +3212,7 @@
 				}
 				return [...per.values()].sort((x, y) => y[1] - x[1]);
 			}
-			// una barra a trossos: [[color, minuts], ...] en l'ordre del quesito (les juntes a "altres", un sol tros)
+			// una barra a trossos: [[color, minuts], ...] en l'ordre del formatget (les juntes a "altres", un sol tros)
 			function trossosFranja([a, b], colors) {
 				const per = new Map([...colors.values()].map((c) => [c, 0]));
 				for (const t of cronos()) {
@@ -3308,7 +3308,7 @@
 			});
 			const clau = (color, text, ratlla) => el("span", { className: "clau" }, el("i", { className: ratlla ? "ratlla" : "", style: "background:" + color }), text);
 
-			// el període triat: una barra per franja, desglossada per etiquetes (cadascuna amb el color del quesito, i la
+			// el període triat: una barra per franja, desglossada per etiquetes (cadascuna amb el color del formatget, i la
 			// que té més temps a baix). Amb una etiqueta triada, la seva part en vermell a baix i la resta en gris a sobre; el període anterior, una ratlleta negra a la seva altura
 			function pintaComparacio(ini, fi, nom, nomTriada, colors) {
 				const desglossa = !nomTriada && colors.size > 0;
@@ -3444,10 +3444,10 @@
 			}
 
 			// gràfiques que no es volen veure (es trien a la configuració; es recorda aquí per pintar bé de seguida)
-			const QUESITO = '<circle cx="12" cy="12" r="8.5"/><path d="M12 12V3.5M12 12l7.4 4.2"/>';
-			const GRAFIQUES = [["temps", "barres amb el temps", '<path d="M3.5 20.5h17M6 20.5v-7M12 20.5v-14M18 20.5v-10" />'], ["plats", "quesito dels plats", QUESITO],
-				["etiquetes", "quesito de les etiquetes", QUESITO], ["calendari", "calendari de l'any", '<path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2"/>']];
-			let grafiquesAmagades = new Set(["plats", "etiquetes"]);   // si no s'han triat mai, sense els quesitos
+			const FORMATGET = '<circle cx="12" cy="12" r="8.5"/><path d="M12 12V3.5M12 12l7.4 4.2"/>';
+			const GRAFIQUES = [["temps", "barres amb el temps", '<path d="M3.5 20.5h17M6 20.5v-7M12 20.5v-14M18 20.5v-10" />'], ["plats", "formatget dels plats", FORMATGET],
+				["etiquetes", "formatget de les etiquetes", FORMATGET], ["calendari", "calendari de l'any", '<path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2"/>']];
+			let grafiquesAmagades = new Set(["plats", "etiquetes"]);   // si no s'han triat mai, sense els formatgets
 			try { grafiquesAmagades = new Set(JSON.parse(localStorage.getItem("grafiques-amagades")) || grafiquesAmagades); } catch {}
 			function recordaGrafiques(llista) {
 				const noves = new Set(llista || []);
@@ -3457,14 +3457,14 @@
 				if (veuGrafiques()) mostraEstadistiques();
 			}
 
-			// ---- quesitos ----
+			// ---- formatgets ----
 			// porcions de la més grossa a la més petita, sempre en tons del color del tema (separats entre ells, i amb
 			// el blanc de 2 px entre porció i porció); a partir de la sisena, juntes a "altres". "Altres" i "sense
 			// etiqueta" van en dos tons molt clars del tema, perquè es vegi que no són una etiqueta com les altres
 			const MAX_PORCIONS = 5;
 			// cinc tons del tema que es distingeixin: d'un color fosc, cap al blanc; d'un de clar, cap al negre;
 			// d'un de mitjà, alternant (així dues porcions del costat no s'assemblen)
-			const tonsQuesito = () => {
+			const tonsFormatget = () => {
 				const c = COLOR_ACTUAL, ll = claror(c), blanc = (t) => barreja(c, "#ffffff", t), negre = (t) => barreja(c, "#000000", t);
 				// (en mode fosc, els tons foscos es perdrien sobre el fons: sempre cap al clar)
 				if (ll < 0.3 || esFosc()) return [c, blanc(0.3), blanc(0.5), blanc(0.64), blanc(0.76)];
@@ -3485,9 +3485,9 @@
 				}
 				return [...per.values()].sort((a, b) => b.ms - a.ms);
 			}
-			// el quesito: les porcions (en ordre: { nom, ms, color, icona? }), la llegenda a sota i la bafarada en
+			// el formatget: les porcions (en ordre: { nom, ms, color, icona? }), la llegenda a sota i la bafarada en
 			// passar-hi o tocar-les (amb el dibuix del plat, si en té)
-			function pintaQuesito(lloc, llegenda, porcions, descripcio) {
+			function pintaFormatget(lloc, llegenda, porcions, descripcio) {
 				const total = porcions.reduce((s, p) => s + p.ms, 0);
 				const caixa = lloc.parentElement;
 				amagaBafarada(caixa);
@@ -3528,7 +3528,7 @@
 				llegenda.replaceChildren(...porcions.map((p) => el("li", {},
 					el("i", { style: "background:" + p.color }),
 					...(p.icona ? [el("img", { src: p.icona, alt: "" })] : []),
-					el("span", { className: "nom-quesito", title: p.nom }, p.nom),
+					el("span", { className: "nom-formatget", title: p.nom }, p.nom),
 					el("span", { className: "xifra" }, el("strong", {}, hmCurt(p.ms / 60000)), " | " + percent(p.ms, total)))));
 			}
 			// les cinc més grosses, i la resta juntes a "altres"
@@ -3538,21 +3538,21 @@
 				return [...llista.slice(0, MAX_PORCIONS), { clau: "\u0000altres", nom: "altres (" + resta.length + ")", ms: resta.reduce((s, x) => s + x.ms, 0), altres: true }];
 			}
 			// quins plats s'han escalfat (de l'etiqueta triada, si n'hi ha), cadascun amb el seu dibuix
-			function pintaQuesitoPlats(ini, fi, nomTriada) {
-				const tons = tonsQuesito();
+			function pintaFormatgetPlats(ini, fi, nomTriada) {
+				const tons = tonsFormatget();
 				const porcions = retalla(repartiment(ini, fi, (t) => t.food || "natxos", (t) => menjarDe(t.food).nom, compta))
 					.map((p, i) => ({ ...p, color: p.altres ? colorAltres() : tons[i], icona: p.altres ? null : menjarDe(p.clau).color }));
-				document.querySelector("#bloc-plats .titol-quesito").textContent = nomTriada ? "plats | " + nomTriada : "plats";
-				pintaQuesito($("pastis-plats"), $("llegenda-plats"), porcions, "plats escalfats" + (nomTriada ? " amb l'etiqueta " + nomTriada : ""));
+				document.querySelector("#bloc-plats .titol-formatget").textContent = nomTriada ? "plats | " + nomTriada : "plats";
+				pintaFormatget($("pastis-plats"), $("llegenda-plats"), porcions, "plats escalfats" + (nomTriada ? " amb l'etiqueta " + nomTriada : ""));
 			}
 			// com es reparteix el temps entre les etiquetes ("sense etiqueta", en un to molt clar)
 			function porcionsEtiquetes(ini, fi) {
-				const tons = tonsQuesito();
+				const tons = tonsFormatget();
 				let n = 0;
 				return retalla(repartiment(ini, fi, clauEtiqueta, (t) => t.label.trim() || "sense etiqueta"))
 					.map((p) => ({ ...p, color: p.altres ? colorAltres() : p.clau === "" ? colorSenseEtiqueta() : tons[n++] ?? colorAltres() }));
 			}
-			// el color de cada etiqueta del període a les barres i a la taula: el que té al quesito. Buit si no n'hi ha cap
+			// el color de cada etiqueta del període a les barres i a la taula: el que té al formatget. Buit si no n'hi ha cap
 			// (tot "sense etiqueta"): llavors les barres van del color del tema
 			function colorsEtiquetes(ini, fi) {
 				const porcions = porcionsEtiquetes(ini, fi), colors = new Map(porcions.filter((p) => !p.altres).map((p) => [p.clau, p.color]));
@@ -3562,9 +3562,9 @@
 			}
 			// els dos tons més clars porten una vora, perquè es vegin sobre el fons
 			const voraDe = (c) => c === colorAltres() || c === colorSenseEtiqueta() ? barreja(COLOR_ACTUAL, COLOR_FONS, 0.45) : c;
-			function pintaQuesitoEtiquetes(ini, fi) {
+			function pintaFormatgetEtiquetes(ini, fi) {
 				const porcions = porcionsEtiquetes(ini, fi);
-				pintaQuesito($("pastis-etiquetes"), $("llegenda-etiquetes"), porcions, "temps per etiqueta");
+				pintaFormatget($("pastis-etiquetes"), $("llegenda-etiquetes"), porcions, "temps per etiqueta");
 			}
 
 			// mapa de calor de l'any del període triat (de l'etiqueta triada, si n'hi ha):
