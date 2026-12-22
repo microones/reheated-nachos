@@ -152,7 +152,7 @@ echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" > .env
 bun run server.ts        # http://localhost:3002/app/
 ```
 
-- Configuració a `.env`: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (l'adreça pública); opcionals `PORT`, `BASE_PATH`, `DB_PATH`. `RESPONSABLE` i `CONTACTE`: el nom i el correu que surten a la pàgina de privacitat (`RESPONSABLE="Nom Cognom"`).
+- Configuració a `.env`: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (l'adreça pública); opcionals `PORT`, `BASE_PATH`, `DB_PATH`.
 - Les dades són a `reheated-nachos.db`; les taules es creen soles en arrencar.
 - En producció corre amb pm2 i nginx hi envia `/app` (vegeu `nginx-app.conf`). Cal que nginx passi la IP real a `X-Forwarded-For`, que es fa servir per limitar els intents de login.
 

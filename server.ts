@@ -781,14 +781,7 @@ async function guardEmail(req: Request, path: string): Promise<Response | null> 
 
 const page = Bun.file(new URL("./public/index.html", import.meta.url));
 
-// ---- the privacy page (public): who answers for the app comes from .env, so that it isn't in the repository ----
-const escapeHtml = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-async function privacyPage(): Promise<Response> {
-  const html = await Bun.file(new URL("./public/privacitat.html", import.meta.url)).text();
-  const who = [process.env.RESPONSABLE, process.env.CONTACTE].filter((x) => !!x).map((x) => escapeHtml(x!)).join(", ");
-  return new Response(html.replace("@CONTACTE@", () => who || "Qui administra reheated nachos."), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
-}
-if (!process.env.CONTACTE) console.warn("privacitat: falta CONTACTE a .env (el correu de contacte)");
+const privacy = Bun.file(new URL("./public/privacitat.html", import.meta.url));
 
 Bun.serve({
   port: PORT,
@@ -805,7 +798,8 @@ Bun.serve({
       if (blocked) return blocked;
       return auth.handler(withClientIp(req));
     }
-    if (path === "/privacitat") return privacyPage();
+    // public: the privacy page, and how to delete the account
+    if (path === "/privacitat") return new Response(privacy, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
     if (path === "/demo" || path === "/demo/") return demoSignIn(req);
     if (path.startsWith("/api/admin/")) return adminApi(req, path);
     if (path.startsWith("/api/timers") || path.startsWith("/api/sessions/")) return timersApi(req, path);

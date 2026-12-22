@@ -72,7 +72,7 @@ mkdir -p ~/claus-reheated-nachos
 Google Play no vol un APK sinó un AAB, i el fa `bundletool`, una eina de Google (32,5 MB). Es baixa de la [pàgina oficial](https://github.com/google/bundletool/releases) i es desa a `android/claus/bundletool.jar`.
 
 ### 4. Privacitat
-Google demana una pàgina de privacitat i una adreça que expliqui com eliminar el compte sense tenir l'app. Són la mateixa: `https://reheated-nachos.microones.cat/app/privacitat` i `.../app/privacitat#elimina`. Hi han de sortir un nom i un correu de contacte, que es posen al `.env` del servidor (`RESPONSABLE` i `CONTACTE`; cal reiniciar). Si l'app comença a desar alguna cosa nova, s'ha d'afegir a `public/privacitat.html`.
+Google demana una pàgina de privacitat i una adreça que expliqui com eliminar el compte sense tenir l'app. Són la mateixa: `https://reheated-nachos.microones.cat/app/privacitat` i `.../app/privacitat#elimina`. Si l'app comença a desar alguna cosa nova, s'ha d'afegir a `public/privacitat.html`.
 
 ## Publicar a Google Play, pas a pas
 
