@@ -3024,7 +3024,7 @@
 				if (etiquetes) pintaQuesitoEtiquetes(ini, fi);
 				// a "sempre", el mapa de calor és el d'aquest any
 				$("mes-estadistiques").hidden = !!mirant || esDemo() || !grafiquesAmagades.size;
-				if (amaga("calendari", graficaAmagada("calendari"))) pintaCalor(vista === "sempre" ? new Date().getFullYear() : ini.getFullYear(), nomTriada);
+				if (amaga("calendari", graficaAmagada("calendari"))) pintaCalor(vista === "sempre" ? new Date().getFullYear() : ini.getFullYear(), nomTriada, colors);
 			}
 
 			// ---- gràfiques d'estadístiques (SVG fet a mà) ----
@@ -3136,6 +3136,14 @@
 				b.style.left = Math.max(0, Math.min(w - bw, x - bw / 2)) + "px";
 				b.style.top = -(b.offsetHeight + 6) + "px";
 			}
+			// les línies de les etiquetes ([nom, minuts, clau], de més a menys temps), amb el seu color, i "la resta"
+			function liniesEtiquetes(vistes, tot, colors) {
+				const quadre = (k) => { const c = colors.get(k) ?? colorAltres(); return el("i", { style: `background:${c};border-color:${voraDe(c)}` }); };
+				const fila = (nom, min, k) => [el("span", {}, ...(k ? [quadre(k)] : []), nom), el("span", {}, hmCurt(min))];
+				const resta = tot - vistes.reduce((s, x) => s + x[1], 0);
+				return [...vistes.map(([nom, min, k]) => [fila(nom, min, k), "etiqueta-bafarada"]),
+					...(vistes.length && resta >= 0.5 ? [[fila("la resta", resta), "etiqueta-bafarada gris"]] : [])];
+			}
 			const amagaBafarada = (caixa) => { const b = caixa.querySelector(".bafarada"); if (b) b.hidden = true; };
 
 			// com surt la bafarada d'una gràfica:
@@ -3244,11 +3252,7 @@
 						for (let quantes = top.length; quantes >= 0; quantes--) {
 							const linies = [[hmCurt(sel) + (nomTriada ? " de " + nomTriada : ""), "valor"], [nomFranja(a), "gris"]];
 							if (nomTriada) linies.push(["total: " + hmCurt(tot), "gris"]);
-							const quadre = (k) => { const c = colors.get(k) ?? colorAltres(); return el("i", { style: `background:${c};border-color:${voraDe(c)}` }); };
-							const fila = (nom, min, k) => [[el("span", {}, ...(k ? [quadre(k)] : []), nom), el("span", {}, hmCurt(min))], "etiqueta-bafarada"];
-							const vistes = top.slice(0, quantes), resta = tot - vistes.reduce((s, x) => s + x[1], 0);
-							linies.push(...vistes.map(([e, m, k]) => fila(e, m, k)));
-							if (quantes && resta >= 0.5) linies.push([fila("la resta", resta)[0], "etiqueta-bafarada gris"]);
+							linies.push(...liniesEtiquetes(top.slice(0, quantes), tot, colors));
 							if (frAnt[i]) linies.push([nomAnt + " (" + nomFranja(frAnt[i][0]) + "): " + hmCurt(ant[i]), "gris"]);
 							mostraBafarada(caixa, esq + sw * i + sw / 2, yDe(Math.max(tot, ant[i] || 0)), linies);
 							if (caixa.querySelector(".bafarada").getBoundingClientRect().top >= 0) break;
@@ -3433,15 +3437,20 @@
 
 			// mapa de calor de l'any del període triat (de l'etiqueta triada, si n'hi ha):
 			// un quadradet per dia, setmanes en columnes
-			function pintaCalor(any, nomTriada) {
+			function pintaCalor(any, nomTriada, colors) {
 				const caixa = $("calor");
 				const gener = new Date(any, 0, 1), desembre = new Date(any + 1, 0, 1);
 				const despGener = (gener.getDay() + 6) % 7;   // dilluns = 0
-				const minuts = new Map();
+				const minuts = new Map(), etiquetes = new Map();   // de cada dia, el temps i com es reparteix entre les etiquetes
+				const desglossa = !nomTriada && !(mirant && !mirant.shareLabels);
 				for (const t of cronos()) {
-					const d = new Date(t.startedAt);
+					const d = new Date(t.startedAt), dia = clauDia(d), min = (t.endedAt - t.startedAt) / 60000, k = clauEtiqueta(t);
 					if (d.getFullYear() !== any || !compta(t)) continue;
-					minuts.set(clauDia(d), (minuts.get(clauDia(d)) || 0) + (t.endedAt - t.startedAt) / 60000);
+					minuts.set(dia, (minuts.get(dia) || 0) + min);
+					if (!desglossa || !k) continue;
+					if (!etiquetes.has(dia)) etiquetes.set(dia, new Map());
+					const per = etiquetes.get(dia);
+					per.set(k, [t.label.trim(), (per.get(k)?.[1] ?? 0) + min, k]);
 				}
 				const llindars = llindarsDe(minuts.values());
 				const dies = Math.round((desembre - gener) / 86400000);
@@ -3464,6 +3473,8 @@
 					const q = sv("rect", { x: esq + col * espai, y: dalt + fila * espai, width: c, height: c, fill: CALOR[nivellCalor(min, llindars)] });
 					q.dataset.text = d.toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long" });
 					q.dataset.min = min;
+					// les tres etiquetes amb més temps d'aquell dia, com a les barres
+					q.top = [...(etiquetes.get(clauDia(d))?.values() ?? [])].sort((a, b) => b[1] - a[1]).slice(0, 3);
 					svg.append(q);
 				}
 				// bafarada amb el punter (365 quadrets no poden ser tots tabulables: el resum de sota té les xifres)
@@ -3473,8 +3484,13 @@
 				bafaradesDe(svg, caixa.parentElement, (t) => t.closest("rect[data-text]"), (q) => {
 					marc.setAttribute("x", q.getAttribute("x") - 0.5); marc.setAttribute("y", q.getAttribute("y") - 0.5); marc.setAttribute("visibility", "visible");
 					const r = q.getBoundingClientRect(), base = caixa.parentElement.getBoundingClientRect();
-					mostraBafarada(caixa.parentElement, r.left - base.left + r.width / 2, r.top - base.top,
-						[[Number(q.dataset.min) ? hmCurt(Number(q.dataset.min)) : "res", "valor"], [q.dataset.text, "gris"]]);
+					const min = Number(q.dataset.min);
+					// si amb totes tres el quadre surt per dalt de la pantalla, les que hi càpiguen
+					for (let quantes = q.top.length; quantes >= 0; quantes--) {
+						mostraBafarada(caixa.parentElement, r.left - base.left + r.width / 2, r.top - base.top,
+							[[min ? hmCurt(min) + (nomTriada ? " de " + nomTriada : "") : "res", "valor"], [q.dataset.text, "gris"], ...liniesEtiquetes(q.top.slice(0, quantes), min, colors)]);
+						if (caixa.parentElement.querySelector(".bafarada").getBoundingClientRect().top >= 0) break;
+					}
 				}, () => { marc.setAttribute("visibility", "hidden"); amagaBafarada(caixa.parentElement); });
 				caixa.replaceChildren(svg);
 				// l'any en curs: es veu el final (els dies més recents)
