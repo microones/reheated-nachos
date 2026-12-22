@@ -1098,11 +1098,11 @@
 					<summary><span id="compte-enviades"></span><span class="gir">▾</span></summary>
 					<table><tbody id="llista-enviades"></tbody></table>
 				</details>
-				<!-- amics dels teus amics -->
-				<div id="suggerits" hidden>
-					<h3>potser coneixes</h3>
+				<!-- amics dels teus amics: obert per defecte -->
+				<details id="suggerits" class="plegable" open hidden>
+					<summary>potser coneixes<span class="gir">▾</span></summary>
 					<ul class="llista-amics" id="llista-suggerits"></ul>
-				</div>
+				</details>
 				<!-- afegir un amic, a baix de tot: amb un nom, cerca; amb un correu, envia la sol·licitud -->
 				<h3>afegeix un amic</h3>
 				<form id="form-amic"><p class="en-linia">
@@ -1389,9 +1389,9 @@
 			if (!PAGINES.includes(apartat) || (apartat === "amics" && !new URLSearchParams(location.search).get("amic"))) apartat = "";
 
 			// desplegables de la pàgina principal: cada dispositiu recorda quins tens oberts i quins tancats
-			// (sense res desat, com venen: estadístiques obert, la resta tancats). #amics o #estadistiques a l'adreça l'obren
+			// (sense res desat, com venen: estadístiques i "potser coneixes" oberts, la resta tancats). #amics o #estadistiques a l'adreça l'obren
 			for (const [id, nom] of [["apartat-estadistiques", "estadistiques"], ["apartat-amics", "amics"], ["dades-grafica", "dades-grafica"],
-				["filtres", "filtres"], ["tots-amics", "tots-amics"], ["enviades", "enviades"]]) {
+				["filtres", "filtres"], ["tots-amics", "tots-amics"], ["enviades", "enviades"], ["suggerits", "suggerits"]]) {
 				const d = $(id);
 				const desat = localStorage.getItem("obert-" + nom);
 				if (desat !== null) d.open = desat === "1";
