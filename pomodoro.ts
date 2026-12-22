@@ -9,17 +9,17 @@
 //
 // While a block runs there is a running timer row (endedAt NULL), and pauses work as usual.
 // During a break there is no running row: breakEndsAt says when the next block starts.
-// Nothing needs to be awake for the series to go on: advance() works out, from the clock, which
-// blocks have ended (and saves them) and starts the next ones. It is called before anything reads
-// or changes the running timer, so the state is always up to date.
+// Nothing needs to be awake for the series to go on: advance() works out, from the clock, whether the
+// block has reached its length and whether the break has ended (and starts the next block). It is called
+// before anything reads or changes the running timer, so the state is always up to date.
 //
-// Popcorn ("crispetes") is the same without breaks: a single timer with a length (timer.targetMs),
-// a countdown. advance() also ends it, exactly when it reaches its length (pauses don't count).
+// A block that reaches its length doesn't end: it goes on adding minutes (timer.overMs says how long it
+// was meant to be, and the time beyond that is the extra) until the break is asked for or it is stopped.
 //
-// Going on ("segueix escalfant"): a block or a popcorn timer that has just ended by itself can be opened
-// again, as if it had never ended: the time since then counts. It then has no end (timer.overMs says how
-// long it was meant to be, and the time beyond that is the extra) until it is stopped, or, if there are
-// blocks left, until the break is asked for. `acabat` remembers the one that can be opened again.
+// Popcorn ("crispetes") is a single timer with a length (timer.targetMs), a countdown. advance() ends
+// it, exactly when it reaches its length (pauses don't count). Once ended, it can be opened again
+// ("segueix escalfant") as if it had never ended: the time since then counts, and it also gets overMs.
+// `acabat` remembers the one that can be opened again.
 import { db } from "./auth";
 
 db.exec(`
@@ -72,7 +72,7 @@ db.exec(`
     lengthMs  INTEGER NOT NULL,
     at        INTEGER NOT NULL      -- when it ended on the clock (pauses included)
   )`);
-// how long after the end of the last block (or the popcorn) it can be opened again
+// how long after the end of the popcorn it can be opened again
 export const GO_ON_MS = 30 * 60_000;
 
 export const POMODORO_FOOD = "pomodoro";
@@ -103,7 +103,7 @@ const q = {
   progress: db.query<null, [number, number | null, string, string]>("UPDATE pomodoro SET done = ?, breakEndsAt = ?, label = ? WHERE userId = ?"),
   relabel: db.query<null, [string, string]>("UPDATE pomodoro SET label = ? WHERE userId = ?"),
   running: db.query<Row, [string]>("SELECT id, label, startedAt, pausedAt, pausedMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
-  // a block that reached its length ends exactly then (startedAt + its length; pauses don't count)
+  // the popcorn that reached its length ends exactly then (startedAt + its length; pauses don't count)
   close: db.query<null, [number, number]>("UPDATE timer SET endedAt = startedAt + ?, pausedAt = NULL, pausedMs = 0 WHERE id = ?"),
   start: db.query<{ id: number; label: string; startedAt: number; endedAt: number | null }, [string, string, string, number, number]>(
     "INSERT INTO timer (userId, label, food, startedAt, sessioId) VALUES (?, ?, ?, ?, ?) RETURNING id, label, startedAt, endedAt"),
@@ -113,16 +113,15 @@ const q = {
   popcornDone: db.query<{ id: number; targetMs: number; startedAt: number; pausedMs: number }, [string, number]>(
     "SELECT id, targetMs, startedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL AND targetMs IS NOT NULL AND overMs IS NULL AND pausedAt IS NULL AND startedAt + pausedMs + targetMs <= ?"),
   // the one that has just ended by itself, and only if nobody has edited or deleted it since
-  ended: db.query<{ timerId: number; startedAt: number; lengthMs: number; at: number; label: string; food: string; sessioId: number | null }, [string]>(
-    `SELECT a.timerId, a.startedAt, a.lengthMs, a.at, t.label, t.food, t.sessioId FROM acabat a
-       JOIN timer t ON t.id = a.timerId AND t.userId = a.userId AND t.startedAt = a.startedAt AND t.endedAt = a.startedAt + a.lengthMs
+  ended: db.query<{ timerId: number; startedAt: number; lengthMs: number; at: number; food: string }, [string]>(
+    `SELECT a.timerId, a.startedAt, a.lengthMs, a.at, t.food FROM acabat a
+       JOIN timer t ON t.id = a.timerId AND t.userId = a.userId AND t.startedAt = a.startedAt AND t.endedAt = a.startedAt + a.lengthMs AND t.sessioId IS NULL
      WHERE a.userId = ?`),
   remember: db.query<null, [string, number, number, number, number]>("INSERT OR REPLACE INTO acabat (userId, timerId, startedAt, lengthMs, at) VALUES (?, ?, ?, ?, ?)"),
   forget: db.query<null, [string]>("DELETE FROM acabat WHERE userId = ?"),
   reopen: db.query<null, [number, number, number]>("UPDATE timer SET endedAt = NULL, pausedAt = NULL, pausedMs = ?, overMs = ? WHERE id = ?"),
-  sessionPlan: db.query<{ blocks: number; blockMs: number; breakMs: number; label: string; food: string }, [number]>(
-    "SELECT blocks, blockMs, breakMs, label, food FROM sessio WHERE id = ?"),
-  noBreak: db.query<null, [number, number]>("DELETE FROM descans WHERE sessioId = ? AND startedAt = ?"),
+  // a block that has reached its length goes on
+  extend: db.query<null, [number, number]>("UPDATE timer SET overMs = ? WHERE id = ?"),
   // an extended block ends when the break is asked for (or when it was paused)
   closeExtended: db.query<null, [number, number]>("UPDATE timer SET endedAt = COALESCE(pausedAt, ?) - pausedMs, pausedAt = NULL, pausedMs = 0 WHERE id = ?"),
   startTimed: db.query<{ id: number; label: string; startedAt: number; endedAt: number | null; targetMs: number }, [string, string, string, number, number]>(
@@ -152,35 +151,22 @@ export const startPopcorn = (userId: string, label: string, food: string, target
 // ---- going on after the end ----
 // starting another dish or stopping by hand: there's nothing to go on with any more
 export const forgetEnded = (userId: string) => { q.forget.run(userId); };
-// what can be opened again now, if anything: { since: when it ended, until: until when it can be }.
-// Between blocks, during the break; after the last one (or the popcorn), for GO_ON_MS
+// the popcorn that can be opened again now, if any: { since: when it ended, until: until when it can be }
 export function canGoOn(userId: string, now = Date.now()): { since: number; until: number; food: string } | null {
   const e = q.ended.get(userId);
-  if (!e || q.running.get(userId)) return null;
-  const p = q.plan.get(userId);
-  if (p && p.sessioId !== e.sessioId) return null;
-  const until = p?.breakEndsAt ?? e.at + GO_ON_MS;
+  if (!e || q.running.get(userId) || q.plan.get(userId)) return null;
+  const until = e.at + GO_ON_MS;
   return now < until ? { since: e.at, until, food: e.food } : null;
 }
 export const goOn = db.transaction((userId: string, now = Date.now()): boolean => {
   if (!canGoOn(userId, now)) return false;
-  const e = q.ended.get(userId)!, p = q.plan.get(userId);
-  if (p) {
-    // the break never happened, and the block isn't done yet
-    q.noBreak.run(p.sessioId, e.at);
-    q.progress.run(p.done - 1, null, p.label, userId);
-  } else if (e.sessioId !== null) {
-    // the series was over: it is back in its last block
-    const s = q.sessionPlan.get(e.sessioId)!;
-    q.create.run(userId, s.blocks, s.blockMs, s.breakMs, s.label, s.food, e.sessioId);
-    q.progress.run(s.blocks - 1, null, s.label, userId);
-  }
+  const e = q.ended.get(userId)!;
   // the pauses it had: what the clock says minus its length
   q.reopen.run(e.at - e.startedAt - e.lengthMs, e.lengthMs, e.timerId);
   q.forget.run(userId);
   return true;
 });
-// ends an extended block and starts the break, when there are blocks left
+// ends an extended block and starts the break (or the next block, without breaks), when there are blocks left
 export const takeBreak = db.transaction((userId: string, now = Date.now()): boolean => {
   const p = q.plan.get(userId), r = q.running.get(userId);
   if (!p || !r || r.overMs === null || p.done + 1 >= p.blocks) return false;
@@ -211,32 +197,26 @@ export function relabelSeries(userId: string, label: string) {
   if (p?.sessioId) q.relabelSession.run(label, p.sessioId);
 }
 
-// brings the series up to `now`: saves the blocks that have ended, goes through the breaks and
-// starts the blocks that are due (several, if nobody looked for a while)
+// brings everything up to `now`: ends the popcorn, lets the block that has reached its length go on, and
+// starts the next block when the break has ended
 export const advance = db.transaction((userId: string, now = Date.now()) => {
   const done = q.popcornDone.get(userId, now);
   if (done) {
     q.close.run(done.targetMs, done.id);
     q.remember.run(userId, done.id, done.startedAt, done.targetMs, done.startedAt + done.pausedMs + done.targetMs);
   }
-  for (let guard = 0; guard < 100; guard++) {
+  // twice at most: a break that ended starts a block, which may have reached its length too
+  for (let guard = 0; guard < 2; guard++) {
     const p = q.plan.get(userId);
     if (!p) return;
     const r = q.running.get(userId);
     if (r) {
-      if (r.pausedAt !== null) return;   // paused: the block can't end
-      if (r.overMs !== null) return;     // extended: it only ends when asked
-      const end = r.startedAt + r.pausedMs + p.blockMs;   // on the clock, pauses included
-      if (now < end) return;
-      q.close.run(p.blockMs, r.id);
-      q.remember.run(userId, r.id, r.startedAt, p.blockMs, end);
-      const done = p.done + 1;
-      if (done >= p.blocks) { q.remove.run(userId); return; }
-      if (p.breakMs > 0) { q.progress.run(done, end + p.breakMs, r.label, userId); q.breakStart.run(p.sessioId, end, end + p.breakMs); }
-      else { q.progress.run(done, null, r.label, userId); q.start.run(userId, r.label, p.food, end, p.sessioId); }
-    } else if (p.breakEndsAt !== null) {
+      // paused or already extended: nothing to do until something is asked
+      if (r.pausedAt === null && r.overMs === null && now >= r.startedAt + r.pausedMs + p.blockMs) q.extend.run(p.blockMs, r.id);
+      return;
+    }
+    if (p.breakEndsAt !== null) {
       if (now < p.breakEndsAt) return;
-      q.forget.run(userId);
       q.start.run(userId, p.label, p.food, p.breakEndsAt, p.sessioId);
       q.progress.run(p.done, null, p.label, userId);
     } else {

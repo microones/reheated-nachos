@@ -469,7 +469,7 @@ async function timersApi(req: Request, path: string): Promise<Response> {
   }
   // the app asks for its timers every time it opens: that's a visit (one a day per user, for the admin panel)
   if (req.method === "GET" && path === "/api/timers") markSeen(userId);
-  // a pomodoro going on: the blocks that have ended are saved and the next ones started before anything else
+  // a pomodoro going on: the next block starts when the break has ended, before anything else
   advance(userId);
   // the series, if there is one: { blocks, blockMs, breakMs, done, label, food, breakEndsAt } (breakEndsAt: in a break)
   const pomodoro = () => planOf(userId) ?? null;
@@ -528,11 +528,11 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const t = startSeries(userId, plan, cleanLabel(label), food);
     return json({ ...t, pomodoro: pomodoro() }, 201);
   }
-  // "segueix escalfant": the block (or the popcorn) that has just ended goes on, and the time since then counts
+  // "segueix escalfant": the popcorn that has just ended goes on, and the time since then counts
   if (req.method === "POST" && path === "/api/timers/go-on") {
     return goOn(userId) ? json({ running: q.running.get(userId), pomodoro: pomodoro() }) : json({ error: "Aquest plat ja no es pot continuar" }, 409);
   }
-  // from an extended block to its break
+  // from an extended block to its break (or to the next block, without breaks)
   if (req.method === "POST" && path === "/api/timers/break") {
     return takeBreak(userId) ? json({ pomodoro: pomodoro() }) : json({ error: "Ara no toca cap descans" }, 409);
   }
