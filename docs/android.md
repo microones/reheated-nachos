@@ -76,7 +76,7 @@ Google demana una pàgina de privacitat i una adreça que expliqui com eliminar 
 
 ## Publicar a Google Play, pas a pas
 
-1. **Compte de desenvolupador** a [play.google.com/console](https://play.google.com/console): 25 dòlars, un sol cop, i verificar la identitat amb un document. Tria "personal". Al perfil públic hi surten el teu nom legal, el país i un correu: val la pena fer-ne servir un només per a això.
+1. **Compte de desenvolupador** a [play.google.com/console](https://play.google.com/console): 25 dòlars, un sol cop, i verificar la identitat amb un document. Cal tenir 18 anys, i un mòbil Android amb l'app "Google Play Console" per demostrar que en tens un. Tria "personal". Al perfil públic hi surten el teu nom legal, el país i un correu: val la pena fer-ne servir un només per a això.
 2. **Declaració de comerciant**: pregunta si ets *trader*. Per a una afició sense ingressos, Google diu que és poc probable que ho siguis. Si dius que sí, es publiquen el telèfon i l'adreça.
 3. **Crea l'app**: nom "reheated nachos", idioma català, app (no joc), gratuïta (després no es pot fer de pagament).
 4. **Compila** i puja `android/out/nachos.aab` a *Proves > Prova interna*:
@@ -98,7 +98,7 @@ Google demana una pàgina de privacitat i una adreça que expliqui com eliminar 
    - anuncis: no; públic: 13 anys o més (si hi poses menors, hi ha normes més estrictes);
    - seguretat de les dades: es recullen correu, nom, foto, contingut de l'usuari i activitat a l'app; van xifrades (https); no es comparteixen amb tercers; es poden esborrar (`https://reheated-nachos.microones.cat/app/privacitat#elimina`);
    - **alarmes exactes** (`USE_EXACT_ALARM`): declara que l'app és un temporitzador i que ha de sonar a l'hora justa.
-7. **Fitxa**: descripció curta (80 caràcters) i llarga, icona de 512 × 512 (`public/icona-512.png`), una imatge de 1024 × 500 (s'ha de fer) i de 2 a 8 captures del mòbil.
+7. **Fitxa**: descripció curta (80 caràcters) i llarga, icona de 512 × 512 (`public/icona-512.png`), una imatge de 1024 × 500 i de 2 a 8 captures del mòbil (el costat llarg, com a màxim 2,3 vegades el curt).
 8. **Prova tancada**: amb un compte personal nou, Google exigeix **12 persones apuntades durant 14 dies seguits** abans de deixar publicar per a tothom. Crea la prova, afegeix-hi els correus de Google i envia'ls l'enllaç. Val més apuntar-ne 15 o més, per si algú se'n va.
 9. **Demana accés a producció**: unes preguntes sobre com ha anat la prova. Després, *Producció > Crea una versió*. La revisió pot trigar uns quants dies.
 
