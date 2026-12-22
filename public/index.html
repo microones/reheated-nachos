@@ -706,7 +706,12 @@
 			#resum-periode { margin: 0.4em 0 0; text-align: left; }
 			.dades-grafica { text-align: left; font-size: 0.9em; margin-top: 0.3em; }
 			.dades-grafica summary { cursor: pointer; }
-			#resum-calor { text-align: left; font-size: 0.9em; margin: 0.2em 0 0; }
+			/* sota el mapa, en una línia: quants dies i quant temps, i la llegenda */
+			.peu-calor { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.2em 1em; margin-top: 0.2em; font-size: 0.85em; }
+			.peu-calor p { margin: 0; text-align: left; }
+			#llegenda-calor { gap: 0.2em 0.7em; font-size: 1em; }
+			#llegenda-calor .clau { white-space: nowrap; }
+			@media (max-width: 600px) { #llegenda-calor { column-gap: 0.5em; } #llegenda-calor .clau { gap: 0.25em; } }
 			.bafarada {
 				position: absolute;
 				z-index: 3;
@@ -1009,8 +1014,7 @@
 				<h2>plats escalfats <span class="gris" id="any-calor"></span></h2>
 				<div class="grafica">
 					<div class="grafica-caixa"><div id="calor"></div></div>
-					<p class="llegenda" id="llegenda-calor"></p>
-					<p class="gris" id="resum-calor"></p>
+					<div class="peu-calor"><p class="gris" id="resum-calor"></p><p class="llegenda" id="llegenda-calor"></p></div>
 				</div>
 				</div>
 
@@ -3033,8 +3037,18 @@
 			// mapa de calor: buit i quatre vermells, del més clar al més fosc (validats: un sol to, esglaons visibles)
 			// (amb un altre tema, els mateixos esglaons fets amb el seu color: vegeu aplicaTema)
 			let CALOR = ["#ebebeb", "#f2918c", "#f0302a", "#a91d18", "#5e0d0a"];
-			const LLINDARS = [60, 120, 240];   // minuts: < 1 h, 1-2 h, 2-4 h, 4 h o més
-			const nivellCalor = (min) => min <= 0 ? 0 : 1 + LLINDARS.filter((l) => min >= l).length;
+			// els talls del mapa de calor surten dels dies de cadascú (com a GitHub): els quatre tons es reparteixen els
+			// dies amb plats en quatre parts, de menys a més temps. Així qui fa estones curtes també té dies intensos.
+			function llindarsDe(minuts) {
+				const v = [...minuts].sort((a, b) => a - b);
+				if (!v.length) return [];
+				const talls = [0.25, 0.5, 0.75].map((q) => { const i = (v.length - 1) * q, a = v[Math.floor(i)]; return a + (v[Math.ceil(i)] - a) * (i % 1); });
+				// rodons, per a la llegenda: de 5 en 5 minuts o, si el més alt és de 2 hores o més, de mitja en mitja hora
+				// (cap avall: així el dia que més sempre té el to més fort)
+				const hores = talls[2] >= 120;
+				return talls.map((x) => { const pas = hores ? 30 : x < 10 ? 1 : 5; return Math.max(pas, Math.floor(x / pas) * pas); });
+			}
+			const nivellCalor = (min, llindars) => min <= 0 ? 0 : 1 + llindars.filter((l) => min >= l).length;
 			// "sempre" no té període anterior amb què comparar
 			const NOMS_ANTERIOR = { dia: "el dia anterior", setmana: "la setmana anterior", mes: "el mes anterior", any: "l'any anterior", sempre: null };
 			const NOMS_ACTUAL = { dia: "aquest dia", setmana: "aquesta setmana", mes: "aquest mes", any: "aquest any", sempre: "tot" };
@@ -3429,6 +3443,7 @@
 					if (d.getFullYear() !== any || !compta(t)) continue;
 					minuts.set(clauDia(d), (minuts.get(clauDia(d)) || 0) + (t.endedAt - t.startedAt) / 60000);
 				}
+				const llindars = llindarsDe(minuts.values());
 				const dies = Math.round((desembre - gener) / 86400000);
 				const columnes = Math.ceil((dies + despGener) / 7);
 				const esq = 24, dalt = 16;
@@ -3438,15 +3453,15 @@
 					"aria-label": "temps " + (nomTriada ? "de " + nomTriada + " " : "") + "de cada dia del " + any });
 				["dl", "", "dc", "", "dv", "", ""].forEach((n, i) => { if (n) { const t = sv("text", { x: 0, y: dalt + i * espai + c - 1, class: "eix" }); t.textContent = n; svg.append(t); } });
 				const avui = new Date(); avui.setHours(23, 59, 59);
-				let diesAmb = 0, totalMin = 0, millor = null;
+				let diesAmb = 0, totalMin = 0;
 				for (let i = 0; i < dies; i++) {
 					const d = new Date(any, 0, 1 + i);
 					if (d > avui) break;
 					const col = Math.floor((i + despGener) / 7), fila = (i + despGener) % 7;
 					if (d.getDate() === 1) { const t = sv("text", { x: esq + col * espai, y: 10, class: "eix" }); t.textContent = MESOS[d.getMonth()]; svg.append(t); }
 					const min = minuts.get(clauDia(d)) || 0;
-					if (min > 0) { diesAmb++; totalMin += min; if (!millor || min > millor[1]) millor = [d, min]; }
-					const q = sv("rect", { x: esq + col * espai, y: dalt + fila * espai, width: c, height: c, fill: CALOR[nivellCalor(min)] });
+					if (min > 0) { diesAmb++; totalMin += min; }
+					const q = sv("rect", { x: esq + col * espai, y: dalt + fila * espai, width: c, height: c, fill: CALOR[nivellCalor(min, llindars)] });
 					q.dataset.text = d.toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long" });
 					q.dataset.min = min;
 					svg.append(q);
@@ -3465,11 +3480,16 @@
 				// l'any en curs: es veu el final (els dies més recents)
 				if (any === new Date().getFullYear()) caixa.scrollLeft = caixa.scrollWidth;
 				$("any-calor").textContent = String(any) + (nomTriada ? " | " + nomTriada : "");
-				$("resum-calor").textContent = diesAmb
-					? diesAmb + (diesAmb === 1 ? " dia" : " dies") + " amb plats escalfats | " + hm(totalMin * 60000) + " en total | el dia que més, " +
-						millor[0].toLocaleDateString("ca", { day: "numeric", month: "long" }) + " (" + hmCurt(millor[1]) + ")"
-					: "cap plat escalfat aquest any.";
-				$("llegenda-calor").replaceChildren(...["0", "< 1 h", "1–2 h", "2–4 h", "4 h o més"].map((n, i) => clau(CALOR[i], n)));
+				$("resum-calor").textContent = diesAmb ? diesAmb + (diesAmb === 1 ? " dia" : " dies") + " | " + hm(totalMin * 60000) : "cap plat escalfat aquest any.";
+				// els talls, amb la unitat només al final: "< 15 | 15–25 | 25–35 | 35+ min" (si dos són iguals, el to
+				// d'entremig no surt)
+				const [l1, l2, l3] = llindars, hores = l3 >= 120;
+				const x = (min) => hores ? String(min / 60).replace(".", ",") : String(min);
+				$("llegenda-calor").replaceChildren(...(!llindars.length ? [] : [
+					clau(CALOR[1], "< " + x(l1)),
+					...(l2 > l1 ? [clau(CALOR[2], x(l1) + "–" + x(l2))] : []),
+					...(l3 > l2 ? [clau(CALOR[3], x(l2) + "–" + x(l3))] : []),
+					clau(CALOR[4], x(l3) + "+ " + (hores ? "h" : "min"))]));
 			}
 
 			// quan la caixa de les gràfiques canvia d'amplada (finestra, barra de desplaçament, mida de la lletra...),
