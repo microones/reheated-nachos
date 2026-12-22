@@ -162,6 +162,11 @@
 			button.fil-boto[aria-expanded="true"] .gir { transform: rotate(90deg); }
 			#taula tr.pas td { border-top: 0; color: var(--gris-fosc); font-size: 0.9em; padding-top: 0.15em; padding-bottom: 0.15em; }
 			#taula tr.pas.descans td { color: var(--gris); }
+			/* en editar una sessió, el temps de cada bloc */
+			.temps-bloc { display: flex; align-items: center; justify-content: flex-end; gap: 0.5em; font-size: 0.9em; font-weight: normal; color: var(--gris); white-space: nowrap; }
+			.temps-bloc + .temps-bloc { margin-top: 0.3em; }
+			#darrer-plat .temps-bloc { justify-content: flex-start; }
+			#darrer-plat tr.edicio .temps-bloc input { width: 5.5em; }
 			/* una línia que baixa des del dibuix del plat i lliga els blocs, com un fil */
 			#taula td.fil-linia, #taula tr.fil-obert td.plat { position: relative; }
 			#taula tr.fil-obert td.plat::after { content: ""; position: absolute; left: 14px; top: calc(50% + 14px); bottom: 0; border-left: 1px solid var(--gris-mig); }
@@ -746,6 +751,10 @@
 				#taula td.accions { grid-area: accions; width: auto; }
 				#taula td.accions button.icona { padding: 0.3em 0.35em; }
 				#taula tr.edicio td.data input { width: 100%; }
+				/* una sessió: l'etiqueta i els temps dels blocs, cadascun a la seva fila */
+				#taula tr.edicio.de-sessio { grid-template-areas: "plat data accions" "plat etiqueta etiqueta" "plat temps temps"; row-gap: 0.4em; }
+				#taula tr.edicio.de-sessio td.etiqueta input { width: 100%; box-sizing: border-box; }
+				#taula tr.edicio.de-sessio td.temps { justify-self: start; }
 				#taula tr.fila-comentari, #taula tr.fila-comentari td { display: block; }
 				#taula tr.fila-comentari td { padding: 0 0 0.8em; }
 			}
@@ -2280,19 +2289,25 @@
 				return tr;
 			}
 
-			// d'una sessió només es pot canviar l'etiqueta (també la dels seus blocs): la resta surt dels blocs
+			// d'una sessió es pot canviar l'etiqueta (també la dels seus blocs) i el temps de cada bloc
 			function filaEdicioSessio(t) {
 				const etiqueta = el("input", { value: t.label, maxLength: 100, placeholder: "etiqueta" });
-				const tr = el("tr", { className: "edicio" });
+				const blocs = t.fil.filter((p) => p.tipus === "bloc").map((p, i) => ({ id: p.id, ms: p.endedAt - p.startedAt,
+					camp: el("input", { className: "durada", value: duracio(p.endedAt - p.startedAt), title: "h:mm:ss", ariaLabel: "temps del bloc " + (i + 1) }) }));
+				const tr = el("tr", { className: "edicio de-sessio" });
 				const cancel = () => tr.replaceWith(filaNormal(t));
 				const desa = async () => {
 					error();
-					try { await api(ruta(t) + "/edit", { label: etiqueta.value }); await carrega(); }
+					// només els blocs que s'han tocat (els altres conserven el temps exacte)
+					const canviats = blocs.filter((b) => b.camp.value.trim() !== duracio(b.ms)).map((b) => ({ id: b.id, ms: llegeixDurada(b.camp.value) }));
+					if (canviats.some((b) => b.ms === null)) return error("El temps no és vàlid (h:mm:ss).");
+					try { await api(ruta(t) + "/edit", { label: etiqueta.value, blocks: canviats }); await carrega(); }
 					catch (err) { error(err.message); }
 				};
-				etiqueta.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
+				for (const i of [etiqueta, ...blocs.map((b) => b.camp)]) i.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
 				tr.append(tdPlat(t), td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
-					td("etiqueta", etiqueta), tdTemps(tempsDe(t)), td("accions", icona(SI, "desa", desa), icona(NO, "cancel·la", cancel)));
+					td("etiqueta", etiqueta), td("temps", ...blocs.map((b, i) => blocs.length > 1 ? el("label", { className: "temps-bloc" }, "bloc " + (i + 1), b.camp) : b.camp)),
+					td("accions", icona(SI, "desa", desa), icona(NO, "cancel·la", cancel)));
 				setTimeout(() => etiqueta.focus());
 				return tr;
 			}

@@ -234,11 +234,12 @@ export function advanceEveryone(now = Date.now()) {
 }
 
 // ---- the sessions, as the "parent" dishes of the list ----
-export type Step = { tipus: "bloc" | "descans"; startedAt: number; endedAt: number };
+// (id: of the block's timer, or of the break)
+export type Step = { id: number; tipus: "bloc" | "descans"; startedAt: number; endedAt: number };
 const steps = db.query<Step, [number, number, number, number]>(`
-  SELECT 'bloc' AS tipus, startedAt, endedAt FROM timer WHERE sessioId = ?1 AND endedAt IS NOT NULL
+  SELECT id, 'bloc' AS tipus, startedAt, endedAt FROM timer WHERE sessioId = ?1 AND endedAt IS NOT NULL
   UNION ALL
-  SELECT 'descans', startedAt, MIN(endedAt, ?2) FROM descans WHERE sessioId = ?3 AND startedAt < ?4
+  SELECT id, 'descans', startedAt, MIN(endedAt, ?2) FROM descans WHERE sessioId = ?3 AND startedAt < ?4
   ORDER BY startedAt`);
 // its blocks and breaks, in order (a break going on, up to now)
 export const stepsOf = (sessioId: number, now = Date.now()) => steps.all(sessioId, now, sessioId, now);

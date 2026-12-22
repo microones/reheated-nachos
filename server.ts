@@ -621,7 +621,8 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     return t ? json(t) : json({ error: "No s'ha trobat el cronòmetre" }, 404);
   }
 
-  // a pomodoro session (the parent dish): /api/sessions/<id>/edit (only the label, also of its blocks),
+  // a pomodoro session (the parent dish): /api/sessions/<id>/edit (the label, also of its blocks, and
+  // the time of the blocks sent: { label, blocks?: [{ id, ms }] }; each one keeps its start),
   // .../comment, .../rating, .../delete (with its blocks and breaks). The one going on can't be edited or deleted
   const ms = path.match(/^\/api\/sessions\/(\d+)\/(edit|comment|rating|delete)$/);
   if (req.method === "POST" && ms) {
@@ -645,8 +646,17 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     }
     if (activeSession(userId) === id) return json({ error: "Aquesta sessió encara no ha acabat" }, 409);
     if (ms[2] === "delete") { sq.remove.run(id); return json({ ok: true }); }
-    const { label } = await readBody(req);
-    db.transaction(() => { sq.relabel.run(cleanLabel(label), id); sq.relabelBlocks.run(cleanLabel(label), id); })();
+    const { label, blocks = [] } = await readBody(req);
+    if (!Array.isArray(blocks) || blocks.length > 100) return json({ error: "Blocs no vàlids" }, 400);
+    for (const b of blocks) {
+      if (!b || !Number.isSafeInteger(b.id) || !Number.isSafeInteger(b.ms) || b.ms < 0 || b.ms > MAX_MINUTES * 60_000) return json({ error: "El temps no és vàlid" }, 400);
+      if (!sq.hasBlock.get(b.id, id)) return json({ error: "No s'ha trobat el bloc" }, 404);
+    }
+    db.transaction(() => {
+      sq.relabel.run(cleanLabel(label), id);
+      sq.relabelBlocks.run(cleanLabel(label), id);
+      for (const b of blocks) sq.blockTime.run(b.ms, b.id, id);
+    })();
     return item();
   }
   return json({ error: "No trobat" }, 404);
@@ -659,6 +669,8 @@ const sq = {
   comment: db.query<null, [string, number]>("UPDATE sessio SET comment = ? WHERE id = ?"),
   relabel: db.query<null, [string, number]>("UPDATE sessio SET label = ? WHERE id = ?"),
   relabelBlocks: db.query<null, [string, number]>("UPDATE timer SET label = ? WHERE sessioId = ?"),
+  hasBlock: db.query<{ id: number }, [number, number]>("SELECT id FROM timer WHERE id = ? AND sessioId = ? AND endedAt IS NOT NULL"),
+  blockTime: db.query<null, [number, number, number]>("UPDATE timer SET endedAt = startedAt + ? WHERE id = ? AND sessioId = ? AND endedAt IS NOT NULL"),
   // its blocks and breaks go with it (ON DELETE CASCADE)
   remove: db.query<null, [number]>("DELETE FROM sessio WHERE id = ?"),
 };
