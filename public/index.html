@@ -137,21 +137,38 @@
 			/* les caixetes dels apartats: com el botó del selector de plats, però són enllaços */
 			.caixa { border: 1px solid var(--text); color: inherit; text-decoration: none; text-align: left; margin: 0.5em 0; }
 			#apartats { margin-top: 0.5em; }
-			/* apartats desplegables de la pàgina principal: la capçalera és una caixa com el selector de plats */
-			details.apartat { margin: 0.5em 0; }
-			details.apartat > summary { list-style: none; cursor: pointer; margin: 0; }
-			details.apartat > summary::-webkit-details-marker { display: none; }
-			details.apartat > summary .fletxa { display: inline-flex; align-items: center; gap: 0.5em; }
-			details.apartat[open] > summary { background: var(--text); color: var(--fons); }
-			details.apartat[open] > summary svg { stroke: var(--fons); }
-			/* en mode fosc, la capçalera oberta no enlluerna: gris fosc amb el text clar */
-			:root.fosc details.apartat[open] > summary { background: #333; color: var(--text); }
-			:root.fosc details.apartat[open] > summary svg { stroke: var(--text); }
-			details.apartat .gir { display: inline-block; transition: transform 0.15s; }
-			details.apartat[open] > summary .gir { transform: rotate(180deg); }
-			.cos-apartat { border: 1px solid var(--text); border-top: 0; padding: 0.8em 0.9em 1em; text-align: left; }
-			@media (max-width: 600px) { .cos-apartat { padding: 0.7em 0.6em 0.9em; } }
-			.cos-apartat > :first-child { margin-top: 0; }
+			#apartats .fletxa { display: inline-flex; align-items: center; gap: 0.5em; }
+			#viu-amics { color: var(--tema); white-space: nowrap; }
+			#vista-estadistiques, #pagina-amics { text-align: left; }
+			#vista-estadistiques > .capcalera-pagina, #pagina-amics > .capcalera-pagina { text-align: center; }
+			/* el plat que s'escalfa, a dalt de les subpàgines */
+			#franja { margin: 1em 0; }
+			.caixa[hidden] { display: none; }
+			#franja img { width: 24px; height: 24px; flex: none; }
+			#franja-nom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			#franja-temps { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--tema); }
+			#franja.quiet #franja-temps { color: var(--gris); }
+			/* els plats d'abans del darrer: una línia; l'obert ensenya també la data i les icones */
+			#recents, #recents tbody { display: block; }
+			#recents[hidden] { display: none; }
+			#recents { margin: 0; text-align: left; }
+			#recents tr.plat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "plat etiqueta temps" "plat data accions"; align-items: center; column-gap: 0.6em; padding: 0.3em 0.2em; cursor: pointer; }
+			#recents tr.plat:hover { background: var(--gris-fons); }
+			#recents tr + tr { border-top: 1px solid var(--gris-clar); }
+			#recents tr.fila-comentari { border-top: 0; }
+			#recents td { padding: 0; border: 0; }
+			#recents td.plat { grid-area: plat; width: auto; }
+			#recents td.etiqueta { grid-area: etiqueta; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			#recents td.temps { grid-area: temps; }
+			#recents td.data { grid-area: data; color: var(--gris); }
+			#recents td.accions { grid-area: accions; width: auto; }
+			#recents tr.plat:not(.oberta, .a-esborrar) :is(td.data, td.accions) { display: none; }
+			#recents tr.oberta td.etiqueta { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+			button.obre-plat { display: none; }
+			#recents button.obre-plat { display: inline-block; border: 0; background: none; padding: 0 0.2em 0 0.5em; color: var(--gris); }
+			#recents button.obre-plat span { display: inline-block; transition: transform 0.15s; }
+			#recents button.obre-plat[aria-expanded="true"] span { transform: rotate(180deg); }
+			#cap-a-tots { margin: 0.4em 0 1em; text-align: right; font-size: 0.9em; }
 			#exporta { margin: 0.3em 0; }
 			/* darrer plat escalfat */
 			#darrer { position: relative; border: 1px solid var(--text); padding: 0.6em 0.8em 0.7em; margin: 1.6em 0 0.8em; text-align: left; }
@@ -160,7 +177,7 @@
 			/* el dibuix del plat a la llista; a la caixa del darrer plat ja hi és en gran */
 			td.plat { width: 1%; padding-right: 0.2em; line-height: 0; }
 			td.plat img { width: 28px; height: 28px; display: block; }
-			#darrer-plat td.plat, #darrer-plat .fil-boto { display: none; }
+			#darrer-plat td.plat, #recents tr.edicio td.plat, :is(#darrer-plat, #recents) .fil-boto { display: none; }
 			/* el fil d'una sessió de pomodoro: el botó per desplegar-lo i, a sota, els blocs i els descansos */
 			button.fil-boto { background: none; border: 0; padding: 0 0.2em; font: inherit; font-size: 0.85em; color: var(--gris); cursor: pointer; white-space: nowrap; }
 			button.fil-boto:hover { color: var(--text); }
@@ -171,8 +188,8 @@
 			/* en editar una sessió, el temps de cada bloc */
 			.temps-bloc { display: flex; align-items: center; justify-content: flex-end; gap: 0.5em; font-size: 0.9em; font-weight: normal; color: var(--gris); white-space: nowrap; }
 			.temps-bloc + .temps-bloc { margin-top: 0.3em; }
-			#darrer-plat .temps-bloc { justify-content: flex-start; }
-			#darrer-plat tr.edicio .temps-bloc input { width: 5.5em; }
+			:is(#darrer-plat, #recents) .temps-bloc { justify-content: flex-start; }
+			:is(#darrer-plat, #recents) tr.edicio .temps-bloc input { width: 5.5em; }
 			/* una línia que baixa des del dibuix del plat i lliga els blocs, com un fil */
 			#taula td.fil-linia, #taula tr.fil-obert td.plat { position: relative; }
 			#taula tr.fil-obert td.plat::after { content: ""; position: absolute; left: 14px; top: calc(50% + 14px); bottom: 0; border-left: 1px solid var(--gris-mig); }
@@ -182,7 +199,7 @@
 			.darrer-cos { display: flex; gap: 0.9em; align-items: center; }
 			.darrer-cos > img { width: 64px; height: 64px; flex: none; }
 			.darrer-cos > table { flex: 1; min-width: 0; }
-			#darrer-plat tr.plat, #darrer-plat tr.edicio {
+			#darrer-plat tr.plat, #darrer-plat tr.edicio, #recents tr.edicio {
 				display: grid;
 				grid-template-columns: minmax(0, 1fr) auto;
 				grid-template-areas: "etiqueta temps" "data accions";
@@ -195,12 +212,12 @@
 			#darrer-plat td.data { grid-area: data; color: var(--gris); }
 			#darrer-plat td.accions { grid-area: accions; width: auto; }
 			/* en editar, cada camp a la seva fila: dins la caixa no hi caben de costat */
-			#darrer-plat tr.edicio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "etiqueta" "data" "temps" "accions"; row-gap: 0.4em; }
-			#darrer-plat tr.edicio input { width: 100%; box-sizing: border-box; }
-			#darrer-plat tr.edicio td.temps, #darrer-plat tr.edicio td.accions { text-align: left; font-size: 1em; }
-			#darrer-plat tr.fila-comentari, #darrer-plat tr.fila-comentari td { display: block; }
-			#darrer-plat tr.fila-comentari td { padding: 0.6em 0 0; }
-			#darrer-plat tr + tr td { border: 0; }
+			:is(#darrer-plat, #recents) tr.edicio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "etiqueta" "data" "temps" "accions"; row-gap: 0.4em; }
+			:is(#darrer-plat, #recents) tr.edicio input { width: 100%; box-sizing: border-box; }
+			:is(#darrer-plat, #recents) tr.edicio td.temps, :is(#darrer-plat, #recents) tr.edicio td.accions { text-align: left; font-size: 1em; }
+			:is(#darrer-plat, #recents) tr.fila-comentari, :is(#darrer-plat, #recents) tr.fila-comentari td { display: block; }
+			:is(#darrer-plat, #recents) tr.fila-comentari td { padding: 0.6em 0 0; }
+			:is(#darrer-plat, #recents) tr + tr td { border: 0; }
 			#menjars {
 				position: absolute;
 				z-index: 1;
@@ -214,11 +231,14 @@
 			#menjars li { cursor: pointer; }
 			#menjars li:hover, #menjars li[aria-selected="true"] { background: var(--gris-fons); }
 			button.quadrat svg { width: 14px; height: 14px; display: block; }
-			#apartat-estadistiques h2, #vista-amics h2, #vista-configuracio h2 {
+			#vista-estadistiques h2, #vista-amics h2, #vista-configuracio h2 {
 				margin: 3.2em 0 0.2em;
 			}
 			#vista-amics h2, #vista-configuracio h2 { margin-top: 1em; }
-			#apartat-estadistiques h2 { font-size: 1.2em; margin-top: 2em; }
+			#vista-estadistiques h2 { font-size: 1.2em; margin-top: 2em; }
+			#vista-estadistiques .capcalera-pagina h2 { font-size: 1.5em; }
+			@media (max-width: 600px) { #vista-estadistiques .capcalera-pagina h2 { font-size: 1.2em; } }
+			#estadistiques > h2:first-child { margin-top: 1em; }
 			#buit, #estad-buit { margin-top: 0; }
 			/* període: quatre caixes enganxades, com un sol control; la triada, en negre */
 			.pestanyes { display: flex; margin: 0 0 0.6em; }
@@ -423,14 +443,14 @@
 			#qui { margin-top: 3em; }
 			#qui p { margin: 0.3em 0; }
 			#admin-estat:empty { display: none; }
-			#vista-admin h3, #apartat-amics h3, #vista-configuracio h3 { margin: 1.6em 0 0.3em; font-size: 1em; }
+			#vista-admin h3, #pagina-amics h3, #vista-configuracio h3 { margin: 1.6em 0 0.3em; font-size: 1em; }
 			/* amics i configuració */
 			.en-linia { display: flex; gap: 0.5em; justify-content: center; }
 			.en-linia input { flex: 1; min-width: 0; width: auto; max-width: 20em; margin: 0; }
 			#vista-amics h2 + .gris { margin-top: -0.4em; }
 			#cerca-amic { width: 100%; box-sizing: border-box; margin: 0.5em 0 0.3em; }
 			#entre-tots { margin: 0 0 0.5em; }
-			#apartat-amics #rebudes h3, #apartat-amics #ara-mateix h3 { margin-top: 0.3em; }
+			#pagina-amics #rebudes h3, #pagina-amics #ara-mateix h3 { margin-top: 0.3em; }
 			.viu { color: var(--tema); font-variant-numeric: tabular-nums; }
 			/* llista d'amics: foto (o la inicial) a l'esquerra; nom i estat a la dreta, centrats amb la foto */
 			.llista-amics { list-style: none; margin: 0; padding: 0; }
@@ -458,7 +478,6 @@
 			@keyframes ona { from { transform: scale(1); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
 			@media (prefers-reduced-motion: reduce) { .en-directe::before, .en-directe::after { animation: none; opacity: 0; } }
 			.en-directe[hidden] { display: none; }
-			#viu-amics { margin: 0 0 0 0.2em; }
 			/* desplegable petit (sol·licituds enviades): una fila amb la fletxa a la dreta */
 			details.plegable { margin: 1.2em 0 0.3em; }
 			details.plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: center; border-bottom: 1px solid var(--gris-mig); padding: 0.2em 0.2em; color: var(--gris); }
@@ -702,7 +721,6 @@
 			}
 			.bafarada .valor { font-weight: bold; }
 			.bafarada > .gris:not(.etiqueta-bafarada) { white-space: normal; }
-			#mes-estadistiques[hidden] { display: none; }
 			.bafarada .etiqueta-bafarada i { display: inline-block; box-sizing: border-box; width: 0.7em; height: 0.7em; margin-right: 0.45em; border: 1px solid; }
 			.bafarada .etiqueta-bafarada { display: flex; justify-content: space-between; gap: 1em; font-variant-numeric: tabular-nums; }
 			.bafarada .etiqueta-bafarada span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -788,6 +806,8 @@
 		<p id="avis-app" hidden>actualitza l'app.</p>
 		<p id="avis-demo" class="gris" hidden><small>mode demo | les dades són compartides amb tothom qui prova la demo</small></p>
 		<p id="error" role="alert"></p>
+		<!-- a les subpàgines, el plat que s'escalfa ara; clicant-la es torna al microones -->
+		<a id="franja" class="caixa" href="./" title="torna al microones" hidden><img src="natxos.png" alt="" width="24" height="24"><span id="franja-nom"></span><span id="franja-temps"></span></a>
 
 		<section id="vista-login" hidden>
 			<form id="form-login">
@@ -946,13 +966,71 @@
 				</div>
 			</div>
 
-			<!-- apartats desplegables (estadístiques obert per defecte; es recorda si l'obres o el tanques) -->
-			<details class="apartat" id="apartat-estadistiques" open>
-				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 21h18M6 21v-7M11 21V8M16 21v-10M21 21V4"/></svg><span>estadístiques</span><span class="fletxa"><span class="gir">▾</span></span></summary>
-				<div class="cos-apartat">
-			<!-- primer els darrers plats (i els filtres, que també fan servir les gràfiques); després les gràfiques,
-			     de la que diu més a la que menys: el temps, el calendari i els quesitos -->
-			<h2 class="nomes-lector">tots els plats</h2>
+			<!-- els 4 plats d'abans: una línia cadascun; clicant-ne un, s'obre amb la data i les icones -->
+			<table id="recents" aria-label="plats d'abans" hidden><tbody id="llista-recents"></tbody></table>
+			<p id="cap-a-tots" hidden><a href="estadistiques#plats">tots els plats</a></p>
+
+			<!-- les subpàgines (APARTATS) -->
+			<nav id="apartats" aria-label="apartats"></nav>
+		</section>
+
+		<section id="vista-estadistiques" hidden>
+			<div class="capcalera-pagina"><a class="enrere" href="./" title="torna a l&#39;app" aria-label="torna a l&#39;app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>estadístiques</h2></div>
+			<!-- primer les gràfiques, de la que diu més a la que menys (el temps, el calendari i els quesitos);
+			     després tots els plats, amb els filtres, que també fan servir les gràfiques -->
+			<!-- el bloc de les gràfiques; al perfil d'un amic es mou allà i hi dibuixa els seus plats -->
+			<!-- amb filtres a "tots els plats", les gràfiques també els fan servir -->
+			<p id="avis-filtres" class="gris" hidden><span id="text-avis-filtres"></span> | <button type="button" class="enllac" id="treu-filtres-dalt">treu-los</button></p>
+			<div id="lloc-estad"><div id="bloc-estad">
+			<p id="estad-buit" class="gris" hidden>quan escalfis menjar, en veuràs aquí el temps.</p>
+			<div id="estadistiques" hidden>
+				<h2>temps</h2>
+				<p class="pestanyes">
+					<button type="button" data-vista="dia">dia</button><button type="button" data-vista="setmana">setmana</button><button type="button" data-vista="mes">mes</button><button type="button" data-vista="any">any</button><button type="button" data-vista="sempre">tot</button>
+				</p>
+				<p class="navega">
+					<button type="button" id="anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg>anterior</button>
+					<span id="periode"></span>
+					<button type="button" id="seguent">següent<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15.5M13.5 6l6 6-6 6"/></svg></button>
+				</p>
+				<!-- (1) el període triat comparat amb l'anterior, i (3) el resum de la diferència -->
+				<div class="grafica" id="bloc-temps">
+					<p class="llegenda" id="llegenda-periode"></p>
+					<div class="grafica-caixa"><div id="grafica-periode"></div></div>
+					<p id="resum-periode"></p>
+					<details class="dades-grafica" id="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
+				</div>
+				<table id="taula-etiquetes" class="caixa-taula"><tbody id="estad-taula"></tbody></table>
+
+				<!-- cada dia de l'any, com més fosc més hores -->
+				<div id="bloc-calendari">
+				<h2>plats escalfats <span class="gris" id="any-calor"></span></h2>
+				<div class="grafica">
+					<div class="grafica-caixa"><div id="calor"></div></div>
+					<p class="llegenda" id="llegenda-calor"></p>
+					<p class="gris" id="resum-calor"></p>
+				</div>
+				</div>
+
+				<!-- els quesitos del període: quins plats, i com es reparteix entre les etiquetes -->
+				<div class="quesitos">
+					<div class="grafica quesito" id="bloc-plats">
+						<p class="titol-quesito">plats</p>
+						<div class="grafica-caixa"><div id="pastis-plats"></div></div>
+						<ul class="llegenda-quesito" id="llegenda-plats"></ul>
+					</div>
+					<div class="grafica quesito" id="bloc-etiquetes">
+						<p class="titol-quesito">etiquetes</p>
+						<div class="grafica-caixa"><div id="pastis-etiquetes"></div></div>
+						<ul class="llegenda-quesito" id="llegenda-etiquetes"></ul>
+					</div>
+				</div>
+				<!-- les gràfiques que no es veuen s'afegeixen a la configuració -->
+				<a class="caixa" id="mes-estadistiques" href="configuracio#grafiques" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>més estadístiques</span><span class="fletxa">›</span></a>
+			</div>
+			</div></div>
+
+			<h2 id="tots-els-plats">tots els plats</h2>
 			<!-- filtres per columna: camps tancats (llistes), excepte el temps i el text dels comentaris -->
 			<details id="filtres" class="plegable">
 				<summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3.5 5h17l-6.5 8v6.5l-4-2V13z"/></svg><span id="compte-filtres">filtres</span><span class="gir">▾</span></summary>
@@ -1025,66 +1103,11 @@
 				<button type="button" class="enllac" id="mostra-mes">mostra'n 10 més</button> |
 				<button type="button" class="enllac" id="mostra-tots">mostra'ls tots</button>
 			</p>
+		</section>
 
-			<!-- el bloc de les gràfiques; al perfil d'un amic es mou allà i hi dibuixa els seus plats -->
-			<!-- amb filtres a "tots els plats", les gràfiques també els fan servir -->
-			<p id="avis-filtres" class="gris" hidden><span id="text-avis-filtres"></span> | <button type="button" class="enllac" id="treu-filtres-dalt">treu-los</button></p>
-			<div id="lloc-estad"><div id="bloc-estad">
-			<p id="estad-buit" class="gris" hidden>quan escalfis menjar, en veuràs aquí el temps.</p>
-			<div id="estadistiques" hidden>
-				<h2>temps</h2>
-				<p class="pestanyes">
-					<button type="button" data-vista="dia">dia</button><button type="button" data-vista="setmana">setmana</button><button type="button" data-vista="mes">mes</button><button type="button" data-vista="any">any</button><button type="button" data-vista="sempre">tot</button>
-				</p>
-				<p class="navega">
-					<button type="button" id="anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg>anterior</button>
-					<span id="periode"></span>
-					<button type="button" id="seguent">següent<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15.5M13.5 6l6 6-6 6"/></svg></button>
-				</p>
-				<!-- (1) el període triat comparat amb l'anterior, i (3) el resum de la diferència -->
-				<div class="grafica" id="bloc-temps">
-					<p class="llegenda" id="llegenda-periode"></p>
-					<div class="grafica-caixa"><div id="grafica-periode"></div></div>
-					<p id="resum-periode"></p>
-					<details class="dades-grafica" id="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
-				</div>
-				<table id="taula-etiquetes" class="caixa-taula"><tbody id="estad-taula"></tbody></table>
-
-				<!-- cada dia de l'any, com més fosc més hores -->
-				<div id="bloc-calendari">
-				<h2>plats escalfats <span class="gris" id="any-calor"></span></h2>
-				<div class="grafica">
-					<div class="grafica-caixa"><div id="calor"></div></div>
-					<p class="llegenda" id="llegenda-calor"></p>
-					<p class="gris" id="resum-calor"></p>
-				</div>
-				</div>
-
-				<!-- els quesitos del període: quins plats, i com es reparteix entre les etiquetes -->
-				<div class="quesitos">
-					<div class="grafica quesito" id="bloc-plats">
-						<p class="titol-quesito">plats</p>
-						<div class="grafica-caixa"><div id="pastis-plats"></div></div>
-						<ul class="llegenda-quesito" id="llegenda-plats"></ul>
-					</div>
-					<div class="grafica quesito" id="bloc-etiquetes">
-						<p class="titol-quesito">etiquetes</p>
-						<div class="grafica-caixa"><div id="pastis-etiquetes"></div></div>
-						<ul class="llegenda-quesito" id="llegenda-etiquetes"></ul>
-					</div>
-				</div>
-				<!-- les gràfiques que no es veuen s'afegeixen a la configuració -->
-				<a class="caixa" id="mes-estadistiques" href="configuracio#grafiques" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>més estadístiques</span><span class="fletxa">›</span></a>
-			</div>
-			</div></div>
-
-
-				</div>
-			</details>
-
-			<details class="apartat" id="apartat-amics">
-				<summary class="caixa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16 13.6c3.2-.4 5.5 2.4 5.5 5.4"/></svg><span>amics</span><span id="viu-amics" class="en-directe" title="hi ha amics escalfant ara mateix" hidden></span><span class="fletxa"><span id="insignia-amics"></span><span class="gir">▾</span></span></summary>
-				<div class="cos-apartat">
+		<section id="vista-amics" hidden>
+			<div id="pagina-amics">
+			<div class="capcalera-pagina"><a class="enrere" href="./" title="torna a l&#39;app" aria-label="torna a l&#39;app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>amics</h2></div>
 			<p class="gris cal-xarxa">cal connexió per veure els amics.</p>
 			<div id="llistat-amics">
 				<div id="rebudes" hidden>
@@ -1128,16 +1151,11 @@
 				</p></form>
 				<ul class="llista-amics" id="llista-cercats" hidden></ul>
 			</div>
-				</div>
-			</details>
+			</div>
 
-			<!-- configuració: una pàgina a part (mateix estil que el selector de plats) -->
-			<nav id="apartats" aria-label="apartats"></nav>
-		</section>
-
-		<section id="vista-amics" hidden>
+			<!-- /app/amics?amic=<id> -->
 			<div id="perfil-amic">
-				<p style="text-align: left"><a class="enrere" id="torna-amics" href="./#amics" title="torna a l&#39;app" aria-label="torna a l&#39;app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a></p>
+				<p style="text-align: left"><a class="enrere" id="torna-amics" href="amics" title="torna als amics" aria-label="torna als amics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a></p>
 				<p class="gris cal-xarxa">cal connexió per veure els amics.</p>
 				<div id="foto-perfil"></div>
 				<h2 id="nom-amic"></h2>
@@ -1312,7 +1330,8 @@
 				const data = await res.json().catch(() => null);
 				if (res.status === 429) throw new Error("Massa intents seguits. Espera una mica i torna-ho a provar.");
 				if (!res.ok) throw new Error((data && (missatges[data.code] || data.error || data.message)) || "Hi ha hagut un error (" + res.status + ")");
-				if (copia && data) {
+				// (de la llista, només els més nous: són els que surten a la principal)
+				if (copia && data && (copia !== "api/timers" || path.includes("sort=data&dir=desc"))) {
 					// de la sessió, només qui és: el testimoni no es desa mai
 					if (data.user) {
 						const abans = await ForaLinia.llegeix(copia);
@@ -1391,28 +1410,30 @@
 				return d.getDate() + "/" + dos(d.getMonth() + 1) + any + " " + dos(d.getHours()) + ":" + dos(d.getMinutes());
 			};
 
-			// ---- pàgines: la principal (amb estadístiques i amics desplegables), la configuració i el perfil d'un amic ----
+			// ---- pàgines: la principal i les subpàgines ----
 			// cadascuna és a /app/<ruta> (el servidor serveix aquesta mateixa pàgina): un <section id="vista-<ruta>">
-			// i la ruta a SECTIONS de server.ts
-			const PAGINES = ["amics", "configuracio", "canvia-contrasenya", "admin"];
-			const CONFIGURACIO = { ruta: "configuracio", nom: "configuració",
-				icona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>' };
-			// les adreces d'abans (/app/estadistiques, /app/amics) porten a la principal amb l'apartat obert;
-			// /app/amics?amic=<id> és el perfil d'un amic
+			// i la ruta a SECTIONS de server.ts. Les d'APARTATS tenen una caixeta a la principal
+			const APARTATS = [
+				{ ruta: "estadistiques", nom: "estadístiques", demo: true, icona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 21h18M6 21v-7M11 21V8M16 21v-10M21 21V4"/></svg>' },
+				{ ruta: "amics", nom: "amics", icona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16 13.6c3.2-.4 5.5 2.4 5.5 5.4"/></svg>' },
+				{ ruta: "configuracio", nom: "configuració", icona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>' },
+			];
+			const PAGINES = [...APARTATS.map((a) => a.ruta), "canvia-contrasenya", "admin"];
 			let apartat = location.pathname.replace(/\/$/, "").split("/").pop();
-			if (apartat === "estadistiques" || (apartat === "amics" && !new URLSearchParams(location.search).get("amic"))) {
-				history.replaceState(null, "", "./" + (apartat === "amics" ? "#amics" : "#estadistiques"));
-			}
-			if (!PAGINES.includes(apartat) || (apartat === "amics" && !new URLSearchParams(location.search).get("amic"))) apartat = "";
+			if (!PAGINES.includes(apartat)) apartat = "";
+			// quan eren desplegables de la principal, s'hi arribava amb #amics i #estadistiques
+			if (!apartat && ["#amics", "#estadistiques"].includes(location.hash)) location.replace(location.hash.slice(1));
+			// /app/amics és la llista; amb ?amic=<id>, el perfil d'un amic
+			const amicObert = apartat === "amics" ? new URLSearchParams(location.search).get("amic") : null;
+			$("pagina-amics").hidden = !!amicObert;
+			$("perfil-amic").hidden = !amicObert;
 
-			// desplegables de la pàgina principal: cada dispositiu recorda quins tens oberts i quins tancats
-			// (sense res desat, com venen: estadístiques i "potser coneixes" oberts, la resta tancats). #amics o #estadistiques a l'adreça l'obren
-			for (const [id, nom] of [["apartat-estadistiques", "estadistiques"], ["apartat-amics", "amics"], ["dades-grafica", "dades-grafica"],
-				["filtres", "filtres"], ["tots-amics", "tots-amics"], ["enviades", "enviades"], ["suggerits", "suggerits"]]) {
-				const d = $(id);
+			// desplegables: cada dispositiu recorda quins tens oberts i quins tancats
+			// (sense res desat, com venen: "potser coneixes" obert, la resta tancats)
+			for (const nom of ["dades-grafica", "filtres", "tots-amics", "enviades", "suggerits"]) {
+				const d = $(nom);
 				const desat = localStorage.getItem("obert-" + nom);
 				if (desat !== null) d.open = desat === "1";
-				if (location.hash === "#" + nom) d.open = true;
 				d.addEventListener("toggle", () => localStorage.setItem("obert-" + nom, d.open ? "1" : "0"));
 			}
 
@@ -1526,7 +1547,7 @@
 				$("favicon-ico").href = iconesTema["icona.svg"] || "favicon.ico";
 				$("favicon-png").href = iconesTema["icona.svg"] || "favicon.png";
 				for (const u of anteriors) if (u.startsWith("blob:")) URL.revokeObjectURL(u);
-				if (totsElsCronos.length && !$("vista-app").hidden) mostraEstadistiques();
+				if (veuGrafiques()) mostraEstadistiques();
 			}
 			// es recorda a cada dispositiu, perquè surti bé de seguida (abans que respongui el servidor)
 			function recordaTema(tema, mantenir) {
@@ -1540,6 +1561,7 @@
 
 			function mostraVista(nom) {
 				for (const v of ["login", "contrasenya", "nova-contrasenya", "app", ...PAGINES]) $("vista-" + v).hidden = v !== nom;
+				if (!PAGINES.includes(nom)) $("franja").hidden = true;
 			}
 
 			// (que no hi ha connexió ja ho diu l'avís de dalt)
@@ -1567,11 +1589,10 @@
 					// (el servidor ja no serveix /app/admin a qui no és admin; per si de cas)
 					if (apartat === "admin" && !s.user.isAdmin) { apartat = ""; history.replaceState(null, "", "./"); }
 					// amics i configuració no hi són al compte demo (és compartit per tothom)
-					$("apartats").hidden = esDemo();
-					$("apartat-amics").hidden = esDemo();
+					for (const a of APARTATS) $("cap-a-" + a.ruta).hidden = esDemo() && !a.demo;
 					mostraVista(apartat || "app");
 					await carrega();
-					if (location.hash === "#amics" && !esDemo()) $("apartat-amics").scrollIntoView();
+					if (apartat === "estadistiques" && location.hash === "#plats") $("tots-els-plats").scrollIntoView();
 					if (!esDemo() && !apartat) await carregaReceptes().catch(diuError);
 					if (!esDemo()) await carregaAmics().catch(diuError);
 					// el tema desat al compte (el demo, que és de tothom, sempre té el de sempre)
@@ -2060,6 +2081,7 @@
 					sonaFinal(clauFinal(), enMarxa ? "acabat" : "ding");
 				}
 				pintaAccio();
+				$("franja-temps").textContent = (enDescans() ? "descans | " : enMarxa && enMarxa.pausedAt ? "en pausa | " : "") + $("rellotge").textContent;
 				const ara = pomodoro && enMarxa && $("pomodoro-estat").querySelector(".ara");
 				if (ara) ara.style.setProperty("--ple", Math.min(1, fet / pomodoro.blockMs).toFixed(3));
 				if (queda !== null && queda <= 0 && Date.now() - demanatEnAcabar > 3000) {
@@ -2124,6 +2146,13 @@
 				// mentre escalfa, no es pot canviar el menjar (i el selector mostra el que s'escalfa)
 				triaMenjar(plat ? plat.id : menjar);
 				$("menjar").disabled = actiu;
+				// a les subpàgines, la franja amb el plat i el temps
+				$("franja").hidden = !apartat || !actiu;
+				$("franja").classList.toggle("quiet", pausa || descans);
+				if (plat) {
+					$("franja").querySelector("img").src = plat.color;
+					$("franja-nom").textContent = (enMarxa || pomodoro).label || plat.nom;
+				}
 				if (actiu) tancaMenjars();
 				if (actiu) $("etiqueta").value = enMarxa ? enMarxa.label : pomodoro.label;
 				mostraConfigPomodoro();
@@ -2382,11 +2411,16 @@
 				const etiqueta = td(t.label ? "etiqueta" : "etiqueta gris", t.label || "—");
 				if (t.sessio) etiqueta.append(" ", botoFil(t));
 				if (t.pendent && !connexio) etiqueta.append(" ", el("small", {}, "pendent"));
+				// als recents de la principal, la fletxa que l'obre (a la resta de llocs no es veu)
+				const obert = recentObert === clauPlat(t);
+				tr.classList.toggle("oberta", obert);
+				const temps = tdTemps(tempsDe(t));
+				temps.append(el("button", { type: "button", className: "obre-plat", title: "detall", ariaLabel: "detall", ariaExpanded: String(obert) }, el("span", {}, "▾")));
 				tr.append(
 					tdPlat(t),
 					td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
 					etiqueta,
-					tdTemps(tempsDe(t)),
+					temps,
 					td("accions",
 						botoValoracio(tr, t),
 						icona(t.comment ? COMENTARI_PLE : COMENTARI, t.comment ? "comentari" : "afegeix un comentari", () => commutaComentari(tr, t)),
@@ -2494,13 +2528,14 @@
 				return tr;
 			}
 
-			// quants plats es mostren (0 = tots): de primer, 5
-			const PLATS_DE_PRIMER = 5;
+			// quants plats es mostren (0 = tots): de primer, 10
+			const PLATS_DE_PRIMER = 10;
 			let quants = PLATS_DE_PRIMER;
 
 			// ordre de la taula de plats: columna i sentit (per defecte, els més nous primer); es recorda
 			const SENTIT_INICIAL = { data: "desc", etiqueta: "asc", temps: "desc" };
-			let ordre = { col: "data", dir: "desc" };
+			const PER_DATA = { col: "data", dir: "desc" };
+			let ordre = PER_DATA;
 			try {
 				const desat = JSON.parse(localStorage.getItem("ordre-plats"));
 				if (desat && SENTIT_INICIAL[desat.col] && ["asc", "desc"].includes(desat.dir)) ordre = desat;
@@ -2535,6 +2570,29 @@
 				if (t) $("darrer-icona").src = menjarDe(t.food).color;   // ja escalfat: amb els seus colors
 				$("darrer-plat").replaceChildren(...(t ? [filaNormal(t)] : []));
 			}
+
+			// els 4 d'abans del darrer; se'n pot obrir un, que ensenya la data i les icones
+			const RECENTS = 4;
+			let recentObert = null;
+			function mostraRecents(timers, darrer, total) {
+				const files = timers.filter((t) => !darrer || clauPlat(t) !== clauPlat(darrer)).slice(0, RECENTS);
+				$("recents").hidden = files.length === 0;
+				$("cap-a-tots").hidden = total === 0;
+				$("llista-recents").replaceChildren(...files.map(filaNormal));
+			}
+			$("llista-recents").onclick = (e) => {
+				const tr = e.target.closest("tr.plat");
+				if (!tr || tr.classList.contains("a-esborrar") || e.target.closest("td.accions")) return;
+				// un comentari a mig escriure no es tanca
+				const comentari = $("llista-recents").querySelector("tr.fila-comentari");
+				if (comentari) { if (comentari.canvis()) return comentari.enfoca(); comentari.remove(); }
+				recentObert = recentObert === tr.dataset.id ? null : tr.dataset.id;
+				for (const x of $("llista-recents").querySelectorAll("tr.plat")) {
+					const obert = x.dataset.id === recentObert;
+					x.classList.toggle("oberta", obert);
+					x.querySelector(".obre-plat").ariaExpanded = String(obert);
+				}
+			};
 
 			function mostraLlista(timers, total, totalMs) {
 				$("llista").replaceChildren(...timers.flatMap((t) => [filaNormal(t), ...(t.sessio && filsOberts.has(t.id) ? filesFil(t) : [])]));
@@ -2606,7 +2664,7 @@
 			// els paràmetres dels filtres per a l'API (només els que tenen valor; els d'un mateix filtre, repetits)
 			function parametresFiltres() {
 				const f = $("form-filtres"), p = new URLSearchParams();
-				if (!connexio) return p;   // els filtres els fa el servidor
+				if (!connexio || apartat !== "estadistiques") return p;   // els filtres els fa el servidor
 				const valor = (c, nom) => c.querySelector(`[name="${nom}"]`).value;
 				for (const c of campsDe("data")) {
 					const des = valor(c, "des"), fins = valor(c, "fins");
@@ -2684,16 +2742,19 @@
 				if ((await ForaLinia.accions(soc.id)).length) diuRebutjades(await sincronitza());
 				let filtre = parametresFiltres();
 				// se'n demanen com a mínim 50, perquè sense connexió n'hi hagi més dels que es veuen
-				const demana = () => Promise.all([
-					api("api/timers?limit=" + (quants && Math.max(quants, 50)) + "&sort=" + ordre.col + "&dir=" + ordre.dir + "&" + filtre), api("api/timers/all"),
-					filtre.size ? api("api/timers/all?" + filtre) : null]);
+				// a la principal, sempre els més nous. L'ordre que s'ha triat a "tots els plats" només és d'allà, i llavors
+				// també es demanen els més nous, que són els que es desen per quan no hi ha connexió
+				const ord = apartat === "estadistiques" ? ordre : PER_DATA, demanaLlista = (o, f) => api("api/timers?limit=" + (quants && Math.max(quants, 50)) + "&sort=" + o.col + "&dir=" + o.dir + "&" + f);
+				const demana = () => Promise.all([demanaLlista(ord, filtre), api("api/timers/all"),
+					filtre.size ? api("api/timers/all?" + filtre) : null,
+					connexio && (ord.col !== PER_DATA.col || ord.dir !== PER_DATA.dir) ? demanaLlista(PER_DATA, "") : null]);
 				let rebut;
 				try { rebut = await demana(); }
 				catch (err) { if (!(err instanceof SenseXarxa) || !filtre.size) throw err; filtre = parametresFiltres(); rebut = await demana(); }
 				let [estat, tots, filtrats] = rebut;
 				if (!connexio) {
 					({ dades: estat, tots } = ForaLinia.aplica(estat, tots, await ForaLinia.accions(soc.id), Date.now()));
-					const per = { data: (t) => t.startedAt, temps: tempsDe }[ordre.col], signe = ordre.dir === "asc" ? 1 : -1;
+					const per = { data: (t) => t.startedAt, temps: tempsDe }[ord.col], signe = ord.dir === "asc" ? 1 : -1;
 					estat.recent.sort((a, b) => per ? signe * (per(a) - per(b)) : (a.label === "") - (b.label === "") || signe * a.label.localeCompare(b.label, "ca") || b.startedAt - a.startedAt);
 				}
 				const { running, pomodoro: serie, last, total, totalMs, unlocked } = estat;
@@ -2706,11 +2767,13 @@
 				sonaSiHaAcabat(abans, descansAbans);
 				if (!running && !serie) $("etiqueta").value = "";
 				mostraEstat();
-				mostraDarrer(last);
 				totsElsCronos = tots;
-				omplEtiquetesFiltre();
-				mostraLlista(recent, total, totalMs);
-				mostraEstadistiques();
+				if (!apartat) { mostraDarrer(last); mostraRecents(estat.recent, last, total); }
+				if (apartat === "estadistiques") {
+					omplEtiquetesFiltre();
+					mostraLlista(recent, total, totalMs);
+					mostraEstadistiques();
+				}
 				actualitzaNotificacio();
 			}
 
@@ -2806,7 +2869,7 @@
 				navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.tipus === "crono-canviat" && soc) carrega().catch(() => {}); });
 			}
 			// en tornar a la pàgina, l'estat pot haver canviat des d'un altre lloc (o pot haver acabat un bloc)
-			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && soc && !$("vista-app").hidden) carrega().catch(() => {}); });
+			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && soc && !soc.mustChangePassword) carrega().catch(() => {}); });
 
 			// en tornar la connexió, i cada 20 segons mentre no n'hi ha, es prova d'enviar el que hi ha pendent
 			addEventListener("online", () => { if (soc) carrega().catch(() => {}); });
@@ -2883,6 +2946,8 @@
 			const graficaAmagada = (g) => (mirant ? mirant.amagades : grafiquesAmagades).has(g);
 			const cronos = () => mirant ? mirant.timers : cronosFiltrats || totsElsCronos;
 
+			// (a la pàgina d'estadístiques o al perfil d'un amic, i amb les dades ja carregades)
+			const veuGrafiques = () => !!$("bloc-estad").offsetParent && (!!mirant || totsElsCronos.length > 0);
 			function mostraEstadistiques() {
 				const hiHa = cronos().length > 0;
 				$("estadistiques").hidden = !hiHa;
@@ -3231,7 +3296,7 @@
 				if (noves.size === grafiquesAmagades.size && [...noves].every((g) => grafiquesAmagades.has(g))) return;
 				grafiquesAmagades = noves;
 				localStorage.setItem("grafiques-amagades", JSON.stringify([...noves]));
-				if (totsElsCronos.length) mostraEstadistiques();
+				if (veuGrafiques()) mostraEstadistiques();
 			}
 
 			// ---- quesitos ----
@@ -3406,7 +3471,7 @@
 				const ample = Math.floor($("grafica-periode").getBoundingClientRect().width);
 				if (!ample || ample === ampleDibuixat) return;
 				clearTimeout(tempsRedibuixa);
-				tempsRedibuixa = setTimeout(() => { ampleDibuixat = ample; if ($("bloc-estad").offsetParent) mostraEstadistiques(); }, 150);
+				tempsRedibuixa = setTimeout(() => { ampleDibuixat = ample; if (veuGrafiques()) mostraEstadistiques(); }, 150);
 			}).observe($("grafica-periode"));
 
 
@@ -3646,8 +3711,12 @@
 
 			function pintaAmics() {
 				if (!amics) return;
-				// a /app/amics?amic=<id>, el perfil; a la pàgina principal, la llista del desplegable
-				if (apartat === "amics") return obrePerfil(new URLSearchParams(location.search).get("amic"));
+				if (amicObert) return obrePerfil(amicObert);
+				// a la caixeta de la principal, quants escalfen ara, perquè vingui de gust entrar-hi
+				const vius = amics.friends.filter((f) => f.live);
+				$("viu-amics").hidden = vius.length === 0;
+				$("n-vius").textContent = vius.length + " escalfant";
+				if (apartat !== "amics") return;
 
 				// sol·licituds rebudes
 				$("rebudes").hidden = amics.received.length === 0;
@@ -3669,10 +3738,7 @@
 				$("entre-tots").replaceChildren("aquesta setmana, entre tots heu escalfat ", el("strong", {}, hm(meu + dels)));
 
 				// qui està escalfant ara mateix
-				const vius = amics.friends.filter((f) => f.live);
 				$("ara-mateix").hidden = vius.length === 0;
-				// a la capçalera del desplegable, perquè vingui de gust obrir-lo
-				$("viu-amics").hidden = vius.length === 0;
 				$("llista-vius").replaceChildren(...vius.map((f) => filaAmic(f, false)));
 
 				// actius recentment: han escalfat alguna cosa els darrers 8 dies (els que escalfen ara ja surten a dalt)
@@ -3829,7 +3895,7 @@
 				$("deixa-amic").replaceChildren(...(confirmantDeixar === id
 					? ["segur que vols deixar de ser amic de " + nomDe(f) + "? ",
 						Object.assign(icona(SI, "sí, deixa de ser amics", async () => {
-							try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); confirmantDeixar = null; location.href = "./#amics"; }
+							try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); confirmantDeixar = null; location.href = "amics"; }
 							catch (err) { error(err.message); }
 						}), { className: "icona perill" }), icona(NO, "no", () => { confirmantDeixar = null; pintaAmics(); })]
 					: [boto("deixa de ser amics", () => { confirmantDeixar = id; pintaAmics(); })]));
@@ -3909,7 +3975,7 @@
 					$("estat-amic").replaceChildren();
 					$("deixa-amic").replaceChildren();
 					try { obert = await api("api/friends/" + encodeURIComponent(id)); }
-					catch { return location.replace("./#amics"); }
+					catch { return location.replace("amics"); }
 				}
 				// si mentrestant us heu fet amics, el perfil sencer
 				if (obert.friend || obert.relation === "amic") { obert = null; return carregaAmics(); }
@@ -4157,20 +4223,23 @@
 			};
 
 			// l'estat en directe dels amics: el rellotge corre cada segon i es demana de nou cada 20 segons
-			// mentre la pàgina es veu (també amb el desplegable tancat: la icona en directe de la capçalera es veu),
-			// en obrir el desplegable i en tornar a la pàgina (el mòbil atura els temporitzadors en segon pla)
+			// mentre la pàgina es veu (també a la principal: la caixeta diu quants escalfen) i en tornar-hi (el mòbil atura els temporitzadors en segon pla)
 			setInterval(refrescaVius, 1000);
 			const refrescaAmics = () => { if (amics && !esDemo() && (apartat === "" || apartat === "amics")) carregaAmics().catch(() => {}); };
 			setInterval(() => { if (document.visibilityState === "visible") refrescaAmics(); }, 20000);
-			$("apartat-amics").addEventListener("toggle", () => { if ($("apartat-amics").open) refrescaAmics(); });
 			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refrescaAmics(); });
 			// el navegador pot tornar a mostrar la pàgina tal com era (en anar enrere): també és vella
-			window.addEventListener("pageshow", (e) => { if (e.persisted) refrescaAmics(); });
+			window.addEventListener("pageshow", (e) => { if (e.persisted) { refrescaAmics(); if (soc && !soc.mustChangePassword) carrega().catch(() => {}); } });
 
 			triaMenjar(menjar);
-			// caixeta cap a la configuració, a baix de la pàgina principal
-			$("apartats").replaceChildren(el("a", { className: "caixa", href: CONFIGURACIO.ruta, innerHTML: CONFIGURACIO.icona },
-				el("span", {}, CONFIGURACIO.nom), el("span", { className: "fletxa" }, "›")));
+			// les caixetes cap a les subpàgines, a baix de la principal
+			$("apartats").replaceChildren(...APARTATS.map((a) => {
+				const caixa = el("a", { className: "caixa", id: "cap-a-" + a.ruta, href: a.ruta, innerHTML: a.icona }, el("span", {}, a.nom));
+				// a la d'amics, quants n'hi ha escalfant ara i les sol·licituds rebudes
+				if (a.ruta === "amics") caixa.append(el("span", { id: "viu-amics", hidden: true }, el("span", { className: "en-directe", ariaHidden: "true" }), el("span", { id: "n-vius" })));
+				caixa.append(el("span", { className: "fletxa" }, ...(a.ruta === "amics" ? [el("span", { id: "insignia-amics" })] : []), "›"));
+				return caixa;
+			}));
 			// el tema recordat en aquest dispositiu (al final: fa servir variables de les gràfiques)
 			// (sempre: també posa els colors de les gràfiques del mode clar o fosc)
 			{ let t = null; try { t = JSON.parse(localStorage.getItem("tema")); } catch {} aplicaTema(t ? t.tema : VERMELL, !!(t && t.mantenir)); }
