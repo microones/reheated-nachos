@@ -46,7 +46,7 @@ self.addEventListener("fetch", (e) => {
 	const u = new URL(e.request.url), arrel = new URL(self.registration.scope);
 	if (e.request.method !== "GET" || u.origin !== arrel.origin || !u.pathname.startsWith(arrel.pathname)) return;
 	const ruta = u.pathname.slice(arrel.pathname.length);
-	if (ruta.startsWith("api/") || ruta.startsWith("demo")) return;
+	if (ruta.startsWith("api/") || ruta.startsWith("demo") || ruta === "privacitat") return;
 	if (e.request.mode === "navigate") e.respondWith(pagina(e.request));
 	else if (/^[\w-]+\.\w+$/.test(ruta)) e.respondWith(fitxer(e.request));
 });

@@ -96,7 +96,7 @@ A `/app/configuracio` (tampoc al compte demo). Tot es desa d'un cop amb "desa el
 - **So**: "en acabar o aturar el plat", amb un altaveu (amb ones si és encès, creuat si no). Encès per defecte; és d'aquest dispositiu (es desa al navegador amb "desa els canvis"). En encendre'l se sent el ding (vegeu "So" més avall).
 - **Notificacions**: "el plat en marxa" (vegeu més avall).
 - **A baix**, sense capçalera: "exporta les dades" (tots els plats en un fitxer CSV) i "canviar contrasenya", que porta a `/app/canvia-contrasenya` (cal la contrasenya actual; tanca la sessió als altres dispositius).
-- **Eliminar compte permanentment**: el botó vermell de baix de tot. Cal tornar a escriure la contrasenya. És un esborrat suau (`POST /api/account/delete`): els plats i la configuració es queden a la DB amb el mateix id d'usuari, però el correu passa a ser `eliminat-<id>@eliminat.invalid` i el nom "compte eliminat", així el correu real ja no queda mai vinculat a aquestes dades (la taula `deleted_user` en guarda la data). S'esborren les sessions, la contrasenya, les amistats, les sol·licituds (enviades i rebudes a aquell correu), la foto i el plat que s'escalfava. Ja no es pot entrar amb aquell correu, i l'admin el pot tornar a donar d'alta com un compte nou. El compte demo i els d'administrador no es poden eliminar així.
+- **Eliminar compte permanentment**: el botó vermell de baix de tot. Cal tornar a escriure la contrasenya. S'esborra tot de seguida (`POST /api/account/delete`; `deleteAccount` a `server.ts`, la mateixa que fa servir el panell d'admin): el compte, la foto, els plats, els preferits, les amistats i la configuració. Del registre de correus enviats, que compta per al límit diari, només se'n treu l'adreça. Es pot tornar a registrar amb el mateix correu, i comença de zero. El compte demo i els d'administrador no es poden eliminar així. Els comptes eliminats abans del desembre del 2026 conserven els plats com a "compte eliminat"; l'admin els pot esborrar del tot des del panell.
 
 ### Plats preferits
 L'estrella del costat del selector de plats desa el que hi ha triat ara amb tot el que cal per tornar-lo a escalfar (l'etiqueta; els blocs, els minuts i el descans del tomàquet; els minuts de les crispetes) i obre el pop-up "plats preferits", perquè es vegi on s'ha desat. Si el que hi ha triat ja és un preferit, l'estrella surt plena i prement-la es treu. Prement el microones també s'obre (si hi ha algun preferit i no s'escalfa res): el primer cop que se'n desa un, al microones hi surt escrit "prem sobre el microones per veure els teus plats preferits", fins que es prem un cop, i hi torna si fa més de 30 dies que no es prem (ho recorda cada dispositiu). Al pop-up, cada fila mostra el dibuix del plat, l'etiqueta (o el nom del plat, si no en té) i els números (al mòbil, a sota del nom; la tassa és el descans). Triar-ne un tanca el pop-up i posa el plat, l'etiqueta i els números, a punt per començar (no comença sol); la paperera el treu. El pop-up es tanca amb la creu, amb Esc o tocant a fora. El mateix preferit no es desa dos cops, i com a molt n'hi ha 20.
@@ -129,7 +129,7 @@ Un microones compartit per escalfar plats amb amics alhora. Està tot descrit a 
 Per sota de 600 px d'amplada la pantalla d'inici posa l'etiqueta i el comentari en una fila i play/stop i pausa, grans, en una altra; a "tots els plats" cada plat ocupa dues línies (data i temps; etiqueta i icones) perquè res no surti de la pantalla, i les capçaleres per ordenar queden en una fila a sobre.
 
 ### Rutes
-Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (o porten a) el formulari d'entrada.
+Totes, menys `/app/demo` i `/app/privacitat`, requereixen sessió iniciada; sense sessió, mostren (o porten a) el formulari d'entrada.
 
 | ruta | què hi ha |
 | --- | --- |
@@ -139,6 +139,7 @@ Totes, menys `/app/demo`, requereixen sessió iniciada; sense sessió, mostren (
 | `/app/configuracio` | foto i nom, què veuen els teus amics, notificacions, exportar les dades i l'enllaç per canviar la contrasenya |
 | `/app/canvia-contrasenya` | canvi de contrasenya |
 | `/app/admin` | el panell d'admin (només per als admins; als altres, el servidor els porta a `/app/`). S'hi arriba clicant el teu correu a baix de tot, i es pot desar a les adreces d'interès |
+| `/app/privacitat` | pública: la política de privacitat i com eliminar el compte (`public/privacitat.html`) |
 | `/app/demo` | pública: inicia sessió amb el compte demo i porta a `/app/` (si ja tens una sessió oberta, només et porta a `/app/`) |
 | `/app/api/timers/export` | descarrega els plats acabats en CSV estàndard (RFC 4180, UTF-8, separat per comes) amb les columnes `inici`, `fi` (ISO 8601, UTC), `etiqueta`, `plat`, `durada` (h:mm:ss), `durada_segons`, `valoracio` (1-5, buida si no se n'ha fet) i `comentari` (el markdown tal qual) |
 
@@ -151,7 +152,7 @@ echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" > .env
 bun run server.ts        # http://localhost:3002/app/
 ```
 
-- Configuració a `.env`: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (l'adreça pública); opcionals `PORT`, `BASE_PATH`, `DB_PATH`.
+- Configuració a `.env`: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (l'adreça pública); opcionals `PORT`, `BASE_PATH`, `DB_PATH`. `RESPONSABLE` i `CONTACTE`: el nom i el correu que surten a la pàgina de privacitat (`RESPONSABLE="Nom Cognom"`).
 - Les dades són a `reheated-nachos.db`; les taules es creen soles en arrencar.
 - En producció corre amb pm2 i nginx hi envia `/app` (vegeu `nginx-app.conf`). Cal que nginx passi la IP real a `X-Forwarded-For`, que es fa servir per limitar els intents de login.
 

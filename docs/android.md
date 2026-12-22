@@ -71,9 +71,8 @@ mkdir -p ~/claus-reheated-nachos
 ### 3. bundletool
 Google Play no vol un APK sinó un AAB, i el fa `bundletool`, una eina de Google (32,5 MB). Es baixa de la [pàgina oficial](https://github.com/google/bundletool/releases) i es desa a `android/claus/bundletool.jar`.
 
-### 4. El que falta a la web
-- **Eliminar el compte.** Google exigeix que se'n puguin esborrar les dades. Ara, en eliminar el compte, els plats, les etiquetes i els comentaris es conserven sense el correu (`softDelete` a `server.ts`). S'ha de canviar perquè s'esborrin, o bé justificar què es guarda i per què a la política de privacitat.
-- **Una pàgina pública de privacitat**, i una (pot ser la mateixa) que expliqui com eliminar el compte sense tenir l'app. Ha de dir: qui n'és responsable i un correu de contacte; que es desen el correu, el nom, la foto (si se'n posa), la contrasenya xifrada, els plats amb l'hora, l'etiqueta, la valoració i el comentari, els amics i la IP dels intents d'entrada; per a què; que no hi ha anuncis ni analítiques; que els correus surten per Gmail; quant temps es guarden; i com s'esborren.
+### 4. Privacitat
+Google demana una pàgina de privacitat i una adreça que expliqui com eliminar el compte sense tenir l'app. Són la mateixa: `https://reheated-nachos.microones.cat/app/privacitat` i `.../app/privacitat#elimina`. Hi han de sortir un nom i un correu de contacte, que es posen al `.env` del servidor (`RESPONSABLE` i `CONTACTE`; cal reiniciar). Si l'app comença a desar alguna cosa nova, s'ha d'afegir a `public/privacitat.html`.
 
 ## Publicar a Google Play, pas a pas
 
@@ -94,10 +93,10 @@ Google Play no vol un APK sinó un AAB, i el fa `bundletool`, una eina de Google
    ```
    Sense això tot funciona igual, però els enllaços s'obren al navegador.
 6. **Contingut de l'app** (el formulari llarg):
-   - política de privacitat: l'adreça de la pàgina;
+   - política de privacitat: `https://reheated-nachos.microones.cat/app/privacitat`;
    - accés: cal compte, així que has de donar a qui ho revisa un compte de prova (creat a posta, no el teu ni el demo, que entra sense contrasenya);
    - anuncis: no; públic: 13 anys o més (si hi poses menors, hi ha normes més estrictes);
-   - seguretat de les dades: es recullen correu, nom, foto, contingut de l'usuari i activitat a l'app; van xifrades (https); no es comparteixen amb tercers; es poden esborrar (l'adreça de com fer-ho);
+   - seguretat de les dades: es recullen correu, nom, foto, contingut de l'usuari i activitat a l'app; van xifrades (https); no es comparteixen amb tercers; es poden esborrar (`https://reheated-nachos.microones.cat/app/privacitat#elimina`);
    - **alarmes exactes** (`USE_EXACT_ALARM`): declara que l'app és un temporitzador i que ha de sonar a l'hora justa.
 7. **Fitxa**: descripció curta (80 caràcters) i llarga, icona de 512 × 512 (`public/icona-512.png`), una imatge de 1024 × 500 (s'ha de fer) i de 2 a 8 captures del mòbil.
 8. **Prova tancada**: amb un compte personal nou, Google exigeix **12 persones apuntades durant 14 dies seguits** abans de deixar publicar per a tothom. Crea la prova, afegeix-hi els correus de Google i envia'ls l'enllaç. Val més apuntar-ne 15 o més, per si algú se'n va.

@@ -314,10 +314,7 @@ async function adminApi(req: Request, path: string): Promise<Response> {
     if (target.email === DEMO_EMAIL) return json({ error: "El compte demo està protegit" }, 403);
     if (action === "reset" && target.email.endsWith("@" + DELETED_EMAIL_DOMAIN)) return json({ error: "Aquest compte està eliminat" }, 400);
     if (action === "reset") return json({ password: await resetPassword(id) });
-    // deletes the user; sessions, accounts and timers go with it (ON DELETE CASCADE)
-    const ctx = await auth.$context;
-    await ctx.internalAdapter.deleteUserSessions(id);
-    await ctx.internalAdapter.deleteUser(id);
+    deleteAccount(id);
     return json({ ok: true });
   }
   return json({ error: "No trobat" }, 404);
@@ -358,11 +355,12 @@ async function passwordApi(req: Request): Promise<Response> {
   return res;
 }
 
-// ---- deleting your own account (soft delete) ----
-// The data stays (timers, settings), still under the same user id, but the email is replaced by
-// eliminat-<id>@eliminat.invalid, so the real email is never linked to it again. Everything that
-// lets anybody sign in or find the account goes: sessions, the password, friends, friend requests
-// (sent, and received at that email), the photo and the timer that was running.
+// ---- deleting an account (one's own, or from the admin panel): nothing that says whose it was is left ----
+// Almost everything goes with the user (ON DELETE CASCADE). The rest: the friend requests sent to their
+// address, the addresses they had before, and the log of emails, which stays (the daily limit counts them)
+// without the address. An old address may be somebody else's by now: theirs isn't touched.
+// (Until December 2026 deleting one's own account kept the dishes under eliminat-<id>@eliminat.invalid, noted
+// in deleted_user. Those accounts can be deleted for good from the admin panel.)
 db.exec(`
   CREATE TABLE IF NOT EXISTS deleted_user (
     userId    TEXT    PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
@@ -370,19 +368,20 @@ db.exec(`
   );
 `);
 export const DELETED_EMAIL_DOMAIN = "eliminat.invalid";
-const softDelete = db.transaction((id: string, oldEmail: string, now: number) => {
-  db.query("DELETE FROM friend_request WHERE fromId = ? OR toEmail = ?").run(id, oldEmail);
-  db.query("DELETE FROM friendship WHERE userA = ? OR userB = ?").run(id, id);
-  db.query("DELETE FROM avatar WHERE userId = ?").run(id);
-  db.query("DELETE FROM recipe WHERE userId = ?").run(id);
-  endSeries(id, now);
-  db.query("DELETE FROM timer WHERE userId = ? AND endedAt IS NULL").run(id);
-  tidySessions(id);
+export const deleteAccount = db.transaction((id: string) => {
+  const emails = db.query<{ email: string }, [string]>(
+    `SELECT lower(email) AS email FROM user WHERE id = ?1 UNION SELECT oldEmail FROM email_change WHERE userId = ?1 UNION SELECT newEmail FROM email_change WHERE userId = ?1`).all(id);
+  for (const { email } of emails) {
+    if (emailTaken.get(email, id)) continue;
+    db.query("DELETE FROM friend_request WHERE toEmail = ?").run(email);
+    db.query("UPDATE mail_log SET toEmail = '', ip = '' WHERE toEmail = ?").run(email);
+  }
+  db.query("DELETE FROM email_change WHERE userId = ?").run(id);
+  db.query("UPDATE friend_request SET viaId = NULL WHERE viaId = ?").run(id);
+  db.query("DELETE FROM verification WHERE value = ?").run(id);
   db.query("DELETE FROM session WHERE userId = ?").run(id);
   db.query("DELETE FROM account WHERE userId = ?").run(id);
-  db.query("UPDATE user SET email = ?, name = 'compte eliminat', isAdmin = 0, updatedAt = ? WHERE id = ?")
-    .run(`eliminat-${id}@${DELETED_EMAIL_DOMAIN}`, new Date(now).toISOString(), id);
-  db.query("INSERT OR REPLACE INTO deleted_user (userId, deletedAt) VALUES (?, ?)").run(id, now);
+  db.query("DELETE FROM user WHERE id = ?").run(id);
 });
 
 // ---- favourite recipes: a dish with everything needed to start it again (label; blocks and break; minutes) ----
@@ -454,7 +453,7 @@ async function deleteAccountApi(req: Request): Promise<Response> {
   const ctx = await auth.$context;
   const hash = (await ctx.internalAdapter.findAccounts(u.id)).find((a) => a.providerId === "credential")?.password;
   if (!hash || !(await ctx.password.verify({ hash, password }))) return json({ error: "La contrasenya no és correcta." }, 400);
-  softDelete(u.id, u.email, Date.now());
+  deleteAccount(u.id);
   // the session cookie is now worthless; clear it in the browser too
   const res = json({ ok: true });
   // (over https Better Auth uses the __Secure- name, which can only be cleared with Secure)
@@ -782,6 +781,15 @@ async function guardEmail(req: Request, path: string): Promise<Response | null> 
 
 const page = Bun.file(new URL("./public/index.html", import.meta.url));
 
+// ---- the privacy page (public): who answers for the app comes from .env, so that it isn't in the repository ----
+const escapeHtml = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+async function privacyPage(): Promise<Response> {
+  const html = await Bun.file(new URL("./public/privacitat.html", import.meta.url)).text();
+  const who = [process.env.RESPONSABLE, process.env.CONTACTE].filter((x) => !!x).map((x) => escapeHtml(x!)).join(", ");
+  return new Response(html.replace("@CONTACTE@", () => who || "Qui administra reheated nachos."), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+}
+if (!process.env.CONTACTE) console.warn("privacitat: falta CONTACTE a .env (el correu de contacte)");
+
 Bun.serve({
   port: PORT,
   hostname: process.env.HOST ?? "127.0.0.1",
@@ -797,6 +805,7 @@ Bun.serve({
       if (blocked) return blocked;
       return auth.handler(withClientIp(req));
     }
+    if (path === "/privacitat") return privacyPage();
     if (path === "/demo" || path === "/demo/") return demoSignIn(req);
     if (path.startsWith("/api/admin/")) return adminApi(req, path);
     if (path.startsWith("/api/timers") || path.startsWith("/api/sessions/")) return timersApi(req, path);
