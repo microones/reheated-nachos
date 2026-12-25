@@ -229,7 +229,6 @@
 				border: 1px solid var(--text);
 			}
 			#menjars li { cursor: pointer; }
-			#menjars .mena { margin-left: auto; color: var(--gris-fosc); font-size: 0.85em; }
 			#menjars li:hover, #menjars li[aria-selected="true"] { background: var(--gris-fons); }
 			button.quadrat svg { width: 14px; height: 14px; display: block; }
 			#vista-estadistiques h2, #vista-amics h2, #vista-configuracio h2 {
@@ -966,6 +965,11 @@
 					</p>
 				</div>
 			</form>
+			<!-- el gat tutorial: el primer cop que es tria un plat que no s'ha escalfat mai, explica com va -->
+			<div class="gat-tutorial" id="gat-mode" role="status" hidden>
+				<p class="diu-gat"><strong>actually!</strong> <span></span></p>
+				<img src="gat-actually.png" alt="" width="96" height="96">
+			</div>
 			<!-- els plats preferits: s'obre amb l'estrella, o prement el microones -->
 			<dialog id="preferits" aria-labelledby="titol-preferits">
 				<p class="cap-preferits"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="square" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg><strong id="titol-preferits">plats preferits</strong><button type="button" class="icona" id="tanca-preferits" title="tanca" aria-label="tanca"></button></p>
@@ -2069,9 +2073,9 @@
 			// El tomàquet va per blocs (pomodoro; al servidor el plat es diu així). Les crispetes, amb un temporitzador:
 			// al microones, la bossa s'unfla (etapes: al principi, als 5 minuts i quan se n'ha fet el 66 %)
 			const MENJARS = [
-				{ id: "natxos", nom: "natxos", mena: "cronòmetre", icona: "natxos.png", color: "natxos-color.png?v=5", colorFosc: "natxos-color-fosc.png", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
-				{ id: "pomodoro", nom: "tomàquet", mena: "pomodoro", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
-				{ id: "crispetes", nom: "crispetes", mena: "temporitzador", icona: "crispetes.png", color: "crispetes-color.png", colorFosc: "crispetes-color-fosc.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
+				{ id: "natxos", nom: "natxos", gat: "els natxos són un cronòmetre: compten el temps fins que els atures.", icona: "natxos.png", color: "natxos-color.png?v=5", colorFosc: "natxos-color-fosc.png", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
+				{ id: "pomodoro", nom: "tomàquet", gat: "el tomàquet és un pomodoro: blocs de feina amb descansos entremig.", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
+				{ id: "crispetes", nom: "crispetes", gat: "les crispetes són un temporitzador: tria els minuts i el rellotge anirà enrere.", icona: "crispetes.png", color: "crispetes-color.png", colorFosc: "crispetes-color-fosc.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
 					etapes: ["microones-reheating-crispetes-1.webp?v=2", "microones-reheating-crispetes-2.webp?v=2", "microones-reheating-crispetes-3.webp?v=2"] },
 			];
 			// totes les imatges del microones escalfant (les del tema es pinten totes d'un cop)
@@ -2121,16 +2125,27 @@
 				if (recorda) localStorage.setItem("menjar", menjar);
 				const m = menjarDe(menjar);
 				mostraConfigPomodoro();
+				if ($("gat-mode").dataset.plat !== menjar || enMarxa || pomodoro) $("gat-mode").hidden = true;
 				// mentre s'escalfa (o en el descans del pomodoro), el plat triat surt en blanc i negre: el color ja és al microones
 				$("menjar").querySelector("img").src = enMarxa || pomodoro ? m.icona : iconaSelector(m);
 				$("menjar").querySelector("span").textContent = m.nom;
 				$("menjars").replaceChildren(...MENJARS.map((x) => {
-					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom, el("span", { className: "mena" }, x.mena));
-					li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); };
+					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom);
+					li.onclick = () => { triaMenjar(x.id, true); gatMode(); tancaMenjars(); $("menjar").focus(); };
 					return li;
 				}));
 				pintaPreferit();
 				pintaRellotgeParat();
+			}
+			// el gat explica el plat triat, un sol cop a cada dispositiu i només si no s'ha escalfat mai. Es queda fins que
+			// es comença o es tria un altre plat (triaMenjar l'amaga)
+			function gatMode() {
+				const clau = "tutorial-mode-" + menjar;
+				if (desbloquejats.has(menjar) || localStorage.getItem(clau)) return;
+				localStorage.setItem(clau, "1");
+				$("gat-mode").dataset.plat = menjar;
+				$("gat-mode").querySelector("span").textContent = menjarDe(menjar).gat;
+				$("gat-mode").hidden = false;
 			}
 			// els números del pomodoro: els últims que s'han fet servir en aquest dispositiu (si no, 4 de 25 amb 5 de descans)
 			const POMO_CAMPS = [["pomo-blocs", "blocks", 4], ["pomo-minuts", "minutes", 25], ["pomo-descans", "breakMinutes", 5]];
