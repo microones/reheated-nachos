@@ -35,7 +35,7 @@
 			}
 			html { background: var(--fons); color: var(--text); }
 			/* els dibuixos de línia negra (el microones, les icones dels plats per triar) es veuen en blanc; els de color, no */
-			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"], :root.fosc img[src^="gat-actually.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
 			/* (screen: el negre que surt del fons blanc invertit pren el color del fons, i no fa requadre) */
 			body {
 				max-width: 680px;
@@ -252,8 +252,12 @@
 			#tria-grafiques label input { margin: 0; }
 			#tria-grafiques svg { width: 24px; height: 24px; flex: none; }
 			/* el gat tutorial: el que diu, en una caixa amb la punta cap avall, cap al que explica */
-			.diu-gat { position: relative; width: fit-content; max-width: 22em; margin: 0.6em auto 1em; padding: 0.5em 0.9em; border: 1px solid var(--text); text-align: center; }
-			.diu-gat[hidden] { display: none; }
+			.diu-gat { position: relative; width: fit-content; max-width: 22em; margin: 0 auto 0.5em; padding: 0.5em 0.9em; border: 1px solid var(--text); text-align: center; }
+			/* el gat tutorial: la bafarada i, a sota, el dibuix */
+			.gat-tutorial { margin: 0.6em auto 1em; padding: 0 0.9em; text-align: center; }
+			.gat-tutorial[hidden] { display: none; }
+			.gat-tutorial img { display: block; margin: 0 auto; }
+			#preferits .gat-tutorial { margin: 0; padding: 0.9em 0.9em 0.4em; border-top: 1px solid var(--gris-clar); }
 			.diu-gat::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: var(--fons); border: solid var(--text); border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg); }
 			.pestanyes button { flex: 1; padding: 0.3em 0.4em; }
 			.pestanyes button + button { border-left: 0; }
@@ -962,6 +966,11 @@
 			<dialog id="preferits" aria-labelledby="titol-preferits">
 				<p class="cap-preferits"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="square" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg><strong id="titol-preferits">plats preferits</strong><button type="button" class="icona" id="tanca-preferits" title="tanca" aria-label="tanca"></button></p>
 				<ul id="receptes"></ul>
+				<!-- el gat tutorial: només el primer cop que es desa un preferit -->
+				<div class="gat-tutorial" id="gat-preferits" role="status" hidden>
+					<p class="diu-gat"><strong>actually!</strong> aquí es desen els teus plats preferits. clica'n un per tornar-lo a escalfar.</p>
+					<img src="gat-actually.png" alt="" width="96" height="96">
+				</div>
 			</dialog>
 
 			<!-- l'últim plat acabat, més vistós que les files de la llista: amb el dibuix del plat i dins d'una caixa -->
@@ -1196,8 +1205,11 @@
 			</div>
 			<input type="file" id="tria-foto" accept="image/*" hidden>
 			<h3 id="titol-grafiques">estadístiques que es veuen</h3>
-			<!-- el gat tutorial (quan hi hagi el dibuix, aquí): només si s'hi arriba amb "més estadístiques" -->
-			<p class="diu-gat" id="gat-grafiques" role="status" hidden><strong>actually!</strong> aquí pots afegir més tipus d'estadístiques.</p>
+			<!-- el gat tutorial: només si s'hi arriba amb "més estadístiques" -->
+			<div class="gat-tutorial" id="gat-grafiques" role="status" hidden>
+				<p class="diu-gat"><strong>actually!</strong> aquí pots afegir més tipus d'estadístiques.</p>
+				<img src="gat-actually.png" alt="" width="96" height="96">
+			</div>
 			<div class="opcions" id="tria-grafiques"></div>
 			<h3>què veuen els teus amics</h3>
 			<div class="opcions">
@@ -3746,6 +3758,7 @@
 			$("microones").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("microones").click(); } };
 			$("tanca-preferits").innerHTML = NO;
 			$("tanca-preferits").onclick = () => $("preferits").close();
+			$("preferits").addEventListener("close", () => { $("gat-preferits").hidden = true; });
 			// tocar fora del pop-up (el fons és el mateix <dialog>) el tanca
 			$("preferits").onclick = (e) => { if (e.target === $("preferits")) $("preferits").close(); };
 			$("boto-preferit").onclick = () => { const r = preferitActual(); if (r) treuRecepta(r); else desaRecepta(); };
@@ -3766,7 +3779,8 @@
 					receptes = await api("api/recipes", { food: r.food, label: r.label,
 						...(r.food === "pomodoro" ? { pomodoro: { blocks: r.blocks, minutes: r.minutes, breakMinutes: r.breakMinutes } } : {}),
 						...(r.food === "crispetes" ? { minutes: r.minutes } : {}) });
-					if (localStorage.getItem("pista-preferits") === null) localStorage.setItem("pista-preferits", "1");
+					// el primer de tots: el gat explica què són (fins que es tanca el pop-up)
+					if (localStorage.getItem("pista-preferits") === null) { localStorage.setItem("pista-preferits", "1"); $("gat-preferits").hidden = false; }
 					pintaReceptes();
 					obrePreferits();
 				} catch (err) { error(err.message); }

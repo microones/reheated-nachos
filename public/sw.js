@@ -8,7 +8,7 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 const COPIA = "app";
 const FITXERS = ["./", "fora-linia.js", "manifest.webmanifest", "so-ding.mp3", "so-acabat.mp3", "favicon.png", "favicon.ico", "icona-192.png",
 	"fum.svg", "natxo.svg", "icona.svg", "natxos.png", "natxos-color.png", "natxos-color-fosc.png", "tomaquet.png", "tomaquet-color.png",
-	"crispetes.png", "crispetes-color.png", "crispetes-color-fosc.png", "microones-a-ma-bw-1.webp", "microones-reheating-nachos-a-ma-bw-1.webp",
+	"crispetes.png", "crispetes-color.png", "crispetes-color-fosc.png", "gat-actually.png", "microones-a-ma-bw-1.webp", "microones-reheating-nachos-a-ma-bw-1.webp",
 	"microones-reheating-pomodoro-a-ma-bw-1.webp", "microones-reheating-crispetes-1.webp", "microones-reheating-crispetes-2.webp", "microones-reheating-crispetes-3.webp"];
 async function desaFitxers() {
 	const copia = await caches.open(COPIA);
