@@ -1123,7 +1123,7 @@
 				<p id="entre-tots" hidden></p>
 				<!-- qui escalfa ara mateix, a dalt de tot -->
 				<div id="ara-mateix" hidden>
-					<h3><span class="en-directe" aria-hidden="true"></span>ara mateix</h3>
+					<h3><span class="en-directe" id="directe-amics" aria-hidden="true"></span>ara mateix</h3>
 					<ul class="llista-amics" id="llista-vius"></ul>
 				</div>
 				<!-- els que han escalfat alguna cosa els darrers 8 dies (i no escalfen ara) -->
@@ -3818,6 +3818,8 @@
 			let obert = null;          // perfil obert: { id, name, email, shareStats, shareLabels, live, timers }
 			const esDemo = () => soc && soc.email === "demo@microones.cat";
 
+			// si un amic escalfa ara mateix (en pausa no és escalfar: ni fum, ni compta)
+			const escalfa = (f) => !!f.live && !f.live.pausedAt;
 			// temps que porta escalfant (sense les pauses)
 			const tempsViu = (l) => (l.pausedAt ?? Date.now()) - l.startedAt - l.pausedMs;
 			const nomMenjar = (id) => (MENJARS.find((m) => m.id === id) || { nom: id }).nom;
@@ -3879,10 +3881,10 @@
 				const img = f.avatar
 					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(f.id) + "?v=" + f.avatar, alt: "", width: mida, height: mida })
 					: inicialDe(f.id, nomDe(f), mida);
-				const quadre = el("span", { className: "amb-foto" }, img, ...(f.live ? [imgFum()] : []));
+				const quadre = el("span", { className: "amb-foto" }, img, ...(escalfa(f) ? [imgFum()] : []));
 				const estat = f.live ? estatViu(f.live) : el("span", { className: "gris" }, f.weekMs ? hm(f.weekMs) + " aquesta setmana" : "");
 				estat.classList.add("estat");
-				return el("li", { className: f.live ? "escalfant" : "" }, quadre, el("span", { className: "qui" },
+				return el("li", { className: escalfa(f) ? "escalfant" : "" }, quadre, el("span", { className: "qui" },
 					el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(f.id) }, nomDe(f)),
 					estat,
 					...(ambCorreu && f.email ? [el("span", { className: "correu gris" }, f.email)] : [])));
@@ -3892,9 +3894,11 @@
 				if (!amics) return;
 				if (amicObert) return obrePerfil(amicObert);
 				// a la caixeta de la principal, quants escalfen ara, perquè vingui de gust entrar-hi
-				const vius = amics.friends.filter((f) => f.live);
-				$("viu-amics").hidden = vius.length === 0;
-				$("n-vius").textContent = vius.length + " escalfant";
+				// (els que tenen el plat en pausa no hi compten: només surten a "ara mateix", després dels que escalfen)
+				const escalfen = amics.friends.filter(escalfa);
+				const vius = [...escalfen, ...amics.friends.filter((f) => f.live && !escalfa(f))];
+				$("viu-amics").hidden = escalfen.length === 0;
+				$("n-vius").textContent = escalfen.length + " escalfant";
 				if (apartat !== "amics") return;
 
 				// sol·licituds rebudes
@@ -3916,8 +3920,9 @@
 				$("entre-tots").hidden = amics.friends.length === 0 || meu + dels === 0;
 				$("entre-tots").replaceChildren("aquesta setmana, entre tots heu escalfat ", el("strong", {}, hm(meu + dels)));
 
-				// qui està escalfant ara mateix
+				// qui està escalfant ara mateix i, al final, qui ho té en pausa (si hi són tots, sense el quadret que batega)
 				$("ara-mateix").hidden = vius.length === 0;
+				$("directe-amics").hidden = escalfen.length === 0;
 				$("llista-vius").replaceChildren(...vius.map((f) => filaAmic(f, false)));
 
 				// actius recentment: han escalfat alguna cosa els darrers 8 dies (els que escalfen ara ja surten a dalt)
@@ -4074,9 +4079,9 @@
 				obert.live = f.live;
 				$("estat-amic").replaceChildren(...(f.live ? [estatViu(f.live)] : []));
 				// foto gran, amb el fum si escalfa ara mateix (sense foto, el fum va al costat de l'estat)
-				const gran = f.avatar && foto(f.id, f.avatar, 88, !!f.live);
+				const gran = f.avatar && foto(f.id, f.avatar, 88, escalfa(f));
 				$("foto-perfil").replaceChildren(...(gran ? [gran] : []));
-				if (f.live && !f.avatar) $("estat-amic").prepend(foto(f.id, null, 0, true), " ");
+				if (escalfa(f) && !f.avatar) $("estat-amic").prepend(foto(f.id, null, 0, true), " ");
 				// demana confirmació, i la pregunta es queda fins que es contesta (la llista es refresca sola cada 20 s)
 				$("deixa-amic").classList.toggle("confirmant", confirmantDeixar === id);
 				$("deixa-amic").replaceChildren(...(confirmantDeixar === id

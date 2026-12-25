@@ -214,7 +214,7 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 
 // ---- admin panel API: only for users with isAdmin ----
 // per user: finished dishes (a pomodoro session is one) and their time (total and last 7 days), last dish, whether they are heating one
-// now, friends, and when they last used the app. Never comments, ratings or labels
+// now (paused doesn't count), friends, and when they last used the app. Never comments, ratings or labels
 type AdminUser = {
   id: string; email: string; name: string; createdAt: string; isAdmin: number; mustChangePassword: number;
   plats: number; totalMs: number; weekMs: number; lastAt: number | null; running: number; amics: number; lastSeen: string | null;
@@ -226,7 +226,7 @@ const listUsers = db.query<AdminUser, [number]>(`
          COALESCE(SUM(t.endedAt - t.startedAt), 0) AS totalMs,
          COALESCE(SUM(CASE WHEN t.startedAt >= ?1 THEN t.endedAt - t.startedAt END), 0) AS weekMs,
          MAX(t.startedAt) AS lastAt,
-         (SELECT COUNT(*) FROM timer r WHERE r.userId = u.id AND r.endedAt IS NULL) AS running,
+         (SELECT COUNT(*) FROM timer r WHERE r.userId = u.id AND r.endedAt IS NULL AND r.pausedAt IS NULL) AS running,
          (SELECT COUNT(*) FROM friendship f WHERE f.userA = u.id OR f.userB = u.id) AS amics,
          (SELECT MAX(s.updatedAt) FROM session s WHERE s.userId = u.id) AS lastSeen,
          (SELECT a.updatedAt FROM avatar a WHERE a.userId = u.id) AS avatar
