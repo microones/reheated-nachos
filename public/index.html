@@ -316,18 +316,22 @@
 			.fila-menjar .desplegable { flex: 1; min-width: 0; margin: 0; }
 			#boto-preferit svg { width: 14px; height: 14px; }
 			@media (max-width: 600px) { #boto-preferit { padding: 0 0.8em; } }
-			#boto-preferit[aria-pressed="true"] { color: var(--tema); }
+			#boto-preferit.es-preferit { color: var(--tema); }
 			#boto-preferit[hidden] { display: none; }
 			.cap-preferits > svg { width: 20px; height: 20px; margin: 0 2px; flex: none; }
 			.lloc-microones { position: relative; width: 280px; max-width: 100%; margin: 0 auto; }
 			#microones.amb-preferits { cursor: pointer; }
-			/* escrit a dins del microones, al fons (la mida va amb la del dibuix, no amb la de la lletra) */
-			#pista-preferits { position: absolute; left: 15%; top: 22%; width: 41%; height: 46%; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1.3; pointer-events: none; }
-			#pista-preferits[hidden] { display: none; }
 			#preferits { width: 24em; max-width: calc(100vw - 2.4em); max-height: 80vh; box-sizing: border-box; padding: 0; border: 1px solid var(--text); border-radius: 0; background: var(--fons); color: var(--text); overflow-y: auto; }
 			#preferits::backdrop { background: rgb(0 0 0 / 0.45); }
 			.cap-preferits { position: sticky; top: 0; display: flex; align-items: center; gap: 0.5em; margin: 0; padding: 0.4em 0.6em; background: var(--fons); border-bottom: 1px solid var(--text); }
 			.cap-preferits button { margin-left: auto; padding: 0.3em; }
+			.fila-afegeix { margin: 0; padding: 0.6em; }
+			#afegeix-preferit { width: 100%; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.2em 0.45em; }
+			#afegeix-preferit img { width: 24px; height: 24px; flex: none; }
+			#afegeix-preferit .nom-recepta { min-width: 0; overflow-wrap: anywhere; }
+			#afegeix-preferit .detall-recepta { display: inline-flex; align-items: center; gap: 0.35em; font-size: 0.85em; }
+			#afegeix-preferit:disabled { color: var(--gris); border-color: var(--gris-mig); background: var(--fons); cursor: default; }
+			#receptes:not(:empty) { border-top: 1px solid var(--gris-clar); }
 			.descans-recepta svg { width: 1.15em; height: 1.15em; display: block; }
 			#receptes { list-style: none; padding: 0; margin: 0; text-align: left; background: var(--fons); }
 			#receptes li { display: flex; align-items: center; gap: 0.5em; padding: 0.35em 0.6em; cursor: pointer; }
@@ -918,7 +922,6 @@
 			<!-- prement el microones (si no s'escalfa res i n'hi ha algun) s'obren els plats preferits -->
 			<div class="lloc-microones">
 				<img id="microones" src="microones-a-ma-bw-1.webp?v=2" alt="Un microones buit dibuixat a mà" width="1400" height="881">
-				<p id="pista-preferits" role="status" hidden>prem sobre el microones per veure els teus plats preferits</p>
 			</div>
 			<div id="rellotge">00:00:00</div>
 			<!-- pomodoro en marxa: quin bloc és, o el descans -->
@@ -947,7 +950,7 @@
 						<ul id="menjars" role="listbox" hidden></ul>
 					</div>
 					<!-- l'estrella desa el que hi ha triat a "plats preferits" (plena: ja hi és, i el treu) -->
-					<button type="button" id="boto-preferit" class="quadrat" aria-pressed="false" hidden></button>
+					<button type="button" id="boto-preferit" class="quadrat" aria-haspopup="dialog" hidden></button>
 					</div>
 					<!-- crispetes: el temporitzador, de quants minuts -->
 					<p id="crispetes-config" class="config-plat" hidden>
@@ -962,13 +965,15 @@
 					</p>
 				</div>
 			</form>
-			<!-- els plats preferits: s'obre en afegir-n'hi un amb l'estrella, o prement el microones -->
+			<!-- els plats preferits: s'obre amb l'estrella, o prement el microones -->
 			<dialog id="preferits" aria-labelledby="titol-preferits">
 				<p class="cap-preferits"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="square" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg><strong id="titol-preferits">plats preferits</strong><button type="button" class="icona" id="tanca-preferits" title="tanca" aria-label="tanca"></button></p>
+				<!-- desa el que hi ha triat ara a la pantalla d'inici -->
+				<p class="fila-afegeix"><button type="button" id="afegeix-preferit"></button></p>
 				<ul id="receptes"></ul>
-				<!-- el gat tutorial: només el primer cop que es desa un preferit -->
+				<!-- el gat tutorial: mentre no hi ha cap preferit -->
 				<div class="gat-tutorial" id="gat-preferits" role="status" hidden>
-					<p class="diu-gat"><strong>actually!</strong> aquí es desen els teus plats preferits. clica'n un per tornar-lo a escalfar.</p>
+					<p class="diu-gat"><strong>actually!</strong> desa aquí el plat que tens triat i el podràs tornar a escalfar quan vulguis.</p>
 					<img src="gat-actually.png" alt="" width="96" height="96">
 				</div>
 			</dialog>
@@ -1205,7 +1210,7 @@
 			</div>
 			<input type="file" id="tria-foto" accept="image/*" hidden>
 			<h3 id="titol-grafiques">estadístiques que es veuen</h3>
-			<!-- el gat tutorial: només si s'hi arriba amb "més estadístiques" -->
+			<!-- el gat tutorial: només el primer cop que s'hi arriba amb "més estadístiques" -->
 			<div class="gat-tutorial" id="gat-grafiques" role="status" hidden>
 				<p class="diu-gat"><strong>actually!</strong> aquí pots afegir més tipus d'estadístiques.</p>
 				<img src="gat-actually.png" alt="" width="96" height="96">
@@ -3702,8 +3707,8 @@
 				} catch (err) { error(err.message); await carrega().catch(() => {}); }
 			};
 
-			// ---- plats preferits (receptes): el plat, l'etiqueta i els números. L'estrella del costat del selector hi desa el que hi ha
-			// triat i obre el pop-up, perquè es vegi on ha anat a parar; triar-ne un el posa a punt per començar
+			// ---- plats preferits (receptes): el plat, l'etiqueta i els números. L'estrella del costat del selector obre
+			// el pop-up, i el botó de dins hi desa el que hi ha triat; triar-ne un el posa a punt per començar
 			let receptes = [];
 			const detallRecepta = (r) => r.food === "pomodoro" ? [r.blocks + " × " + r.minutes + " min", ...(r.breakMinutes ? [el("span", { className: "descans-recepta", title: "descans", innerHTML: DESCANS }), r.breakMinutes + " min"] : [])]
 				: r.food === "crispetes" ? [r.minutes + " min"] : [];
@@ -3736,32 +3741,35 @@
 				b.hidden = esDemo();
 				b.disabled = actiu;
 				b.innerHTML = ja ? ESTRELLA_PLENA : ESTRELLA;
-				b.ariaPressed = String(ja);
-				b.title = b.ariaLabel = ja ? "treu-lo dels preferits" : "afegeix-lo als preferits";
+				b.classList.toggle("es-preferit", ja);   // plena: el que hi ha triat ja és un preferit
+				b.title = b.ariaLabel = "plats preferits";
+				pintaAfegeix(ja);
+				$("gat-preferits").hidden = receptes.length > 0;
 				const obrible = !actiu && !esDemo() && receptes.length > 0, m = $("microones");
 				m.classList.toggle("amb-preferits", obrible);
 				m.tabIndex = obrible ? 0 : -1;
 				m.title = obrible ? "plats preferits" : "";
-				// hi ha escrit com veure'ls des del primer que es desa fins que es prem el microones,
-				// i un altre cop si fa més de 30 dies que no es prem (es desa quan s'ha premut; "1" = encara mai)
-				const premut = localStorage.getItem("pista-preferits");
-				$("pista-preferits").hidden = !obrible || premut === null || Date.now() - Number(premut) < 30 * 24 * 60 * 60 * 1000;
-				if (!obrible) $("preferits").close();
+				if (actiu || esDemo()) $("preferits").close();
+			}
+			// el botó de dins del pop-up diu què s'hi desarà
+			function pintaAfegeix(ja) {
+				const b = $("afegeix-preferit"), a = receptaActual(), m = menjarDe(a.food);
+				b.disabled = ja;
+				b.replaceChildren(...(ja ? ["el plat triat ja és als preferits"]
+					: ["+ afegeix", el("img", { src: iconaSelector(m), alt: "" }), el("span", { className: "nom-recepta" }, a.label || m.nom), el("span", { className: "detall-recepta" }, ...detallRecepta(a))]));
 			}
 			function obrePreferits() { if (!$("preferits").open) $("preferits").showModal(); }
 			$("microones").onclick = () => {
 				if (!$("microones").classList.contains("amb-preferits")) return;
-				localStorage.setItem("pista-preferits", String(Date.now()));
-				pintaPreferit();
 				obrePreferits();
 			};
 			$("microones").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("microones").click(); } };
 			$("tanca-preferits").innerHTML = NO;
 			$("tanca-preferits").onclick = () => $("preferits").close();
-			$("preferits").addEventListener("close", () => { $("gat-preferits").hidden = true; });
 			// tocar fora del pop-up (el fons és el mateix <dialog>) el tanca
 			$("preferits").onclick = (e) => { if (e.target === $("preferits")) $("preferits").close(); };
-			$("boto-preferit").onclick = () => { const r = preferitActual(); if (r) treuRecepta(r); else desaRecepta(); };
+			$("boto-preferit").onclick = () => { error(); pintaPreferit(); obrePreferits(); };
+			$("afegeix-preferit").onclick = desaRecepta;
 			$("form-crono").addEventListener("input", pintaPreferit);
 			// el que hi ha triat ara, com a recepta
 			function receptaActual() {
@@ -3772,18 +3780,16 @@
 			}
 			async function desaRecepta() {
 				error();
+				const falla = (msg) => { $("preferits").close(); error(msg); };   // (l'error surt a la pàgina, a sota del pop-up)
 				const r = receptaActual();
-				if (menjar === "pomodoro" && POMO_CAMPS.some(([id]) => !$(id).checkValidity() || $(id).value === "")) return error("Revisa els blocs del pomodoro.");
-				if (menjar === "crispetes" && (!$("crispetes-minuts").checkValidity() || $("crispetes-minuts").value === "")) return error("Revisa els minuts de les crispetes.");
+				if (menjar === "pomodoro" && POMO_CAMPS.some(([id]) => !$(id).checkValidity() || $(id).value === "")) return falla("Revisa els blocs del pomodoro.");
+				if (menjar === "crispetes" && (!$("crispetes-minuts").checkValidity() || $("crispetes-minuts").value === "")) return falla("Revisa els minuts de les crispetes.");
 				try {
 					receptes = await api("api/recipes", { food: r.food, label: r.label,
 						...(r.food === "pomodoro" ? { pomodoro: { blocks: r.blocks, minutes: r.minutes, breakMinutes: r.breakMinutes } } : {}),
 						...(r.food === "crispetes" ? { minutes: r.minutes } : {}) });
-					// el primer de tots: el gat explica què són (fins que es tanca el pop-up)
-					if (localStorage.getItem("pista-preferits") === null) { localStorage.setItem("pista-preferits", "1"); $("gat-preferits").hidden = false; }
 					pintaReceptes();
-					obrePreferits();
-				} catch (err) { error(err.message); }
+				} catch (err) { falla(err.message); }
 			}
 			function posaRecepta(r) {
 				triaMenjar(r.food, true);
@@ -4398,10 +4404,12 @@
 			async function carregaConfiguracio() {
 				$("notificacions").disabled = !potNotificar();
 				$("sense-notificacions").hidden = potNotificar();
-				// des de "més estadístiques": el gat explica on s'afegeixen (un sol cop: en recarregar ja no hi és)
-				$("gat-grafiques").hidden = location.hash !== "#grafiques";
+				// des de "més estadístiques": es va a l'apartat i, el primer cop, el gat explica on s'afegeixen
+				const aGrafiques = location.hash === "#grafiques";
+				$("gat-grafiques").hidden = !aGrafiques || localStorage.getItem("tutorial-grafiques") !== null;
+				if (aGrafiques) localStorage.setItem("tutorial-grafiques", "1");
 				if (location.hash) history.replaceState(null, "", location.pathname);
-				const alGat = () => { if (!$("gat-grafiques").hidden) $("titol-grafiques").scrollIntoView({ block: "center" }); };
+				const alGat = () => { if (aGrafiques) $("titol-grafiques").scrollIntoView({ block: "center" }); };
 				// de seguida, el que ja se sap; el que diu el servidor no trepitja res que s'hagi començat a canviar
 				if (!desat) { const c = await ForaLinia.llegeix("api/account/settings"); if (c && c.de === soc.id && !desat) posaDesat(c.dades); }
 				alGat();

@@ -13,6 +13,8 @@ Els `.svg` són els originals (escalen sense perdre qualitat); els `.png` són e
 | `crispetes-original.jpg` | el dibuix a mà del cubell de crispetes (foto) |
 | `crispetes-bosses-original.jpg` | les tres bosses de crispetes unflant-se, de dalt a baix (foto) |
 | `crispetes.py` | en fa les imatges del plat crispetes: el cubell en color (i la versió per al mode fosc, amb l'interior blanc) i en blanc i negre, i les tres bosses dins del microones |
+| `dibuixos.sh` | de la foto d'un dibuix a mà en fa un PNG transparent, en negre o amb el color de la tinta; en surt `public/gat-actually.png`, el gat del tutorial (cal ImageMagick) |
+| `flama.sh` | fa `public/flama.png` amb `dibuixos.sh`; hi completa la punta del mig, que a la foto surt tallada |
 | `natxos-color.py` | fa els natxos ja escalfats, en color (daurats, en un bol marró), a partir del seu microones escalfant |
 | `natxos-fosc.py` | fa `natxos-color-fosc.png`, els natxos per al mode fosc: el que queda dins del traç, blanc (com el paper) |
 | `fitxa-google-play.png` | la imatge de 1024 × 500 de la fitxa de Google Play: el logo i el microones escalfant natxos (la fa `fitxa-google-play.sh`) |
