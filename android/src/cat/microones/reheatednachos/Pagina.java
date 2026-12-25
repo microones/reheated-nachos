@@ -96,6 +96,7 @@ class Pagina {
 		NotificationManager nm = context.getSystemService(NotificationManager.class);
 		try {
 			JSONObject m = new JSONObject().put("tipus", "permisos").put("notificacions", nm.areNotificationsEnabled())
+				.put("alarmes", Avisos.potSerExacta(context))
 				.put("bateria", context.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(context.getPackageName()));
 			// (només si el mòbil en sap: si no, no es diu res)
 			if (Build.VERSION.SDK_INT >= 36 && Principal.ajustosDirecte(context).resolveActivity(context.getPackageManager()) != null) m.put("directe", nm.canPostPromotedNotifications());

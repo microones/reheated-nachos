@@ -139,6 +139,7 @@ public class Principal extends Activity implements Pagina.Escolta {
 	// ---- el que demana la pàgina ----
 	@Override public void demana(String que) {
 		if (que.equals("directe")) obreFora(ajustosDirecte(this));
+		if (que.equals("alarmes") && Build.VERSION.SDK_INT >= 31) obreFora(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", getPackageName(), null)));
 		if (que.equals("bateria")) obreFora(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
 		if (!que.equals("notificacions")) return;
 		SharedPreferences s = getSharedPreferences("app", MODE_PRIVATE);

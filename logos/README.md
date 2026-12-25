@@ -15,6 +15,7 @@ Els `.svg` són els originals (escalen sense perdre qualitat); els `.png` són e
 | `crispetes.py` | en fa les imatges del plat crispetes: el cubell en color (i la versió per al mode fosc, amb l'interior blanc) i en blanc i negre, i les tres bosses dins del microones |
 | `natxos-color.py` | fa els natxos ja escalfats, en color (daurats, en un bol marró), a partir del seu microones escalfant |
 | `natxos-fosc.py` | fa `natxos-color-fosc.png`, els natxos per al mode fosc: el que queda dins del traç, blanc (com el paper) |
+| `fitxa-google-play.png` | la imatge de 1024 × 500 de la fitxa de Google Play: el logo i el microones escalfant natxos (la fa `fitxa-google-play.sh`) |
 
 Cada logo té una versió amb transparència i una `-fons-blanc`.
 

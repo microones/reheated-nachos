@@ -8,9 +8,9 @@
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<!-- notificacions en directe (Android 16) -->
 	<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
-	<!-- que soni a l'hora justa: és un temporitzador -->
-	<uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+	<!-- que soni a l'hora justa. A partir d'Android 14 l'ha de donar l'usuari (configuració de l'app); sense, pot sonar tard.
+	     USE_EXACT_ALARM no: Google Play només el deixa als despertadors i calendaris -->
+	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 	<!-- tornar a mostrar el plat en marxa després de reiniciar el mòbil -->
 	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 	<queries>

@@ -120,12 +120,15 @@ class Avisos {
 		gestor(c).createNotificationChannel(k);
 	}
 
+	/** Si l'usuari deixa posar alarmes a l'hora justa (a partir d'Android 14, per defecte no). */
+	static boolean potSerExacta(Context c) { return Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager.class).canScheduleExactAlarms(); }
+
 	private static void programa(Context c, long quan, boolean sona) {
 		AlarmManager a = c.getSystemService(AlarmManager.class);
 		PendingIntent p = Receptor.intent(c, "fase", "", null);
 		a.cancel(p);
 		if (quan <= 0) return;
-		boolean exactes = Build.VERSION.SDK_INT < 31 || a.canScheduleExactAlarms();
+		boolean exactes = potSerExacta(c);
 		// setAlarmClock: l'única que el sistema no endarrereix mai, ni amb la pantalla apagada fa estona
 		if (sona && exactes) a.setAlarmClock(new AlarmManager.AlarmClockInfo(quan, PendingIntent.getActivity(c, 0, new Intent(c, Principal.class), PendingIntent.FLAG_IMMUTABLE)), p);
 		else a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quan, p);

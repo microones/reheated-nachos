@@ -97,8 +97,8 @@ Google demana una pàgina de privacitat i una adreça que expliqui com eliminar 
    - accés: cal compte, així que has de donar a qui ho revisa un compte de prova (creat a posta, no el teu ni el demo, que entra sense contrasenya);
    - anuncis: no; públic: 13 anys o més (si hi poses menors, hi ha normes més estrictes);
    - seguretat de les dades: es recullen correu, nom, foto, contingut de l'usuari i activitat a l'app; van xifrades (https); no es comparteixen amb tercers; es poden esborrar (`https://reheated-nachos.microones.cat/app/privacitat#elimina`);
-   - **alarmes exactes** (`USE_EXACT_ALARM`): declara que l'app és un temporitzador i que ha de sonar a l'hora justa.
-7. **Fitxa**: descripció curta (80 caràcters) i llarga, icona de 512 × 512 (`public/icona-512.png`), una imatge de 1024 × 500 i de 2 a 8 captures del mòbil (el costat llarg, com a màxim 2,3 vegades el curt).
+   - **alarmes exactes**: l'app no fa servir `USE_EXACT_ALARM`, que Google només deixa als despertadors i calendaris, sinó `SCHEDULE_EXACT_ALARM`. A partir d'Android 14 ve desactivat i el dona l'usuari: configuració, "permet que soni a l'hora justa". Sense, amb l'app tancada, el so pot arribar uns minuts tard.
+7. **Fitxa**: categoria **Productivitat** (és un cronòmetre, no una app de menjar) i etiquetes de temporitzador, gestió del temps i estudi, segons les que ofereixi la llista; descripció breu i completa (ja escrites a [fitxa-google-play.md](fitxa-google-play.md)), icona de 512 × 512 (`public/icona-512.png`), una imatge de 1024 × 500 (`logos/fitxa-google-play.png`) i de 2 a 8 captures del mòbil (el costat llarg, com a màxim 2,3 vegades el curt).
 8. **Prova tancada**: amb un compte personal nou, Google exigeix **12 persones apuntades durant 14 dies seguits** abans de deixar publicar per a tothom. Crea la prova, afegeix-hi els correus de Google i envia'ls l'enllaç. Val més apuntar-ne 15 o més, per si algú se'n va.
 9. **Demana accés a producció**: unes preguntes sobre com ha anat la prova. Després, *Producció > Crea una versió*. La revisió pot trigar uns quants dies.
 

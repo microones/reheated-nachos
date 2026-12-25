@@ -2938,7 +2938,7 @@
 				enviaApp({ tipus: "demana", que: "notificacions" });
 			}
 			function pintaAjustosApp() {
-				const falten = !APP || !permisosApp.notificacions ? [] : [["directe", "permet les notificacions en directe"], ["bateria", "treu el límit de bateria"]].filter(([que]) => permisosApp[que] === false);
+				const falten = !APP || !permisosApp.notificacions ? [] : [["alarmes", "permet que soni a l'hora justa"], ["directe", "permet les notificacions en directe"], ["bateria", "treu el límit de bateria"]].filter(([que]) => permisosApp[que] === false);
 				$("ajustos-app").hidden = !falten.length;
 				$("ajustos-app").replaceChildren(...falten.flatMap(([que, text], i) => [...(i ? [" | "] : []), boto(text, () => enviaApp({ tipus: "demana", que }))]));
 			}

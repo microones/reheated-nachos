@@ -5,8 +5,8 @@
 #   android/compila.sh play    nachos.aab: el fitxer per pujar a Google Play (demana la contrasenya de la clau de pujada)
 set -euo pipefail
 # s'apuja cada cop que es puja una versió a Google Play (el número, sempre més gran que l'anterior)
-VERSIO=1
-NOM_VERSIO=1.0
+VERSIO=2
+NOM_VERSIO=1.0.1
 
 MENA=${1:-}
 cd "$(dirname "$0")"
