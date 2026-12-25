@@ -229,6 +229,7 @@
 				border: 1px solid var(--text);
 			}
 			#menjars li { cursor: pointer; }
+			#menjars .mena { margin-left: auto; color: var(--gris-fosc); font-size: 0.85em; }
 			#menjars li:hover, #menjars li[aria-selected="true"] { background: var(--gris-fons); }
 			button.quadrat svg { width: 14px; height: 14px; display: block; }
 			#vista-estadistiques h2, #vista-amics h2, #vista-configuracio h2 {
@@ -2068,9 +2069,9 @@
 			// El tomàquet va per blocs (pomodoro; al servidor el plat es diu així). Les crispetes, amb un temporitzador:
 			// al microones, la bossa s'unfla (etapes: al principi, als 5 minuts i quan se n'ha fet el 66 %)
 			const MENJARS = [
-				{ id: "natxos", nom: "natxos", icona: "natxos.png", color: "natxos-color.png?v=5", colorFosc: "natxos-color-fosc.png", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
-				{ id: "pomodoro", nom: "tomàquet", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
-				{ id: "crispetes", nom: "crispetes", icona: "crispetes.png", color: "crispetes-color.png", colorFosc: "crispetes-color-fosc.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
+				{ id: "natxos", nom: "natxos", mena: "cronòmetre", icona: "natxos.png", color: "natxos-color.png?v=5", colorFosc: "natxos-color-fosc.png", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
+				{ id: "pomodoro", nom: "tomàquet", mena: "pomodoro", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
+				{ id: "crispetes", nom: "crispetes", mena: "temporitzador", icona: "crispetes.png", color: "crispetes-color.png", colorFosc: "crispetes-color-fosc.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
 					etapes: ["microones-reheating-crispetes-1.webp?v=2", "microones-reheating-crispetes-2.webp?v=2", "microones-reheating-crispetes-3.webp?v=2"] },
 			];
 			// totes les imatges del microones escalfant (les del tema es pinten totes d'un cop)
@@ -2124,11 +2125,12 @@
 				$("menjar").querySelector("img").src = enMarxa || pomodoro ? m.icona : iconaSelector(m);
 				$("menjar").querySelector("span").textContent = m.nom;
 				$("menjars").replaceChildren(...MENJARS.map((x) => {
-					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom);
+					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom, el("span", { className: "mena" }, x.mena));
 					li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); };
 					return li;
 				}));
 				pintaPreferit();
+				pintaRellotgeParat();
 			}
 			// els números del pomodoro: els últims que s'han fet servir en aquest dispositiu (si no, 4 de 25 amb 5 de descans)
 			const POMO_CAMPS = [["pomo-blocs", "blocks", 4], ["pomo-minuts", "minutes", 25], ["pomo-descans", "breakMinutes", 5]];
@@ -2145,6 +2147,13 @@
 			}
 			// els minuts de les crispetes: els últims que s'han fet servir en aquest dispositiu (si no, 25)
 			$("crispetes-minuts").value = Number(localStorage.getItem("crispetes")) || 25;
+			// sense res en marxa, el rellotge ja diu des d'on començarà: els natxos, de zero (cronòmetre); les crispetes i
+			// el tomàquet, dels minuts triats (compte enrere). Si els minuts no són vàlids, zero
+			function tempsInicial() {
+				const c = menjar === "crispetes" ? $("crispetes-minuts") : menjar === "pomodoro" ? $("pomo-minuts") : null;
+				return c && c.checkValidity() ? Number(c.value) * 60000 : 0;
+			}
+			function pintaRellotgeParat() { if (!enMarxa && !pomodoro) $("rellotge").textContent = duracio(tempsInicial()); }
 			function tancaMenjars() { $("menjars").hidden = true; $("menjar").ariaExpanded = "false"; }
 			$("menjar").onclick = () => {
 				const obre = $("menjars").hidden;
@@ -2215,6 +2224,7 @@
 				} else if (queda !== null && !revisant && queda <= (enMarxa ? PIPS_MS : 0) && queda > -RECENT_MS) {
 					sonaFinal(clauFinal(), enMarxa ? "acabat" : "ding");
 				}
+				pintaRellotgeParat();
 				pintaAccio();
 				$("franja-temps").textContent = (enDescans() ? "descans | " : enMarxa && enMarxa.pausedAt ? "en pausa | " : "") + $("rellotge").textContent;
 				const ara = pomodoro && enMarxa && $("pomodoro-estat").querySelector(".ara");
@@ -3770,7 +3780,7 @@
 			$("preferits").onclick = (e) => { if (e.target === $("preferits")) $("preferits").close(); };
 			$("boto-preferit").onclick = () => { error(); pintaPreferit(); obrePreferits(); };
 			$("afegeix-preferit").onclick = desaRecepta;
-			$("form-crono").addEventListener("input", pintaPreferit);
+			$("form-crono").addEventListener("input", () => { pintaPreferit(); pintaRellotgeParat(); });
 			// el que hi ha triat ara, com a recepta
 			function receptaActual() {
 				const r = { food: menjar, label: $("etiqueta").value.trim() };
@@ -3797,6 +3807,7 @@
 				if (r.food === "pomodoro") { $("pomo-blocs").value = r.blocks; $("pomo-minuts").value = r.minutes; $("pomo-descans").value = r.breakMinutes; }
 				if (r.food === "crispetes") $("crispetes-minuts").value = r.minutes;
 				pintaPreferit();
+				pintaRellotgeParat();
 				$("preferits").close();
 				$("boto-crono").focus();
 			}
