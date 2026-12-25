@@ -83,12 +83,12 @@ Google demana una pàgina de privacitat i una adreça que expliqui com eliminar 
    ```bash
    android/compila.sh play
    ```
-   L'identificador `cat.microones.reheatednachos` queda fixat per sempre en pujar-la. La prova interna arriba en minuts a fins a 100 persones: és on s'ha de provar primer.
+   L'identificador `cat.microones.reheated_nachos` queda fixat per sempre en pujar-la. La prova interna arriba en minuts a fins a 100 persones: és on s'ha de provar primer.
 5. **Els enllaços dels correus** (que obrin l'app i no el navegador): a *Integritat de l'app > Signatura* copia l'empremta SHA-256 de la "clau de signatura de l'app" i afegeix-la a l'nginx, fora de `/app`:
    ```nginx
    location = /.well-known/assetlinks.json {
        default_type application/json;
-       return 200 '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"cat.microones.reheatednachos","sha256_cert_fingerprints":["AQUÍ L EMPREMTA"]}}]';
+       return 200 '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"cat.microones.reheated_nachos","sha256_cert_fingerprints":["AQUÍ L EMPREMTA"]}}]';
    }
    ```
    Sense això tot funciona igual, però els enllaços s'obren al navegador.

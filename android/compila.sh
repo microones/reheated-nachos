@@ -14,7 +14,7 @@ SDK=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 EINES=$SDK/build-tools/36.0.0
 PLATAFORMA=$SDK/platforms/android-36/android.jar
 for J in "${JAVA_HOME:-}" /opt/homebrew/opt/openjdk /opt/homebrew/opt/openjdk@27; do [ -n "$J" ] && [ -x "$J/bin/javac" ] && export JAVA_HOME=$J PATH=$J/bin:$PATH && break; done
-ID=cat.microones.reheatednachos
+ID=cat.microones.reheated_nachos
 ORIGEN=https://reheated-nachos.microones.cat
 NOM="reheated nachos"
 LOCAL=false PROVES=false
