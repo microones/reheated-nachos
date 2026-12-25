@@ -104,6 +104,8 @@
 			#menjar .fletxa, .caixa .fletxa { margin-left: auto; }
 			#menjar img, #menjars img, .caixa svg { width: 24px; height: 24px; }
 			/* pomodoro: els tres números en caixetes petites, en una fila (al mòbil, si no hi cap, baixa) */
+			/* (la mateixa alçada que les crispetes, que tenen una casella) */
+			#natxos-config { margin: 0.5em 0; line-height: 2.1em; }
 			#crispetes-config { display: flex; justify-content: center; margin: 0.5em 0; }
 			#crispetes-config[hidden] { display: none; }
 			#crispetes-config input { width: 3.4em; height: 2.1em; padding: 0 0.3em; margin: 0; box-sizing: border-box; text-align: center; font: inherit; border: 1px solid var(--text); border-radius: 0; -moz-appearance: textfield; }
@@ -113,7 +115,8 @@
 			#pomodoro-config { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35em 0.4em; margin: 0.5em 0; }
 			#pomodoro-config[hidden] { display: none; }
 			#pomodoro-config .grup { display: inline-flex; align-items: center; gap: 0.4em; white-space: nowrap; }
-			@media (max-width: 600px) { #pomodoro-config .separador { display: none; } #pomodoro-config { gap: 0.4em 1em; } }
+			/* a l'ordinador, el text pot sortir una mica pels costats, però no eixampla el selector de plats */
+			@media (min-width: 601px) { #pomodoro-config { width: 0; min-width: calc(100% + 6em); margin-left: -3em; margin-right: -3em; } }
 			#pomodoro-config input { width: 3.4em; height: 2.1em; padding: 0 0.3em; margin: 0; box-sizing: border-box; text-align: center; font: inherit; border: 1px solid var(--text); border-radius: 0; -moz-appearance: textfield; }
 			#pomodoro-config input::-webkit-inner-spin-button, #pomodoro-config input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 			#pomodoro-config input:invalid { border-color: #fb2d2e; }
@@ -952,16 +955,18 @@
 					<!-- l'estrella desa el que hi ha triat a "plats preferits" (plena: ja hi és, i el treu) -->
 					<button type="button" id="boto-preferit" class="quadrat" aria-haspopup="dialog" hidden></button>
 					</div>
+					<!-- natxos: només diu que és un cronòmetre -->
+					<p id="natxos-config" class="config-plat" hidden>cronòmetre</p>
 					<!-- crispetes: el temporitzador, de quants minuts -->
 					<p id="crispetes-config" class="config-plat" hidden>
-						<span class="grup"><input type="number" id="crispetes-minuts" min="1" max="240" step="1" inputmode="numeric" aria-label="minuts del temporitzador"> min</span>
+						<span class="grup">temporitzador de <input type="number" id="crispetes-minuts" min="1" max="240" step="1" inputmode="numeric" aria-label="minuts del temporitzador"> min</span>
 					</p>
 					<!-- pomodoro: quants blocs, de quants minuts, i el descans entre blocs -->
 					<p id="pomodoro-config" hidden>
+						<span class="grup">temporitzador estil pomodoro amb</span>
 						<span class="grup"><input type="number" id="pomo-blocs" min="1" max="12" step="1" inputmode="numeric" aria-label="blocs"> blocs de
 							<input type="number" id="pomo-minuts" min="1" max="240" step="1" inputmode="numeric" aria-label="minuts de cada bloc"> min</span>
-						<span class="gris separador">|</span>
-						<span class="grup">descans <input type="number" id="pomo-descans" min="0" max="60" step="1" inputmode="numeric" aria-label="minuts de descans"> min</span>
+						<span class="grup">amb descans de <input type="number" id="pomo-descans" min="0" max="60" step="1" inputmode="numeric" aria-label="minuts de descans"> min entre blocs</span>
 					</p>
 				</div>
 			</form>
@@ -2141,6 +2146,7 @@
 			// la fila només surt amb el pomodoro triat i res en marxa
 			function mostraConfigPomodoro() {
 				$("pomodoro-config").hidden = menjar !== "pomodoro" || !!(enMarxa || pomodoro);
+				$("natxos-config").hidden = menjar !== "natxos" || !!(enMarxa || pomodoro);
 				$("crispetes-config").hidden = menjar !== "crispetes" || !!(enMarxa || pomodoro);
 			}
 			// els minuts de les crispetes: els últims que s'han fet servir en aquest dispositiu (si no, 25)
