@@ -307,9 +307,10 @@
 			.gat-tutorial img { display: block; margin: 0 auto; }
 			#preferits .gat-tutorial { margin: 0; padding: 0.9em 0.9em 0.4em; border-top: 1px solid var(--gris-clar); }
 			.diu-gat::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: var(--fons); border: solid var(--text); border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg); }
-			#tria-usuari { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
-			#tria-usuari::backdrop { background: rgb(0 0 0 / 0.5); }
-			#tria-usuari .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
+			#tria-usuari, #gat-popup { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
+			#gat-popup { padding: 1em 0.9em; }
+			:is(#tria-usuari, #gat-popup)::backdrop { background: rgb(0 0 0 / 0.5); }
+			:is(#tria-usuari, #gat-popup) .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
 			/* el nom d'usuari, amb la @ fixa a dins del camp */
 			.amb-arrova { position: relative; display: block; }
 			.amb-arrova::before { content: "@"; position: absolute; left: 0.55em; top: 50%; transform: translateY(-50%); color: var(--gris); pointer-events: none; }
@@ -903,6 +904,15 @@
 		<!-- a les subpàgines, el plat que s'escalfa ara; clicant-la es torna al microones -->
 		<a id="franja" class="caixa" href="./" title="torna al microones" hidden><img src="natxos.png" alt="" width="24" height="24"><span id="franja-nom"></span><span id="franja-temps"></span></a>
 
+		<!-- el gat tutorial: sempre en un pop-up, perquè no passi per alt (vegeu diuElGat) -->
+		<dialog id="gat-popup" aria-labelledby="diu-el-gat">
+			<div class="gat-tutorial">
+				<p class="diu-gat" id="diu-el-gat"><strong>actually!</strong> <span></span></p>
+				<img src="gat-actually.png" alt="" width="96" height="96">
+			</div>
+			<button type="button" autofocus>entesos</button>
+		</dialog>
+
 		<!-- qui encara no té nom d'usuari l'ha de triar per continuar (no es pot tancar): vegeu demanaUsuari -->
 		<dialog id="tria-usuari" aria-label="tria un nom d'usuari">
 			<div class="gat-tutorial">
@@ -1060,11 +1070,6 @@
 					</p>
 				</div>
 			</form>
-			<!-- el gat tutorial: el primer cop que es tria un plat que no s'ha escalfat mai, explica com va -->
-			<div class="gat-tutorial" id="gat-mode" role="status" hidden>
-				<p class="diu-gat"><strong>actually!</strong> <span></span></p>
-				<img src="gat-actually.png" alt="" width="96" height="96">
-			</div>
 			<!-- els plats preferits: s'obre amb l'estrella, o prement el microones -->
 			<dialog id="preferits" aria-labelledby="titol-preferits">
 				<p class="cap-preferits"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="square" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg><strong id="titol-preferits">plats preferits</strong><button type="button" class="icona" id="tanca-preferits" title="tanca" aria-label="tanca"></button></p>
@@ -1333,11 +1338,6 @@
 			</div>
 			<input type="file" id="tria-foto" accept="image/*" hidden>
 			<h3 id="titol-grafiques">estadístiques</h3>
-			<!-- el gat tutorial: només el primer cop que s'hi arriba amb "més estadístiques" -->
-			<div class="gat-tutorial" id="gat-grafiques" role="status" hidden>
-				<p class="diu-gat"><strong>actually!</strong> aquí pots triar quines estadístiques vols veure. també hi ha altres opcions de configuració, <span style="white-space: nowrap">fes-hi</span> un cop d'ull ^^</p>
-				<img src="gat-actually.png" alt="" width="96" height="96">
-			</div>
 			<div class="opcions" id="tria-grafiques"></div>
 			<h3>què veuen els teus amics</h3>
 			<div class="opcions">
@@ -1606,6 +1606,7 @@
 				error();
 				if ($("preferits").open) $("preferits").close();
 				if ($("envia-dibuixet").open) $("envia-dibuixet").close();
+				if ($("gat-popup").open) $("gat-popup").close();
 				// les gràfiques tornen del perfil d'un amic
 				if (mirant) { mirant = null; triada = null; despl = 0; vistaTriada = false; $("lloc-estad").append($("bloc-estad")); }
 				obert = confirmantDeixar = editantNickname = null;
@@ -2296,28 +2297,28 @@
 				if (recorda) localStorage.setItem("menjar", menjar);
 				const m = menjarDe(menjar);
 				mostraConfigPomodoro();
-				if ($("gat-mode").dataset.plat !== menjar || enMarxa || pomodoro) $("gat-mode").hidden = true;
 				// mentre s'escalfa (o en el descans del pomodoro), el plat triat surt en blanc i negre: el color ja és al microones
 				$("menjar").querySelector("img").src = enMarxa || pomodoro ? m.icona : iconaSelector(m);
 				$("menjar").querySelector("span").textContent = m.nom;
 				$("menjars").replaceChildren(...MENJARS.map((x) => {
 					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom);
-					li.onclick = () => { triaMenjar(x.id, true); gatMode(); tancaMenjars(); $("menjar").focus(); };
+					li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); gatMode(); };
 					return li;
 				}));
 				pintaPreferit();
 				pintaRellotgeParat();
 			}
-			// el gat explica el plat triat, un sol cop a cada dispositiu i només si no s'ha escalfat mai. Es queda fins que
-			// es comença o es tria un altre plat (triaMenjar l'amaga)
-			function gatMode() {
-				const clau = "tutorial-mode-" + menjar;
-				if (desbloquejats.has(menjar) || localStorage.getItem(clau)) return;
-				localStorage.setItem(clau, "1");
-				$("gat-mode").dataset.plat = menjar;
-				$("gat-mode").querySelector("span").textContent = menjarDe(menjar).gat;
-				$("gat-mode").hidden = false;
+			// el gat tutorial explica una cosa en un pop-up, un sol cop a cada dispositiu: compta com a vist quan es tanca
+			function diuElGat(clau, text) {
+				const d = $("gat-popup");
+				if (d.open || localStorage.getItem(clau) !== null) return;
+				d.querySelector(".diu-gat span").textContent = text;
+				d.onclose = () => localStorage.setItem(clau, "1");
+				d.showModal();
 			}
+			$("gat-popup").querySelector("button").onclick = () => $("gat-popup").close();
+			// el plat triat, només si no s'ha escalfat mai
+			function gatMode() { if (!desbloquejats.has(menjar)) diuElGat("tutorial-mode-" + menjar, menjarDe(menjar).gat); }
 			// els números del pomodoro: els últims que s'han fet servir en aquest dispositiu (si no, 4 de 25 amb 5 de descans)
 			const POMO_CAMPS = [["pomo-blocs", "blocks", 4], ["pomo-minuts", "minutes", 25], ["pomo-descans", "breakMinutes", 5]];
 			{
@@ -4786,8 +4787,7 @@
 				$("sense-notificacions").hidden = potNotificar();
 				// des de "més estadístiques": es va a l'apartat i, el primer cop, el gat explica on s'afegeixen
 				const aGrafiques = location.hash === "#grafiques";
-				$("gat-grafiques").hidden = !aGrafiques || localStorage.getItem("tutorial-grafiques") !== null;
-				if (aGrafiques) localStorage.setItem("tutorial-grafiques", "1");
+				if (aGrafiques) diuElGat("tutorial-grafiques", "aquí pots triar quines estadístiques vols veure. també hi ha altres opcions de configuració, fes-hi un cop d'ull ^^");
 				if (location.hash) history.replaceState(null, "", location.pathname);
 				const alGat = () => { if (aGrafiques) $("titol-grafiques").scrollIntoView({ block: "center" }); };
 				// de seguida, el que ja se sap; el que diu el servidor no trepitja res que s'hagi començat a canviar
