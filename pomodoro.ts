@@ -16,6 +16,7 @@
 // A block that reaches its length doesn't end: it goes on adding minutes (timer.overMs says how long it
 // was meant to be, and the time beyond that is the extra) until the break is asked for or it is stopped.
 //
+// (The seasonal dishes, menjars.ts, can be heated in any of these ways too: what counts is the plan or the minutes, not the food.)
 // Popcorn ("crispetes") is a single timer with a length (timer.targetMs), a countdown. It does the same as a
 // block when it reaches its length: it goes on adding minutes (overMs) until it is stopped.
 import { db } from "./auth";
@@ -123,7 +124,7 @@ export function readPlan(v: unknown): { blocks: number; blockMs: number; breakMs
 // checks the minutes sent to start a popcorn timer; returns its length (ms) or an error message
 export function readMinutes(v: unknown): number | string {
   const [min, max] = POPCORN_MINUTES;
-  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) return "Minuts de les crispetes no vàlids";
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) return "Minuts del temporitzador no vàlids";
   return v * 60_000;
 }
 export const startPopcorn = (userId: string, label: string, food: string, targetMs: number, now = Date.now()) =>

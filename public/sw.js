@@ -9,7 +9,9 @@ const COPIA = "app";
 const FITXERS = ["./", "fora-linia.js", "manifest.webmanifest", "so-ding.mp3", "so-acabat.mp3", "favicon.png", "favicon.ico", "icona-192.png",
 	"fum.svg", "natxo.svg", "icona.svg", "natxos.png", "natxos-color.png", "natxos-color-fosc.png", "tomaquet.png", "tomaquet-color.png",
 	"crispetes.png", "crispetes-color.png", "crispetes-color-fosc.png", "gat-actually.png", "microones-a-ma-bw-1.webp", "microones-reheating-nachos-a-ma-bw-1.webp",
-	"microones-reheating-pomodoro-a-ma-bw-1.webp", "microones-reheating-crispetes-1.webp", "microones-reheating-crispetes-2.webp", "microones-reheating-crispetes-3.webp"];
+	"microones-reheating-pomodoro-a-ma-bw-1.webp", "microones-reheating-crispetes-1.webp", "microones-reheating-crispetes-2.webp", "microones-reheating-crispetes-3.webp",
+	"raim.png", "raim-color.png", "raim-color-fosc.png", "microones-reheating-raim.webp",
+	"monster.png", "monster-color.png", "monster-color-fosc.png", "microones-reheating-monster.webp"];
 async function desaFitxers() {
 	const copia = await caches.open(COPIA);
 	await Promise.allSettled(FITXERS.map((f) => copia.add(f)));
@@ -57,7 +59,7 @@ self.addEventListener("fetch", (e) => {
 // Els botons (Chrome; Firefox i Safari no en tenen) pausen, continuen o aturen el plat sense obrir l'app.
 const ETIQUETA = "crono";
 const url = (ruta) => new URL(ruta, self.registration.scope).href;
-const NOMS = { natxos: "natxos", pomodoro: "tomàquet", crispetes: "crispetes" };
+const NOMS = { natxos: "natxos", pomodoro: "tomàquet", crispetes: "crispetes", raim: "raïm", monster: "monster" };
 const dos = (n) => String(n).padStart(2, "0");
 const hora = (ms) => { const d = new Date(ms); return dos(d.getHours()) + ":" + dos(d.getMinutes()); };
 // "42 min", "1 h 05 min"

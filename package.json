@@ -4,7 +4,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "DB_PATH=prova.db PORT=${PORT:-3003} bun --watch server.ts",
+    "dev": "TEMPORADA_PROVA=${TEMPORADA_PROVA-raim,monster} DB_PATH=prova.db PORT=${PORT:-3003} bun --watch server.ts",
     "prova": "DB_PATH=prova.db bun dades-de-prova.ts"
   },
   "devDependencies": {

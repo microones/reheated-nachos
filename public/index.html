@@ -35,7 +35,7 @@
 			}
 			html { background: var(--fons); color: var(--text); }
 			/* els dibuixos de línia negra (el microones, les icones dels plats per triar) es veuen en blanc; els de color, no */
-			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"], :root.fosc img[src^="gat-actually.png"], :root.fosc img[src^="gat-bracos.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"], :root.fosc img[src^="raim.png"], :root.fosc img[src^="monster.png"], :root.fosc img[src^="gat-actually.png"], :root.fosc img[src^="gat-bracos.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
 			/* (screen: el negre que surt del fons blanc invertit pren el color del fons, i no fa requadre) */
 			/* pantalla sempre encesa: no es veu ni es pot tocar, però ha de fer tota la finestra (vegeu aplicaPantalla) */
 			#video-pantalla { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: fill; opacity: 0; pointer-events: none; }
@@ -105,6 +105,11 @@
 			#menjar:disabled { cursor: default; color: var(--gris); border-color: var(--gris-mig); }
 			#menjar .fletxa, .caixa .fletxa { margin-left: auto; }
 			#menjar img, #menjars img, .caixa svg { width: 24px; height: 24px; }
+			/* els plats de temporada, dins d'un rectangle fet a boli; mentre s'escalfa, no hi surt */
+			.marca-temporada { position: relative; margin-left: auto; margin-right: 0.7em; color: var(--tema); font-size: 0.85em; white-space: nowrap; }
+			.marca-temporada[hidden] { display: none; }
+			.marca-temporada svg { position: absolute; inset: -0.1em -0.8em; width: calc(100% + 1.6em); height: calc(100% + 0.2em); overflow: visible; pointer-events: none; }
+			#menjar .marca-temporada:not([hidden]) + .fletxa { margin-left: 0.2em; }
 			/* pomodoro: els tres números en caixetes petites, en una fila (al mòbil, si no hi cap, baixa) */
 			#crispetes-config { display: flex; justify-content: center; margin: 0.5em 0; }
 			#crispetes-config[hidden] { display: none; }
@@ -319,10 +324,19 @@
 			.gat-tutorial img { display: block; margin: 0 auto; }
 			#preferits .gat-tutorial { margin: 0; padding: 0.9em 0.9em 0.4em; border-top: 1px solid var(--gris-clar); }
 			.diu-gat::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: var(--fons); border: solid var(--text); border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg); }
-			#tria-usuari, #gat-popup, #rangs, #dibuixet-gran { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
-			#gat-popup, #rangs, #dibuixet-gran { padding: 1em 0.9em; }
-			:is(#tria-usuari, #gat-popup, #rangs, #dibuixet-gran)::backdrop { background: rgb(0 0 0 / 0.5); }
-			:is(#tria-usuari, #gat-popup) .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
+			#tria-usuari, #gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
+			#gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran { padding: 1em 0.9em; }
+			:is(#tria-usuari, #gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran)::backdrop { background: rgb(0 0 0 / 0.5); }
+			:is(#tria-usuari, #gat-popup, #tria-mode) .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
+			/* els plats de temporada: com es vol comptar el temps */
+			#modes { display: grid; gap: 0.5em; }
+			#modes button { display: flex; align-items: center; gap: 0.7em; width: 100%; padding: 0.5em 0.7em; text-align: left; }
+			#modes button[aria-pressed="true"] { background: var(--gris-fons); }
+			/* en passar-hi per sobre, el dibuix es posa de color */
+			.dibuix-mode { position: relative; width: 28px; height: 28px; flex: none; }
+			.dibuix-mode img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 0.15s; }
+			#modes button:not(:hover, :focus-visible) .dibuix-mode img:last-child, #modes button:is(:hover, :focus-visible) .dibuix-mode img:first-child { opacity: 0; }
+			#receptes li.fora { cursor: default; opacity: 0.5; }
 			/* el nom d'usuari, amb la @ fixa a dins del camp */
 			.amb-arrova { position: relative; display: block; }
 			.amb-arrova::before { content: "@"; position: absolute; left: 0.55em; top: 50%; transform: translateY(-50%); color: var(--gris); pointer-events: none; }
@@ -934,6 +948,15 @@
 			<button type="button" autofocus>entesos</button>
 		</dialog>
 
+		<!-- un plat de temporada: com es vol escalfar (vegeu triaMode) -->
+		<dialog id="tria-mode" aria-labelledby="diu-mode">
+			<div class="gat-tutorial">
+				<p class="diu-gat" id="diu-mode"><strong>actually!</strong> <span></span></p>
+				<img src="gat-actually.png" alt="" width="96" height="96">
+			</div>
+			<div id="modes"></div>
+		</dialog>
+
 		<!-- un dibuixet rebut, en gran. Tancar-lo no l'esborra: només ho fa la creu de la seva línia -->
 		<dialog id="dibuixet-gran" aria-labelledby="qui-dibuixet">
 			<p id="qui-dibuixet"></p>
@@ -1079,13 +1102,15 @@
 					<div class="fila-menjar">
 					<div class="desplegable">
 						<button type="button" id="menjar" aria-haspopup="listbox" aria-expanded="false" aria-label="menjar">
-							<img alt="" width="24" height="24"><span></span><span class="fletxa">▾</span>
+							<img alt="" width="24" height="24"><span></span><span class="marca-temporada" hidden></span><span class="fletxa">▾</span>
 						</button>
 						<ul id="menjars" role="listbox" hidden></ul>
 					</div>
 					<!-- l'estrella desa el que hi ha triat a "plats preferits" (plena: ja hi és, i el treu) -->
 					<button type="button" id="boto-preferit" class="quadrat" aria-haspopup="dialog" hidden></button>
 					</div>
+					<!-- plats de temporada: la manera de comptar que s'ha triat -->
+					<p id="mode-config" class="config-plat" hidden><button type="button" class="enllac" id="canvia-mode" aria-haspopup="dialog"></button></p>
 					<!-- crispetes: el temporitzador, de quants minuts -->
 					<p id="crispetes-config" class="config-plat" hidden>
 						<span class="grup">temporitzador de <input type="number" id="crispetes-minuts" min="1" max="240" step="1" inputmode="numeric" aria-label="minuts del temporitzador"> min</span>
@@ -1595,6 +1620,9 @@
 							}
 							await ForaLinia.treu(cua.map((a) => a.n));
 							for (const x of r.resultats) fetes.set(x.uid, x);
+							// un de temporada que ha arribat quan ja no n'era
+							const canviat = r.resultats.find((x) => x.data && x.data.canviat);
+							if (canviat) avis(menjarDe(canviat.data.canviat).nom + ": ja no és de temporada. El temps es desa amb un plat de sempre.");
 							if (r.desats) avis("hi havia un altre plat en marxa: el d'aquest dispositiu s'ha desat.");
 						}
 					} catch (err) { if (!(err instanceof SenseXarxa)) throw err; }
@@ -1664,6 +1692,7 @@
 				if ($("preferits").open) $("preferits").close();
 				if ($("envia-dibuixet").open) $("envia-dibuixet").close();
 				if ($("gat-popup").open) $("gat-popup").close();
+				if ($("tria-mode").open) $("tria-mode").close();
 				if ($("rangs").open) $("rangs").close();
 				if ($("dibuixet-gran").open) $("dibuixet-gran").close();
 				if ($("historial").open) $("historial").close();
@@ -2305,12 +2334,22 @@
 			// dins, del color del tema) i ja escalfat (color, amb els seus colors de debò, sigui quin sigui el tema).
 			// El tomàquet va per blocs (pomodoro; al servidor el plat es diu així). Les crispetes, amb un temporitzador:
 			// al microones, la bossa s'unfla (etapes: al principi, als 5 minuts i quan se n'ha fet el 66 %)
+			// mode: com compta el temps. Els de temporada només hi són uns dies (els diu el servidor, menjars.ts) i no en tenen
+			// un de fix: es tria en un pop-up, i cada dispositiu recorda l'últim
 			const MENJARS = [
-				{ id: "natxos", nom: "natxos", gat: "els natxos són un cronòmetre: compten el temps fins que els atures.", icona: "natxos.png", color: "natxos-color.png?v=5", colorFosc: "natxos-color-fosc.png", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
-				{ id: "pomodoro", nom: "tomàquet", gat: "el tomàquet és un pomodoro: blocs de feina amb descansos entremig.", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
-				{ id: "crispetes", nom: "crispetes", gat: "les crispetes són un temporitzador: tria els minuts i el rellotge anirà enrere.", icona: "crispetes.png", color: "crispetes-color.png", colorFosc: "crispetes-color-fosc.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
+				{ id: "natxos", nom: "natxos", mode: "cronometre", gat: "els natxos són un cronòmetre: compten el temps fins que els atures.", icona: "natxos.png", color: "natxos-color.png?v=5", colorFosc: "natxos-color-fosc.png", escalfant: MICROONES_ESCALFANT, dins: "natxos" },
+				{ id: "pomodoro", nom: "tomàquet", mode: "pomodoro", gat: "el tomàquet és un pomodoro: blocs de feina amb descansos entremig.", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
+				{ id: "crispetes", nom: "crispetes", mode: "temporitzador", gat: "les crispetes són un temporitzador: tria els minuts i el rellotge anirà enrere.", icona: "crispetes.png", color: "crispetes-color.png", colorFosc: "crispetes-color-fosc.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
 					etapes: ["microones-reheating-crispetes-1.webp?v=2", "microones-reheating-crispetes-2.webp?v=2", "microones-reheating-crispetes-3.webp?v=2"] },
+				{ id: "raim", nom: "raïm", temporada: true, gat: "el raïm només hi és per Cap d'Any. com el vols escalfar?", icona: "raim.png", color: "raim-color.png", colorFosc: "raim-color-fosc.png", escalfant: "microones-reheating-raim.webp", dins: "un raïm" },
+				{ id: "monster", nom: "monster", temporada: true, gat: "el monster només hi és durant els exàmens finals. com el vols escalfar?", icona: "monster.png", color: "monster-color.png", colorFosc: "monster-color-fosc.png", escalfant: "microones-reheating-monster.webp", dins: "una llauna de monster" },
 			];
+			const MODES = [
+				{ id: "cronometre", nom: "cronòmetre", plat: "natxos" },
+				{ id: "temporitzador", nom: "temporitzador", plat: "crispetes" },
+				{ id: "pomodoro", nom: "pomodoro", plat: "pomodoro" },
+			];
+			const modeDe = (id) => menjarDe(id).mode || (MODES.find((x) => x.id === localStorage.getItem("mode-" + id)) || MODES[0]).id;
 			// totes les imatges del microones escalfant (les del tema es pinten totes d'un cop)
 			// en mode fosc, els plats que tenen el paper transparent (l'interior es veuria negre) en fan servir una versió amb l'interior blanc
 			const PARELLS_FOSC = MENJARS.filter((m) => m.colorFosc).map((m) => [m.color, m.colorFosc]);
@@ -2338,6 +2377,27 @@
 				return plat.etapes[etapa];
 			}
 			const menjarDe = (id) => MENJARS.find((x) => x.id === id) || MENJARS[0];
+			const DE_TEMPORADA = 'aliment de temporada<svg viewBox="0 0 100 28" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true">'
+				+ '<path vector-effect="non-scaling-stroke" d="M2.4 3.6C34 2.2 68 3.6 98 2.4C97.2 10 98.6 18 97.6 25.2C66 24.4 34 26.4 2.8 25.4C3.4 18 1.8 10 2.2 1.6"/></svg>';
+			$("menjar").querySelector(".marca-temporada").innerHTML = DE_TEMPORADA;
+			// ---- els plats de temporada que hi ha ara: { plats, expira } ----
+			// Ho diu sempre el servidor, amb el seu rellotge; aquí només es recorda fins que ell torna a contestar (sense
+			// connexió, fins passada la mitjanit). Encara que aquí en sortís un que no toca, el servidor no el deixa començar
+			let temporada = { plats: [], expira: 0 }, avisTemporada = null;
+			try { const t = JSON.parse(localStorage.getItem("temporada")); if (t && Array.isArray(t.plats)) temporada = t; } catch {}
+			const disponible = (m) => !m.temporada || (temporada.plats.includes(m.id) && Date.now() < temporada.expira);
+			function desaTemporada({ plats, queden }) {
+				const abans = MENJARS.filter(disponible).length;
+				temporada = { plats, expira: Date.now() + queden + 60_000 };   // (un minut de marge, per preguntar-ho)
+				localStorage.setItem("temporada", JSON.stringify(temporada));
+				// a mitjanit pot canviar (no tothom alhora)
+				clearTimeout(avisTemporada);
+				avisTemporada = setTimeout(() => carrega(true).catch(() => {}), queden + 1000 + Math.random() * 20_000);
+				if (MENJARS.filter(disponible).length !== abans) triaMenjar(menjar);
+			}
+			document.addEventListener("visibilitychange", () => {
+				if (document.visibilityState === "visible" && soc && !soc.mustChangePassword && Date.now() >= temporada.expira) carrega(true).catch(() => {});
+			});
 			// es recorda l'últim menjar triat en aquest dispositiu
 			let menjar = menjarDe(localStorage.getItem("menjar")).id;
 			// plats desbloquejats: els que ja has escalfat alguna vegada surten en color al selector; els altres,
@@ -2355,14 +2415,18 @@
 
 			function triaMenjar(id, recorda) {
 				menjar = menjarDe(id).id;
+				// (s'ha acabat la temporada)
+				if (!enMarxa && !pomodoro && !disponible(menjarDe(menjar))) id = menjar = MENJARS[0].id;
 				if (recorda) localStorage.setItem("menjar", menjar);
 				const m = menjarDe(menjar);
 				mostraConfigPomodoro();
 				// mentre s'escalfa (o en el descans del pomodoro), el plat triat surt en blanc i negre: el color ja és al microones
 				$("menjar").querySelector("img").src = enMarxa || pomodoro ? m.icona : iconaSelector(m);
 				$("menjar").querySelector("span").textContent = m.nom;
-				$("menjars").replaceChildren(...MENJARS.map((x) => {
-					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom);
+				$("menjar").querySelector(".marca-temporada").hidden = !m.temporada || !!(enMarxa || pomodoro);
+				$("menjars").replaceChildren(...MENJARS.filter(disponible).map((x) => {
+					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom,
+						...(x.temporada ? [el("span", { className: "marca-temporada", innerHTML: DE_TEMPORADA })] : []));
 					li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); gatMode(); };
 					return li;
 				}));
@@ -2379,7 +2443,21 @@
 			}
 			$("gat-popup").querySelector("button").onclick = () => $("gat-popup").close();
 			// el plat triat, només si no s'ha escalfat mai
-			function gatMode() { if (!desbloquejats.has(menjar)) diuElGat("tutorial-mode-" + menjar, menjarDe(menjar).gat); }
+			// (els de temporada: el gat pregunta sempre com es volen escalfar)
+			function gatMode() { if (menjarDe(menjar).temporada) triaMode(); else if (!desbloquejats.has(menjar)) diuElGat("tutorial-mode-" + menjar, menjarDe(menjar).gat); }
+			function triaMode() {
+				const m = menjarDe(menjar), d = $("tria-mode"), actual = modeDe(menjar);
+				d.querySelector(".diu-gat span").textContent = m.gat;
+				$("modes").replaceChildren(...MODES.map((x) => {
+					const b = el("button", { type: "button", ariaPressed: String(x.id === actual), autofocus: x.id === actual },
+						el("span", { className: "dibuix-mode" }, el("img", { src: menjarDe(x.plat).icona, alt: "" }), el("img", { src: menjarDe(x.plat).color, alt: "" })), x.nom);
+					b.onclick = () => { localStorage.setItem("mode-" + m.id, x.id); d.close(); triaMenjar(menjar); };
+					return b;
+				}));
+				if (!d.open) d.showModal();
+			}
+			$("canvia-mode").onclick = triaMode;
+			$("tria-mode").onclick = (e) => { if (e.target === $("tria-mode")) $("tria-mode").close(); };
 			// els números del pomodoro: els últims que s'han fet servir en aquest dispositiu (si no, 4 de 25 amb 5 de descans)
 			const POMO_CAMPS = [["pomo-blocs", "blocks", 4], ["pomo-minuts", "minutes", 25], ["pomo-descans", "breakMinutes", 5]];
 			{
@@ -2390,15 +2468,18 @@
 			const planPomodoro = () => Object.fromEntries(POMO_CAMPS.map(([id, camp]) => [camp, Number($(id).value)]));
 			// la fila només surt amb el pomodoro triat i res en marxa
 			function mostraConfigPomodoro() {
-				$("pomodoro-config").hidden = menjar !== "pomodoro" || !!(enMarxa || pomodoro);
-				$("crispetes-config").hidden = menjar !== "crispetes" || !!(enMarxa || pomodoro);
+				const mode = modeDe(menjar), actiu = !!(enMarxa || pomodoro);
+				$("pomodoro-config").hidden = mode !== "pomodoro" || actiu;
+				$("crispetes-config").hidden = mode !== "temporitzador" || actiu;
+				$("mode-config").hidden = !menjarDe(menjar).temporada || actiu;
+				$("canvia-mode").textContent = "mode: " + MODES.find((x) => x.id === mode).nom;
 			}
 			// els minuts de les crispetes: els últims que s'han fet servir en aquest dispositiu (si no, 25)
 			$("crispetes-minuts").value = Number(localStorage.getItem("crispetes")) || 25;
 			// sense res en marxa, el rellotge ja diu des d'on començarà: els natxos, de zero (cronòmetre); les crispetes i
 			// el tomàquet, dels minuts triats (compte enrere). Si els minuts no són vàlids, zero
 			function tempsInicial() {
-				const c = menjar === "crispetes" ? $("crispetes-minuts") : menjar === "pomodoro" ? $("pomo-minuts") : null;
+				const mode = modeDe(menjar), c = mode === "temporitzador" ? $("crispetes-minuts") : mode === "pomodoro" ? $("pomo-minuts") : null;
 				return c && c.checkValidity() ? Number(c.value) * 60000 : 0;
 			}
 			function pintaRellotgeParat() { if (!enMarxa && !pomodoro) $("rellotge").textContent = duracio(tempsInicial()); }
@@ -2550,10 +2631,10 @@
 				// en pausa i al descans del pomodoro, el plat es queda al microones en blanc i negre
 				$("microones").classList.toggle("en-pausa", pausa || descans);
 				$("pomodoro-estat").hidden = !pomodoro;
-				// un tomàquet per bloc: plens els fets; el d'ara l'omple pinta()
+				// un tomàquet (o el plat que sigui) per bloc: plens els fets; el d'ara l'omple pinta()
 				if (pomodoro) {
 					const que = descans ? "descans; després, bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks : "bloc " + (pomodoro.done + 1) + " de " + pomodoro.blocks;
-					const tom = menjarDe("pomodoro");
+					const tom = menjarDe(pomodoro.food);
 					$("pomodoro-estat").replaceChildren(...(descans ? ["descans"] : []), el("span", { className: "tira-blocs", title: que, role: "img", ariaLabel: que },
 						...Array.from({ length: pomodoro.blocks }, (_, n) => {
 							const i = el("i", { className: n < pomodoro.done ? "fet" : n === pomodoro.done && !descans ? "ara" : "" },
@@ -3251,6 +3332,7 @@
 				enMarxa = running;
 				pomodoro = serie;
 				desaDesbloquejats(unlocked || []);
+				if (connexio && !deCopia && estat.temporada) desaTemporada(estat.temporada);
 				if (!deCopia && !eraCopia) sonaSiHaAcabat(abans, descansAbans);
 				// (el que s'ha escrit per al plat següent no s'esborra)
 				if (!running && !serie && (abans || descansAbans)) $("etiqueta").value = "";
@@ -4082,16 +4164,16 @@
 						sona("ding");
 						if (r ? r.discarded : curt) avis("menys de 10 segons: aquest plat no s'ha desat.");
 					}
-					else if (menjar === "pomodoro") {
+					else if (modeDe(menjar) === "pomodoro") {
 						// els números han de ser enters dins dels límits (els mateixos que comprova el servidor)
 						for (const [id] of POMO_CAMPS) if (!$(id).checkValidity() || $(id).value === "") { $(id).focus(); return error("Revisa els blocs del pomodoro."); }
 						const plan = planPomodoro();
 						localStorage.setItem("pomodoro", JSON.stringify(plan));
 						await accio("start", { label, food: menjar, pomodoro: plan });
 					}
-					else if (menjar === "crispetes") {
+					else if (modeDe(menjar) === "temporitzador") {
 						const c = $("crispetes-minuts");
-						if (!c.checkValidity() || c.value === "") { c.focus(); return error("Revisa els minuts de les crispetes."); }
+						if (!c.checkValidity() || c.value === "") { c.focus(); return error("Revisa els minuts del temporitzador."); }
 						localStorage.setItem("crispetes", c.value);
 						await accio("start", { label, food: menjar, minutes: Number(c.value) });
 					}
@@ -4104,8 +4186,9 @@
 			// ---- plats preferits (receptes): el plat, l'etiqueta i els números. L'estrella del costat del selector obre
 			// el pop-up, i el botó de dins hi desa el que hi ha triat; triar-ne un el posa a punt per començar
 			let receptes = [];
-			const detallRecepta = (r) => r.food === "pomodoro" ? [r.blocks + " × " + r.minutes + " min", ...(r.breakMinutes ? [el("span", { className: "descans-recepta", title: "descans", innerHTML: DESCANS }), r.breakMinutes + " min"] : [])]
-				: r.food === "crispetes" ? [r.minutes + " min"] : [];
+			const modeRecepta = (r) => r.blocks ? "pomodoro" : r.minutes ? "temporitzador" : "cronometre";
+			const detallRecepta = (r) => modeRecepta(r) === "pomodoro" ? [r.blocks + " × " + r.minutes + " min", ...(r.breakMinutes ? [el("span", { className: "descans-recepta", title: "descans", innerHTML: DESCANS }), r.breakMinutes + " min"] : [])]
+				: modeRecepta(r) === "temporitzador" ? [r.minutes + " min"] : [];
 			async function carregaReceptes() { receptes = await api("api/recipes"); pintaReceptes(); }
 			async function treuRecepta(r) {
 				error();
@@ -4118,6 +4201,8 @@
 					treu.onclick = (e) => { e.stopPropagation(); treuRecepta(r); };
 					const li = el("li", { tabIndex: 0, role: "button" }, el("img", { src: iconaSelector(m), alt: m.nom }),
 						el("span", { className: "text-recepta" }, el("span", { className: "nom-recepta" }, r.label || m.nom), el("span", { className: "detall-recepta" }, ...detallRecepta(r))), treu);
+					// un de temporada, quan no n'és: es queda per quan torni
+					if (!disponible(m)) { li.classList.add("fora"); li.title = "ara no és de temporada"; li.ariaDisabled = "true"; return li; }
 					li.onclick = () => posaRecepta(r);
 					li.onkeydown = (e) => { if (e.target === li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); posaRecepta(r); } };
 					return li;
@@ -4168,28 +4253,31 @@
 			// el que hi ha triat ara, com a recepta
 			function receptaActual() {
 				const r = { food: menjar, label: $("etiqueta").value.trim() };
-				if (menjar === "pomodoro") Object.assign(r, planPomodoro());
-				if (menjar === "crispetes") r.minutes = Number($("crispetes-minuts").value);
+				const mode = modeDe(menjar);
+				if (mode === "pomodoro") Object.assign(r, planPomodoro());
+				if (mode === "temporitzador") r.minutes = Number($("crispetes-minuts").value);
 				return r;
 			}
 			async function desaRecepta() {
 				error();
 				const falla = (msg) => { $("preferits").close(); error(msg); };   // (l'error surt a la pàgina, a sota del pop-up)
-				const r = receptaActual();
-				if (menjar === "pomodoro" && POMO_CAMPS.some(([id]) => !$(id).checkValidity() || $(id).value === "")) return falla("Revisa els blocs del pomodoro.");
-				if (menjar === "crispetes" && (!$("crispetes-minuts").checkValidity() || $("crispetes-minuts").value === "")) return falla("Revisa els minuts de les crispetes.");
+				const r = receptaActual(), mode = modeDe(menjar);
+				if (mode === "pomodoro" && POMO_CAMPS.some(([id]) => !$(id).checkValidity() || $(id).value === "")) return falla("Revisa els blocs del pomodoro.");
+				if (mode === "temporitzador" && (!$("crispetes-minuts").checkValidity() || $("crispetes-minuts").value === "")) return falla("Revisa els minuts del temporitzador.");
 				try {
 					receptes = await api("api/recipes", { food: r.food, label: r.label,
-						...(r.food === "pomodoro" ? { pomodoro: { blocks: r.blocks, minutes: r.minutes, breakMinutes: r.breakMinutes } } : {}),
-						...(r.food === "crispetes" ? { minutes: r.minutes } : {}) });
+						...(mode === "pomodoro" ? { pomodoro: { blocks: r.blocks, minutes: r.minutes, breakMinutes: r.breakMinutes } } : {}),
+						...(mode === "temporitzador" ? { minutes: r.minutes } : {}) });
 					pintaReceptes();
 				} catch (err) { falla(err.message); }
 			}
 			function posaRecepta(r) {
+				const mode = modeRecepta(r);
+				if (menjarDe(r.food).temporada) localStorage.setItem("mode-" + r.food, mode);
 				triaMenjar(r.food, true);
 				$("etiqueta").value = r.label;
-				if (r.food === "pomodoro") { $("pomo-blocs").value = r.blocks; $("pomo-minuts").value = r.minutes; $("pomo-descans").value = r.breakMinutes; }
-				if (r.food === "crispetes") $("crispetes-minuts").value = r.minutes;
+				if (mode === "pomodoro") { $("pomo-blocs").value = r.blocks; $("pomo-minuts").value = r.minutes; $("pomo-descans").value = r.breakMinutes; }
+				if (mode === "temporitzador") $("crispetes-minuts").value = r.minutes;
 				pintaPreferit();
 				pintaRellotgeParat();
 				$("preferits").close();

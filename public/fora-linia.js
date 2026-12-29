@@ -141,7 +141,7 @@ const ForaLinia = (() => {
 	// següent, encara que estigui tancada. rellotge: "amunt" (des de `base`), "avall" (fins a `base`) o cap.
 	// Els botons tornen tal qual, amb l'hora en què s'han premut (`efecte` és el que l'app fa de seguida, mentre
 	// la pàgina no contesta: res, congela el rellotge o treu la notificació).
-	const NOMS = { natxos: "natxos", pomodoro: "tomàquet", crispetes: "crispetes" };
+	const NOMS = { natxos: "natxos", pomodoro: "tomàquet", crispetes: "crispetes", raim: "raïm", monster: "monster" };
 	function guio(dades, ara) {
 		const e = estatDe(dades), fases = [];
 		avanca(e, ara);

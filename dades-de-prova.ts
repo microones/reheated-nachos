@@ -6,6 +6,7 @@ if (!/(^|\/)prova\.db$/.test(process.env.DB_PATH ?? "")) {
 }
 const { auth, createUserWithTempPassword, db, DEMO_EMAIL } = await import("./auth");
 await import("./social");   // crea les taules d'amics
+await import("./pomodoro");
 
 const CONTRASENYA = "natxos-de-prova";
 const ctx = await auth.$context;
@@ -49,6 +50,18 @@ if (process.argv.includes("--sense-usuari")) db.query("UPDATE user SET username 
 [anna, bet, demo, dolors].forEach((c, i) => { if (c.nou) plats(c.id, i); });
 if (!db.query("SELECT 1 FROM timer WHERE userId = ? AND endedAt IS NULL").get(dolors.id))
   db.query("INSERT INTO timer (userId, label, startedAt, food) VALUES (?, 'projecte', ?, 'natxos')").run(dolors.id, Date.now() - 12 * MINUT);
+// plats de temporada, de cada manera (els pot triar tothom encara que no en sigui: TEMPORADA_PROVA a package.json). L'anna i
+// la carla tenen el raïm desbloquejat; el monster, només la carla: així es veu de les dues maneres
+for (const [id, menjars] of [[anna.id, ["raim"]], [carla.id, ["raim", "monster"]]] as const) for (const menjar of menjars) {
+  if (db.query("SELECT 1 FROM timer WHERE userId = ? AND food = ?").get(id, menjar)) continue;
+  const inici = Date.now() - (menjar === "raim" ? 26 : 30) * 60 * MINUT;
+  plat.run(id, "estudiar", inici, inici + 45 * MINUT, menjar, 5);
+  db.query("INSERT INTO timer (userId, label, startedAt, endedAt, food, targetMs, overMs) VALUES (?, 'projecte', ?, ?, ?, ?, ?)")
+    .run(id, inici + 60 * MINUT, inici + 92 * MINUT, menjar, 30 * MINUT, 30 * MINUT);
+  const { id: sessio } = db.query<{ id: number }, [string, string]>("INSERT INTO sessio (userId, food, label, blocks, blockMs, breakMs) VALUES (?, ?, 'llegir', 2, 1500000, 300000) RETURNING id").get(id, menjar)!;
+  for (const m of [120, 150]) db.query("INSERT INTO timer (userId, label, startedAt, endedAt, food, sessioId) VALUES (?, 'llegir', ?, ?, ?, ?)").run(id, inici + m * MINUT, inici + (m + 25) * MINUT, menjar, sessio);
+  db.query("INSERT INTO descans (sessioId, startedAt, endedAt) VALUES (?, ?, ?)").run(sessio, inici + 145 * MINUT, inici + 150 * MINUT);
+}
 // comentaris als darrers plats: llarg, de diverses línies, curt, amb markdown i cap
 const COMENTARIS = ["He acabat el capítol de termodinàmica i he fet tots els exercicis del final, menys els dos darrers, que els deixo per demà al matí amb més calma.",
   "Primera línia curta\n\nI aquí continua el comentari.", "Molt bé!", "## **Resum** del [projecte](https://exemple.cat)\n- [x] disseny\n- [ ] proves"];

@@ -22,6 +22,18 @@ Quins plats ha desbloquejat cadascú es desa a la taula `unlocked_food`, que omp
 
 El tomàquet és un dibuix a mà (`logos/tomaquet-original.jpg`). `logos/tomaquet.py` en treu el paper (PNG transparent) i fa les tres versions: `public/tomaquet-color.png`, `public/tomaquet.png` (blanc i negre) i `public/microones-reheating-pomodoro-a-ma-bw-1.webp` (tot vermell, sobre el plat del microones i amb el mateix fum dels natxos). Les crispetes també són dibuixos a mà: les tres bosses (`logos/crispetes-bosses-original.jpg`) i el cubell (`logos/crispetes-original.jpg`). `logos/crispetes.py` fa `public/crispetes-color.png`, `public/crispetes.png` (blanc i negre) i les tres etapes del microones, `public/microones-reheating-crispetes-1.webp`, `-2` i `-3` (totes a la mateixa escala, perquè es vegi com creix la bossa). Els natxos en color (`public/natxos-color.png`) surten del seu microones escalfant amb `logos/natxos-color.py`, que els pinta daurats i el bol de sota, marró.
 
+### Plats de temporada
+A més dels tres de sempre, hi ha plats que només es poden començar uns dies de l'any (`TEMPORADES` a `menjars.ts`): el raïm, el 31 de desembre i l'1 de gener; el monster dels exàmens finals, del 7 al 25 de gener i de l'1 al 25 de juny. Es comporten com els altres (dibuixos, desbloqueig, preferits, filtres, gràfiques), amb dues diferències:
+
+- **El mode es tria**: en triar-los al selector, el gat pregunta en un pop-up (`triaMode`) si es volen com a cronòmetre, temporitzador o pomodoro. Cada dispositiu recorda l'últim mode de cada plat, i l'enllaç "mode: ..." de sota el selector el torna a obrir. Al selector porten "aliment de temporada", dins d'un rectangle fet a boli, també quan n'hi ha un de triat; mentre s'escalfa, no. El servidor sap com compta un plat pel que porta (`pomodoro`, `minutes` o res), no pel nom.
+- **Els dies els decideix el servidor**, amb el seu rellotge i l'hora de Barcelona. `GET /api/timers` diu quins hi ha ara (`temporada`), i el selector només ensenya aquests. Fora de temporada no se'n pot començar cap ni desar-lo als preferits; els preferits que ja hi eren es queden, en gris. Un plat començat a temps es pot acabar després. L'hora que envia un dispositiu no serveix de prova: si un plat fet sense connexió arriba quan ja no és temporada, es desa com el plat de sempre que compta igual (natxos, crispetes o tomàquet), sense perdre el temps, i l'app ho diu.
+
+Amb `bun run dev` hi són tot l'any (`TEMPORADA_PROVA`, una llista separada per comes, a `package.json`); per veure'ls com a producció: `TEMPORADA_PROVA= bun run dev`. En producció no s'ha de posar.
+
+El raïm està fet només amb el contorn: `temporada.py` n'omple cada gra amb un retall del gargot del tomàquet, girat diferent a cadascun i pintat de lila (`farciment`).
+
+Per afegir-ne un: la foto a `logos/<plat>-original.jpg` i una línia a `logos/temporada.py` (en fa totes les imatges; cal Pillow), els dies a `menjars.ts`, una entrada a `MENJARS` d'`index.html`, el nom a `NOMS` de `public/fora-linia.js` i `public/sw.js`, les imatges a `FITXERS` de `public/sw.js` i la icona en blanc i negre a la regla del mode fosc del CSS.
+
 ### Gràfiques d'estadístiques
 A `/app/estadistiques`, primer hi ha les gràfiques i després "tots els plats" (els 10 darrers i els filtres, que també fan servir les gràfiques). Les gràfiques van de la que diu més a la que menys: el temps del període (amb la taula de TOTAL i etiquetes), el calendari de l'any i els formatgets. Estan dibuixades en SVG sense cap llibreria i amb la paleta de l'app (vermell, negre i grisos):
 
@@ -44,7 +56,7 @@ A "tots els plats" de primer en surten 10 ("mostra'n 10 més" o "mostra'ls tots"
 
 - **Data**: "des de" i "fins a" (tots dos dies inclosos), o les dreceres tot (sense límits), avui, aquesta setmana, aquest mes i aquest any; la que correspon a les dates triades surt en negreta.
 - **Etiqueta**: una llista tancada amb les teves etiquetes (de més a menys usada) i "sense etiqueta".
-- **Plat**: una llista tancada amb els plats (natxos, tomàquet, crispetes).
+- **Plat**: una llista tancada amb els plats (natxos, tomàquet, crispetes i els de temporada).
 - **Temps**: "més de" i "menys de", en minuts enters.
 - **Valoració**: una llista tancada (qualsevol, sense valorar, d'1 a 5 estrelles).
 - **Comentari**: amb comentari, sense comentari, i text que contingui el comentari (sense distingir majúscules).

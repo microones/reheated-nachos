@@ -5,12 +5,11 @@ import { canvia, eventsApi, tancaCanals, versio } from "./directe";
 import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries, stepsOf, takeBreak, tidySessions } from "./pomodoro";
 
 import { sincronitza, type Resposta } from "./sincro";
+import { deTemporada, disponible, FOODS, temporada } from "./menjars";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
 
-// "pomodoro" is heated in blocks with a countdown, and "crispetes" with a single countdown (see pomodoro.ts)
-const FOODS = ["natxos", POMODORO_FOOD, POPCORN_FOOD];
 // sections of the app, each at /app/<name>: same page, the browser shows the matching view.
 // To add one: put its name here, and a <section id="vista-<name>"> plus an entry in APARTATS in index.html
 const SECTIONS = ["estadistiques", "amics", "configuracio", "canvia-contrasenya", "admin"];
@@ -424,13 +423,14 @@ async function recipesApi(req: Request, path: string): Promise<Response> {
   // the same checks as starting the dish
   const body = await readBody(req);
   const { food } = body;
-  if (typeof food !== "string" || !FOODS.includes(food)) return json({ error: "Aquest menjar no existeix" }, 400);
+  const no = foodError(food, body, Date.now());
+  if (no) return json({ error: no }, 400);
   let blocks: number | null = null, minutes: number | null = null, breakMinutes: number | null = null;
-  if (food === POMODORO_FOOD) {
+  if (body.pomodoro !== undefined) {
     const plan = readPlan(body.pomodoro);
     if (typeof plan === "string") return json({ error: plan }, 400);
     [blocks, minutes, breakMinutes] = [plan.blocks, plan.blockMs / 60_000, plan.breakMs / 60_000];
-  } else if (food === POPCORN_FOOD) {
+  } else if (body.minutes !== undefined) {
     const ms = readMinutes(body.minutes);
     if (typeof ms === "string") return json({ error: ms }, 400);
     minutes = ms / 60_000;
@@ -441,7 +441,7 @@ async function recipesApi(req: Request, path: string): Promise<Response> {
   if (list.some((r) => r.food === food && r.label === label && r.blocks === blocks && r.minutes === minutes && r.breakMinutes === breakMinutes)) return json(list);
   if (list.length >= MAX_RECIPES) return json({ error: `Com a molt ${MAX_RECIPES} plats preferits` }, 400);
   db.query("INSERT INTO recipe (userId, food, label, blocks, minutes, breakMinutes, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(userId, food, label, blocks, minutes, breakMinutes, Date.now());
+    .run(userId, food as string, label, blocks, minutes, breakMinutes, Date.now());
   canvia(userId, "compte");
   return json(recipesOf.all(userId), 201);
 }
@@ -472,19 +472,34 @@ async function deleteAccountApi(req: Request): Promise<Response> {
 const res = (data: unknown, status = 200): Resposta => ({ status, data });
 const send = (r: Resposta) => json(r.data, r.status);
 
-function startPlat(userId: string, body: Record<string, unknown>, now: number): Resposta {
+// what is wrong with a dish that somebody wants to start (or keep as a favourite), if anything. The usual dishes have
+// their own way of counting: the pomodoro always comes with its blocks, the popcorn with its minutes, and the nachos
+// with nothing. The seasonal ones take any of the three, but only on their days (`today`: always the server's clock)
+function foodError(food: unknown, body: Record<string, unknown>, today: number): string | null {
+  if (typeof food !== "string" || !FOODS.includes(food)) return "Aquest menjar no existeix";
+  if (deTemporada(food)) {
+    if (!disponible(food, today)) return "Aquest plat ara no és de temporada";
+    return body.pomodoro !== undefined && body.minutes !== undefined ? "Un plat no pot anar per blocs i amb temporitzador alhora" : null;
+  }
+  if (food !== POMODORO_FOOD && body.pomodoro !== undefined) return "Aquest menjar no va per blocs";
+  if (food !== POPCORN_FOOD && body.minutes !== undefined) return "Aquest menjar no té temporitzador";
+  if (food === POMODORO_FOOD && body.pomodoro === undefined) return "Falten els blocs del pomodoro";
+  if (food === POPCORN_FOOD && body.minutes === undefined) return "Falten els minuts del temporitzador";
+  return null;
+}
+
+// (now: when it was started, which may come from a device; today: the server's clock)
+function startPlat(userId: string, body: Record<string, unknown>, now: number, today = Date.now()): Resposta {
   if (q.running.get(userId) || planOf(userId)) return res({ error: "Ja hi ha un cronòmetre en marxa" }, 409);
   const { label, food = "natxos" } = body;
-  if (typeof food !== "string" || !FOODS.includes(food)) return res({ error: "Aquest menjar no existeix" }, 400);
-  // the pomodoro always comes with its blocks, and the popcorn with its minutes; the other dishes, never
-  if (food !== POMODORO_FOOD && body.pomodoro !== undefined) return res({ error: "Aquest menjar no va per blocs" }, 400);
-  if (food !== POPCORN_FOOD && body.minutes !== undefined) return res({ error: "Aquest menjar no té temporitzador" }, 400);
-  if (food === POPCORN_FOOD) {
+  const no = foodError(food, body, today);
+  if (no || typeof food !== "string") return res({ error: no }, 400);
+  if (body.minutes !== undefined) {
     const ms = readMinutes(body.minutes);
     if (typeof ms === "string") return res({ error: ms }, 400);
     return res(startPopcorn(userId, cleanLabel(label), food, ms, now), 201);
   }
-  if (food !== POMODORO_FOOD) return res(q.start.get(userId, cleanLabel(label), food, now), 201);
+  if (body.pomodoro === undefined) return res(q.start.get(userId, cleanLabel(label), food, now), 201);
   const plan = readPlan(body.pomodoro);
   if (typeof plan === "string") return res({ error: plan }, 400);
   const t = startSeries(userId, plan, cleanLabel(label), food, now);
@@ -656,7 +671,7 @@ async function timersOf(req: Request, path: string, userId: string): Promise<Res
       `SELECT COUNT(*) AS n, SUM(ms) AS ms FROM ${ITEMS} ${where}`).get(...args);
     const last = q.last.get(userId);
     return json({ versio: versio(userId, "plats"), running: q.running.get(userId), pomodoro: pomodoro(), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
-      unlocked: unlockedOf.all(userId).map((u) => u.food) });
+      unlocked: unlockedOf.all(userId).map((u) => u.food), temporada: temporada(Date.now()) });
   }
   if (req.method === "POST" && path === "/api/timers/start") return send(startPlat(userId, await readBody(req), Date.now()));
   // what was done on a device, with the time of each thing (also without a connection): see sincro.ts

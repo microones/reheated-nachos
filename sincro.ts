@@ -13,7 +13,10 @@
 //   en marxa (l'han aturat des d'un altre lloc), l'acció no fa res: el seu temps ja està desat.
 // - Dos plats alhora: si n'hi ha un en marxa aquí i el dispositiu n'havia començat un altre sense connexió,
 //   el d'aquí continua i el del dispositiu es desa amb el temps que porta. No es perd temps de cap dels dos.
+// - Els plats de temporada (menjars.ts): si avui, al servidor, no n'és, l'hora del dispositiu no serveix per demostrar que
+//   llavors sí que ho era. Es desa com el plat de sempre que compta igual (i es diu: `canviat`), i no es perd el temps.
 import { db } from "./auth";
+import { disponible, platSubstitut, FOODS } from "./menjars";
 import { advance, activeSession, planOf, takeBreak, tidySessions } from "./pomodoro";
 
 db.exec(`
@@ -29,7 +32,7 @@ export type Resposta = { status: number; data: unknown };
 type Cos = Record<string, unknown>;
 // les accions de les rutes de sempre, amb l'hora (server.ts)
 export type Operacions = {
-  start: (userId: string, body: Cos, now: number) => Resposta;
+  start: (userId: string, body: Cos, now: number, today?: number) => Resposta;
   stop: (userId: string, label: string | undefined, now: number) => Resposta;
   pause: (userId: string, resume: boolean, now: number) => Resposta;
   label: (userId: string, label: unknown) => Resposta;
@@ -147,8 +150,12 @@ export function sincronitza(userId: string, body: Cos, ops: Operacions, now = Da
           advance(userId, at);
           // n'hi ha un altre en marxa: si és ara mateix, es diu; si és de quan no hi havia connexió, s'aparta
           if (clauActiva(userId) && !restore && now - at > 15_000) restore = park(userId);
-          r = ops.start(userId, a, at);
-          if (r.status < 300) clau = clauActiva(userId);
+          const fora = typeof a.food === "string" && FOODS.includes(a.food) && !disponible(a.food, now);
+          r = ops.start(userId, fora ? { ...a, food: platSubstitut(a) } : a, at, now);
+          if (r.status < 300) {
+            clau = clauActiva(userId);
+            if (fora) r = { ...r, data: { ...(r.data as object), canviat: a.food } };
+          }
         } else {
           const target = typeof a.clau === "string" && a.clau[0] === "u" ? q.seen.get(userId, a.clau.slice(1))?.clau ?? null : (a.clau as string | undefined) ?? null;
           if (target) rewind(userId, target, at);
