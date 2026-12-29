@@ -151,6 +151,12 @@
 			/* el plat que s'escalfa, a dalt de les subpàgines */
 			#franja { margin: 1em 0; }
 			.caixa[hidden] { display: none; }
+			/* la d'amics, sense connexió: en gris i no s'hi pot entrar */
+			.caixa[aria-disabled="true"] { color: var(--gris); border-color: var(--gris-mig); cursor: default; }
+			.caixa[aria-disabled="true"]:hover { background: none; }
+			.caixa .sense { display: none; font-size: 0.85em; }
+			.caixa[aria-disabled="true"] .sense { display: inline; }
+			.caixa[aria-disabled="true"] > :is(#viu-amics, .fletxa) { display: none; }
 			#franja img { width: 24px; height: 24px; flex: none; }
 			#franja-nom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 			#franja-temps { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--tema); }
@@ -1683,6 +1689,9 @@
 				if (si === connexio) return;
 				connexio = si;
 				document.body.classList.toggle("sense-xarxa", !si);
+				// (sense adreça, l'enllaç no porta enlloc ni s'hi arriba amb el tabulador)
+				const a = $("cap-a-amics");
+				if (si) { a.href = "amics"; a.removeAttribute("aria-disabled"); } else { a.removeAttribute("href"); a.ariaDisabled = "true"; }
 				pintaConnexio();
 				// en tornar: el que no es podia veure (el plat i els canvis pendents ja els porta qui l'ha notat)
 				if (si && soc && !esDemo()) setTimeout(() => { carregaAmics().catch(() => {}); carregaReceptes().catch(() => {}); if (apartat === "configuracio" && !desat) carregaConfiguracio().catch(() => {}); });
@@ -1838,6 +1847,8 @@
 			}
 			function obrePagina() {
 				llegeixAdreca();
+				// sense connexió, als amics no s'hi pot entrar de cap manera (l'adreça, enrere...): es va a la principal
+				if (!connexio && apartat === "amics") { history.replaceState(null, "", aqui()); llegeixAdreca(); }
 				error();
 				if ($("preferits").open) $("preferits").close();
 				if ($("envia-dibuixet").open) $("envia-dibuixet").close();
@@ -3750,7 +3761,8 @@
 			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && soc && !soc.mustChangePassword) carrega(true).catch(() => {}); });
 
 			// en tornar la connexió, i cada 20 segons mentre no n'hi ha, es prova d'enviar el que hi ha pendent
-			addEventListener("online", () => { if (soc) carrega(true).catch(() => {}); });
+			// (en perdre la xarxa també: la petició falla i de seguida es veu que no n'hi ha)
+			for (const que of ["online", "offline"]) addEventListener(que, () => { if (soc) carrega(true).catch(() => {}); });
 			setInterval(() => { if (!connexio && soc && document.visibilityState === "visible") carrega(true).catch(() => {}); }, 20000);
 
 			// ---- estadístiques ----
@@ -5660,6 +5672,7 @@
 				const caixa = el("a", { className: "caixa", id: "cap-a-" + a.ruta, href: a.ruta, innerHTML: a.icona }, el("span", {}, a.nom));
 				// a la d'amics, quants n'hi ha escalfant ara i les sol·licituds rebudes
 				if (a.ruta === "amics") caixa.append(el("span", { id: "viu-amics", hidden: true }, el("span", { className: "en-directe", ariaHidden: "true" }), el("span", { id: "n-vius" })));
+				if (a.ruta === "amics") caixa.append(el("span", { className: "sense" }, "(cal connexió)"));
 				caixa.append(el("span", { className: "fletxa" }, ...(a.ruta === "amics" ? [el("span", { id: "insignia-amics" })] : []), "›"));
 				return caixa;
 			}));
@@ -5670,6 +5683,7 @@
 			if (APP && APP < APP_MINIMA) { $("avis-app").hidden = false; }
 			// (quan ja se sap qui és i què escalfa; l'app hi pot tenir botons premuts pendents)
 			const carregada = pintaCopia().catch(() => {}).then(inicia).catch(diuError);
+			carregada.then(() => { if (soc && !connexio && apartat === "amics") obrePagina(); });
 			// permet instal·lar-la com a app (PWA)
 			if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 		</script>
