@@ -264,6 +264,12 @@
 			#tria-usuari { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
 			#tria-usuari::backdrop { background: rgb(0 0 0 / 0.5); }
 			#tria-usuari .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
+			/* el nom d'usuari, amb la @ fixa a dins del camp */
+			.amb-arrova { position: relative; display: block; }
+			.amb-arrova::before { content: "@"; position: absolute; left: 0.55em; top: 50%; transform: translateY(-50%); color: var(--gris); pointer-events: none; }
+			.amb-arrova input, .en-linia .amb-arrova input { width: 100%; max-width: none; box-sizing: border-box; margin: 0; padding-left: 1.6em; }
+			.en-linia .amb-arrova { flex: 1; min-width: 0; max-width: 20em; }
+			.camps-perfil .amb-arrova { margin: 0.4em 0; }
 			#error-usuari { color: var(--tema); margin: 0.3em 0; }
 			#error-usuari:empty { display: none; }
 			.pestanyes button { flex: 1; padding: 0.3em 0.4em; }
@@ -838,9 +844,9 @@
 				<img src="gat-actually.png" alt="" width="96" height="96">
 			</div>
 			<form id="form-usuari">
-				<p class="en-linia"><input name="usuari" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="21" aria-describedby="error-usuari" required> <button>desa'l</button></p>
+				<p class="en-linia"><span class="amb-arrova"><input name="usuari" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="21" aria-describedby="error-usuari" required></span> <button>desa'l</button></p>
 				<p id="error-usuari" role="alert"></p>
-				<p class="gris"><small>de 3 a 20 caràcters: lletres sense accent, números, punts i guions baixos. | <button type="button" class="enllac" id="surt-usuari">surt</button></small></p>
+				<p class="gris"><small>de 3 a 20 caràcters: lletres sense accent, números, punts i guions baixos.<br><button type="button" class="enllac" id="surt-usuari">surt</button></small></p>
 			</form>
 		</dialog>
 
@@ -1232,7 +1238,7 @@
 				<div id="foto-config"></div>
 				<div class="camps-perfil">
 					<input id="nom-config" maxlength="100" placeholder="nom" aria-label="nom">
-					<input id="usuari-config" maxlength="21" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+					<span class="amb-arrova"><input id="usuari-config" maxlength="21" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span>
 					<input id="correu-config" type="email" maxlength="200" placeholder="correu" aria-label="correu" autocomplete="email">
 					<p id="accions-foto"></p>
 				</div>
@@ -1740,6 +1746,8 @@
 				if (cal && !d.open) d.showModal();
 				if (!cal && d.open) d.close();
 			}
+			// (la @ ja hi és: si també s'escriu o s'enganxa, es treu)
+			for (const i of document.querySelectorAll(".amb-arrova input")) i.addEventListener("input", () => { if (i.value.includes("@")) i.value = i.value.replace(/^\s*@+/, ""); });
 			// (Esc no el tanca; si el navegador el tanca igualment, torna a sortir)
 			$("tria-usuari").oncancel = (e) => e.preventDefault();
 			$("tria-usuari").onclose = () => { if (connexio) demanaUsuari(); };
@@ -4451,7 +4459,7 @@
 				return el("p", {}, l);
 			}));
 			$("nom-config").oninput = marcaCanvis;
-			$("usuari-config").oninput = marcaCanvis;
+			$("usuari-config").addEventListener("input", marcaCanvis);
 			$("correu-config").oninput = marcaCanvis;
 			for (const [id] of COMPARTITS) $(id).onchange = marcaCanvis;
 			$("notificacions").onchange = marcaCanvis;
