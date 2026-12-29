@@ -217,6 +217,7 @@ const q = {
   seeDrawing: db.query<{ id: number }, [number, number, string]>("UPDATE drawing SET seenAt = ?, message = '' WHERE id = ? AND toId = ? RETURNING id"),
   forgetDrawings: db.query<null, [number]>("DELETE FROM drawing WHERE seenAt IS NOT NULL AND sentAt < ?"),
   deleteDrawings: db.query<null, [string, string]>("DELETE FROM drawing WHERE (fromId = ?1 AND toId = ?2) OR (fromId = ?2 AND toId = ?1)"),
+  lastEnded: db.query<{ at: number | null }, [string]>("SELECT MAX(endedAt) AS at FROM timer WHERE userId = ?"),
   // has heated anything since then (finished or still running)
   activeSince: db.query<{ one: number }, [string, number]>(
     "SELECT 1 AS one FROM timer WHERE userId = ? AND startedAt >= ? LIMIT 1"),
@@ -413,6 +414,8 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
         weekMs: s.shareStats && Number.isSafeInteger(since) && since > 0 ? q.since.get(f.id, since)?.ms ?? 0 : null,
         // only told if they share their stats (otherwise it would say when they use the app)
         recent: s.shareStats ? !!q.activeSince.get(f.id, Date.now() - RECENT_MS) : false,
+        // when their last dish ended, to sort them (also only if they share their stats)
+        lastAt: s.shareStats ? q.lastEnded.get(f.id)?.at ?? null : null,
       };
     });
     // people I may know: friends of my friends, except those with a request between us already

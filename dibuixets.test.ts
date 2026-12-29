@@ -69,6 +69,12 @@ test("dibuixets", async () => {
   escalfa(bet.id);
   expect((await anna.crida("/api/friends")).dades.friends[0].dnd).toBe(false);
 
+  // quan ha acabat el darrer plat (per endreçar els actius), només si comparteix les estadístiques
+  expect((await anna.crida("/api/friends")).dades.friends[0].lastAt).toBe(ara + 2 * MINUT);
+  await bet.crida("/api/account/settings", { shareStats: false });
+  expect((await anna.crida("/api/friends")).dades.friends[0].lastAt).toBeNull();
+  await bet.crida("/api/account/settings", { shareStats: true });
+
   // el missatge arriba tal com és (la pàgina el posa com a text), sense caràcters de control ni que girin el text
   const html = "<img src=x onerror=alert(1)>\n'); DROP TABLE drawing;--";
   expect(await anna.envia(bet.id, "cor-verd", `  ${html}\u0000\u202e  `)).toBe(200);

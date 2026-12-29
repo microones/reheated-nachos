@@ -4334,7 +4334,8 @@
 				$("llista-vius").replaceChildren(...vius.map((f) => { const li = filaAmic(f, false); if (!f.dnd) li.append(botoAvio(f)); return li; }));
 
 				// actius recentment: han escalfat alguna cosa els darrers 8 dies (els que escalfen ara ja surten a dalt)
-				const actius = amics.friends.filter((f) => f.recent && !f.live);
+				// primer, qui ha acabat un plat fa menys
+				const actius = amics.friends.filter((f) => f.recent && !f.live).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
 				$("actius").hidden = actius.length === 0;
 				$("llista-actius").replaceChildren(...actius.map((f) => filaAmic(f, false)));
 
