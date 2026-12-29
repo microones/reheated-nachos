@@ -25,7 +25,7 @@
 			/* color del tema (es canvia a la configuració); el vermell dels errors i d'esborrar no hi entra */
 			/* colors de la pàgina: clars, o foscos amb la classe "fosc" a <html> (la posa el JS segons el sistema o el que triïs) */
 			:root {
-				--tema: #f0302a; --tema-clar: #fff0ef;
+				--sobre-tema: #fff; --tema: #f0302a; --tema-clar: #fff0ef;
 				--perill-fons: #fff0ef; --fons: #fff; --text: #000; --gris: #888; --gris-fosc: #666; --gris-mig: #bbb; --gris-clar: #e6e6e6; --gris-fons: #f4f4f4;
 				color-scheme: light;
 			}
@@ -35,7 +35,7 @@
 			}
 			html { background: var(--fons); color: var(--text); }
 			/* els dibuixos de línia negra (el microones, les icones dels plats per triar) es veuen en blanc; els de color, no */
-			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"], :root.fosc img[src^="gat-actually.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"], :root.fosc img[src^="gat-actually.png"], :root.fosc img[src^="gat-bracos.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
 			/* (screen: el negre que surt del fons blanc invertit pren el color del fons, i no fa requadre) */
 			/* pantalla sempre encesa: no es veu ni es pot tocar, però ha de fer tota la finestra (vegeu aplicaPantalla) */
 			#video-pantalla { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: fill; opacity: 0; pointer-events: none; }
@@ -154,7 +154,7 @@
 			#recents, #recents tbody { display: block; }
 			#recents[hidden] { display: none; }
 			#recents { margin: 0; text-align: left; }
-			#recents tr.plat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "plat etiqueta temps" "plat data accions"; align-items: center; column-gap: 0.6em; padding: 0.3em 0.2em; cursor: pointer; }
+			#recents tr.plat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "plat etiqueta temps" "plat extracte extracte" "plat data accions"; align-items: center; column-gap: 0.6em; padding: 0.3em 0.2em; cursor: pointer; }
 			#recents tr.plat:hover { background: var(--gris-fons); }
 			#recents tr + tr { border-top: 1px solid var(--gris-clar); }
 			#recents tr.fila-comentari { border-top: 0; }
@@ -172,6 +172,49 @@
 			#recents button.obre-plat[aria-expanded="true"] span { transform: rotate(180deg); }
 			#cap-a-tots { margin: 0.4em 0 1em; text-align: right; font-size: 0.9em; }
 			#exporta { margin: 0.3em 0; }
+			/* dibuixets que t'han enviat els amics: una línia cadascun, sobre el darrer plat */
+			#dibuixets { margin: 0.6em 0 0; }
+			/* no molestar: el botó (en blanc, o del color del tema si està activat) i el segell a la foto dels amics */
+			#no-molestar { display: flex; align-items: center; justify-content: center; gap: 0.5em; margin: 1.4em auto 0; }
+			#no-molestar[hidden] { display: none; }
+			#no-molestar svg { width: 20px; height: 20px; flex: none; }
+			#no-molestar[aria-pressed="true"] { background: var(--tema); border-color: var(--tema); color: var(--sobre-tema); }
+			#no-molestar[aria-pressed="true"] circle { fill: currentColor; }
+			#no-molestar[aria-pressed="true"] path { stroke: var(--tema); }
+			.segell-molestar { position: absolute; right: -6px; bottom: -6px; width: 18px; height: 18px; color: var(--tema); background: var(--fons); border-radius: 50%; line-height: 0; }
+			.segell-molestar svg { width: 100%; height: 100%; }
+			.segell-molestar circle { fill: currentColor; }
+			.segell-molestar path { stroke: var(--sobre-tema); }
+			#foto-perfil .segell-molestar { width: 28px; height: 28px; }
+			.dibuixet { display: flex; align-items: flex-start; gap: 0.6em; padding: 0.7em 0.2em; text-align: left; }
+			.dibuixet + .dibuixet { border-top: 1px solid var(--gris-mig); }
+			.cos-dibuixet { flex: 1; min-width: 0; }
+			/* la creu, a la dreta de tot i a l'alçada del dibuix */
+			.dibuixet > button.icona { flex: none; padding: 0.55em 0.3em; }
+			.dibuixet p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+			.dibuixet p.curt-dibuixet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+			.dibuixet p.sencer { max-height: 60vh; overflow-y: auto; }
+			.dibuixet img { width: 34px; height: 34px; vertical-align: middle; }
+			.dibuixet .mes-dibuixet { font-size: 0.85em; color: var(--gris); }
+			/* enviar-ne un: l'avió, al costat del temps, i el pop-up */
+			.llista-amics .avio { flex: none; padding: 0.3em; }
+			.llista-amics .avio svg { width: 20px; height: 20px; }
+			.llista-amics .avio.espera, .llista-amics .avio.espera:hover svg { color: var(--gris-mig); stroke: var(--gris-mig); }
+			#envia-dibuixet { width: 21em; max-width: calc(100vw - 2.4em); box-sizing: border-box; padding: 1em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
+			#envia-dibuixet::backdrop { background: rgb(0 0 0 / 0.45); }
+			#envia-dibuixet p { margin: 0; }
+			#envia-dibuixet.enviat { background: #1f7a4a; border-color: #1f7a4a; color: #fff; }
+			#tria-dibuixet { display: flex; justify-content: space-between; margin: 0; padding: 0; border: 0; }
+			#tria-dibuixet label { cursor: pointer; line-height: 0; padding: 0.25em; border: 1px solid transparent; }
+			#tria-dibuixet label:hover { background: var(--gris-fons); }
+			#tria-dibuixet label:has(:checked) { border-color: var(--text); }
+			#tria-dibuixet label:has(:focus-visible) { outline: 2px solid var(--tema); }
+			#tria-dibuixet input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+			#tria-dibuixet img { width: 42px; height: 42px; }
+			#form-dibuixet textarea { display: block; width: 100%; box-sizing: border-box; margin: 0.8em 0; padding: 0.4em 0.5em; font: inherit; font-size: max(0.9em, 16px); color: inherit; background: var(--fons); border: 1px solid var(--text); border-radius: 0; resize: vertical; max-height: 40vh; }
+			#form-dibuixet button:disabled { color: var(--gris); border-color: var(--gris-mig); cursor: default; }
+			#error-dibuixet { color: var(--tema); }
+			#error-dibuixet:not(:empty) { margin-bottom: 0.6em; }
 			/* darrer plat escalfat */
 			#darrer { position: relative; border: 1px solid var(--text); padding: 0.6em 0.8em 0.7em; margin: 1.6em 0 0.8em; text-align: left; }
 			/* el títol, sobre la línia de dalt */
@@ -204,7 +247,7 @@
 			#darrer-plat tr.plat, #darrer-plat tr.edicio, #recents tr.edicio {
 				display: grid;
 				grid-template-columns: minmax(0, 1fr) auto;
-				grid-template-areas: "etiqueta temps" "data accions";
+				grid-template-areas: "etiqueta temps" "extracte extracte" "data accions";
 				align-items: center;
 				column-gap: 0.6em;
 			}
@@ -213,6 +256,9 @@
 			#darrer-plat td.temps { grid-area: temps; font-size: 1.15em; font-weight: bold; }
 			#darrer-plat td.data { grid-area: data; color: var(--gris); }
 			#darrer-plat td.accions { grid-area: accions; width: auto; }
+			/* sota el nom, la primera línia del comentari (a "tots els plats", no) */
+			td.extracte, #taula td.extracte { display: none; }
+			:is(#darrer-plat, #recents) td.extracte { grid-area: extracte; display: block; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--gris); font-size: 0.85em; }
 			/* en editar, cada camp a la seva fila: dins la caixa no hi caben de costat */
 			:is(#darrer-plat, #recents) tr.edicio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "etiqueta" "data" "temps" "accions"; row-gap: 0.4em; }
 			:is(#darrer-plat, #recents) tr.edicio input { width: 100%; box-sizing: border-box; }
@@ -530,18 +576,34 @@
 			.amb-foto .fum-viu { position: absolute; left: 50%; bottom: 88%; height: 60%; translate: -50% 0; }
 			@keyframes fumeja { 0%, 100% { opacity: 1; transform: translateY(0); } 50% { opacity: 0.55; transform: translateY(-12%); } }
 			@media (prefers-reduced-motion: reduce) { .fum-viu { animation: none; } }
-			#foto-perfil { margin: 0.6em 0 0.2em; }
-			/* marge igual als dos costats perquè el nom quedi centrat i el llapis tingui lloc a la dreta */
-			#nom-amic { padding: 0 1.1rem; }
+			/* capçalera del perfil d'un amic: la foto (o la inicial) a l'esquerra i les dades a la dreta */
+			#cap-amic { display: flex; align-items: center; gap: 1em; margin: 0.9em 0 1em; text-align: left; }
+			#foto-perfil { flex: none; line-height: 0; }
+			#dades-amic { flex: 1; min-width: 0; }
+			#dades-amic > :is(#nom-amic, #linia-amic, p) { margin: 0; }
+			#dades-amic > :is(#linia-amic, p) { margin-top: 0.3em; }
+			#foto-perfil .fum-viu { height: 36%; }   /* que no arribi al botó de tornar */
+			#estat-amic:empty { display: none; }
+			#nom-amic { padding-right: 1.1rem; overflow-wrap: anywhere; }   /* lloc per al llapis */
+			/* si no hi cap tot, salta de línia entre dades */
+			#linia-amic { display: flex; flex-wrap: wrap; align-items: baseline; font-size: 0.95em; }
+			#linia-amic > span { overflow-wrap: anywhere; }
+			#linia-amic > span:is([hidden], :empty) { display: none; }
+			#linia-amic > span:has(~ span:not([hidden], :empty))::after { content: "|"; margin: 0 0.5em; }
+			#linia-amic .fil-boto { font-size: 1em; padding: 0; }
+			@media (max-width: 600px) {
+				#cap-amic { flex-direction: column; gap: 0.5em; text-align: center; }
+				#dades-amic { flex: none; width: 100%; }
+				#linia-amic, #nom-amic .edita-nickname { justify-content: center; }
+				#nom-amic { padding: 0 1.1rem; }   /* igual als dos costats, perquè el nom quedi centrat */
+			}
 			#nom-amic .nom-amb-llapis { position: relative; display: inline-block; }
 			#nom-amic .nom-amb-llapis > button.icona { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 0.15em; }
-			#nom-amic .edita-nickname { display: inline-flex; align-items: center; gap: 0.4em; flex-wrap: wrap; justify-content: center; font-size: 0.7em; font-weight: normal; }
+			#nom-amic .edita-nickname { display: inline-flex; align-items: center; gap: 0.4em; flex-wrap: wrap; font-size: 0.7em; font-weight: normal; }
 			#nom-amic .edita-nickname input { width: 12em; max-width: 100%; }
 			#nom-amic .botons-nickname { white-space: nowrap; }
-			#nom-real-amic { margin-top: -0.5em; }
 			#deixa-amic.confirmant, #deixa-amic.confirmant button { color: var(--text); }
 			button.icona.perill svg { stroke: #fb2d2e; }
-			#boto-amics-amic { font-size: 0.95em; }
 			#llista-amics-amic { margin: 0.4em 0 1em; text-align: left; border-top: 1px solid var(--gris-clar); border-bottom: 1px solid var(--gris-clar); }
 			#foto-meva .foto { margin-right: 0.4em; }
 			/* perfil: la foto i el nom junts */
@@ -731,6 +793,10 @@
 			.peu-calor { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.2em 1em; margin-top: 0.2em; font-size: 0.85em; }
 			.peu-calor p { margin: 0; text-align: left; }
 			#llegenda-calor { gap: 0.2em 0.7em; font-size: 1em; }
+			/* els dies que tu també vas escalfar, al calendari d'un amic: un punt blanc amb vora, que es veu sobre tots els tons */
+			.punt-junts { fill: #fff; stroke: #000; stroke-width: 0.8; pointer-events: none; }
+			.clau-junts { white-space: nowrap; }
+			.clau-junts i { display: inline-block; width: 0.45em; height: 0.45em; margin-right: 0.35em; border: 1px solid #000; border-radius: 50%; background: #fff; vertical-align: 0.1em; }
 			#llegenda-calor .clau { white-space: nowrap; }
 			@media (max-width: 600px) { #llegenda-calor { column-gap: 0.5em; } #llegenda-calor .clau { gap: 0.25em; } }
 			.bafarada {
@@ -1012,6 +1078,11 @@
 				</div>
 			</dialog>
 
+			<!-- amb el mode no molestar, els amics no et poden enviar dibuixets -->
+			<button type="button" id="no-molestar" aria-pressed="false" hidden></button>
+			<!-- els dibuixets que t'han enviat els amics, fins que es tanquen amb la creu -->
+			<div id="dibuixets" role="status" hidden></div>
+
 			<!-- l'últim plat acabat, més vistós que les files de la llista: amb el dibuix del plat i dins d'una caixa -->
 			<div id="darrer" hidden>
 				<p class="titol-darrer">darrer plat escalfat</p>
@@ -1207,21 +1278,38 @@
 			</div>
 			</div>
 
+			<!-- enviar un dibuixet a un amic que escalfa: s'obre amb l'avió -->
+			<dialog id="envia-dibuixet" aria-label="envia un dibuixet">
+				<form id="form-dibuixet">
+					<fieldset id="tria-dibuixet" aria-label="dibuixet"></fieldset>
+					<textarea name="missatge" rows="2" maxlength="20000" placeholder="Vols afegir un missatge?" aria-label="Vols afegir un missatge?"></textarea>
+					<p id="error-dibuixet" role="alert"></p>
+					<button disabled>envia</button>
+				</form>
+				<p id="avis-dibuixet" role="status"></p>
+			</dialog>
+
 			<!-- /app/amics?amic=<id> -->
 			<div id="perfil-amic">
 				<p style="text-align: left"><a class="enrere" id="torna-amics" href="amics" title="torna als amics" aria-label="torna als amics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a></p>
 				<p class="gris cal-xarxa">cal connexió per veure els amics.</p>
-				<div id="foto-perfil"></div>
-				<h2 id="nom-amic"></h2>
-				<p class="gris" id="nom-real-amic" hidden></p>
-				<p class="gris" id="usuari-amic"></p>
-				<!-- quants amics té; clicant-hi, la llista (foto, nom i nom d'usuari) -->
-				<p id="compte-amics-amic" hidden><button type="button" class="fil-boto" id="boto-amics-amic" aria-expanded="false"><span class="gir">▸</span> <span id="n-amics-amic"></span></button></p>
+				<!-- la foto a l'esquerra i les dades a la dreta; al mòbil, tot centrat, l'un sota l'altre -->
+				<div id="cap-amic">
+					<div id="foto-perfil"></div>
+					<div id="dades-amic">
+						<h2 id="nom-amic"></h2>
+						<!-- el nom de debò (si li has posat nickname), l'@usuari i quants amics té; clicant-hi, la llista -->
+						<div id="linia-amic" class="gris">
+							<span id="nom-real-amic" hidden></span>
+							<span id="usuari-amic"></span>
+							<span id="compte-amics-amic" hidden><button type="button" class="fil-boto" id="boto-amics-amic" aria-expanded="false"><span class="gir">▸</span> <span id="n-amics-amic"></span></button></span>
+						</div>
+						<!-- d'algú que no és amic teu només en veus la foto i el nom, i li pots enviar una sol·licitud -->
+						<p id="relacio-perfil" hidden></p>
+						<p id="estat-amic"></p>
+					</div>
+				</div>
 				<ul class="llista-amics" id="llista-amics-amic" hidden></ul>
-				<!-- d'algú que no és amic teu només en veus la foto i el nom, i li pots enviar una sol·licitud -->
-				<p id="relacio-perfil" hidden></p>
-				<p id="estat-amic"></p>
-				<p id="junts" hidden></p>
 				<div id="lloc-estad-amic" hidden></div>
 				<p id="no-comparteix" class="gris" hidden>no comparteix les estadístiques.</p>
 				<p id="deixa-amic" class="gris"></p>
@@ -1517,6 +1605,7 @@
 				llegeixAdreca();
 				error();
 				if ($("preferits").open) $("preferits").close();
+				if ($("envia-dibuixet").open) $("envia-dibuixet").close();
 				// les gràfiques tornen del perfil d'un amic
 				if (mirant) { mirant = null; triada = null; despl = 0; vistaTriada = false; $("lloc-estad").append($("bloc-estad")); }
 				obert = confirmantDeixar = editantNickname = null;
@@ -1648,6 +1737,7 @@
 					? ["#151515", "#ececec", "#454545", "#2a2a2a", "#262626", "#222222"]
 					: ["#ffffff", "#000000", "#d9d9d9", "#e8e8e8", "#ebebeb", "#f4f4f4"];
 				document.documentElement.style.setProperty("--tema", color);
+				document.documentElement.style.setProperty("--sobre-tema", claror(color) > 0.55 ? "#000" : "#fff");   // text que es llegeixi a sobre del tema
 				document.documentElement.style.setProperty("--tema-clar", barreja(color, COLOR_FONS, 0.88));
 				COLOR_ACTUAL = color;
 				// més hores, més intens. En mode clar: un color fosc no es pot enfosquir més (el negre quedaria igual a tots
@@ -1713,7 +1803,7 @@
 				if (esDemo()) return;
 				if (meva(preferits)) { receptes = preferits.dades; pintaReceptes(); }
 				// (qui escalfava aleshores potser ja no: això no es diu fins que se sap)
-				if (meva(seus)) { amics = { ...seus.dades, friends: seus.dades.friends.map((f) => ({ ...f, live: null })) }; mostraFotoMeva(amics.avatar); insignia(amics.received.length); if (!amicObert) pintaAmics(); }
+				if (meva(seus)) { amics = { ...seus.dades, drawings: [], friends: seus.dades.friends.map((f) => ({ ...f, live: null })) }; mostraFotoMeva(amics.avatar); insignia(amics.received.length); if (!amicObert) pintaAmics(); }
 				if (apartat === "configuracio" && meva(config)) posaDesat(config.dades);
 				vesAlsPlats();
 			}
@@ -1815,6 +1905,8 @@
 					// la sessió s'ha acabat: el que hi havia desat ja no s'ha de tornar a pintar
 					if (!falla) await ForaLinia.oblidaCopies();
 					soc = enMarxa = pomodoro = amics = null;
+					pintaDibuixets();
+					pintaNoMolestar();
 					demanaUsuari();
 					$("qui").hidden = true;
 					$("avis-demo").hidden = true;
@@ -2386,6 +2478,7 @@
 			function atura() { clearInterval(tic); tic = null; clearTimeout(avisFi); }
 
 			function mostraEstat() {
+				pintaNoMolestar();
 				atura();
 				const pausa = !!(enMarxa && enMarxa.pausedAt), descans = enDescans(), actiu = !!(enMarxa || pomodoro);
 				$("rellotge").classList.toggle("en-marxa", !!enMarxa && !pausa);
@@ -2535,6 +2628,39 @@
 					}
 				}
 				return html.join("");
+			}
+
+			// ---- la primera línia del comentari, sota el nom dels darrers plats ----
+			// sense el markdown; n'hi surt el que hi cap, amb [...] si continua (a la mateixa línia o a les de sota)
+			function primeraLinia(comentari) {
+				const linies = (comentari || "").split(/\r\n?|\n/).filter((l) => l.trim() && !/^\s*```/.test(l) && !RATLLA.test(l));
+				if (!linies.length) return null;
+				const neta = linies[0].replace(/^(\s*>)+\s?/, "").replace(/^\s*#{1,6}\s+/, "").replace(LLISTA, "").replace(/^\[[ xX]\]\s+/, "");
+				return { text: el("span", { innerHTML: mdLinia(neta) }).textContent.trim(), continua: linies.length > 1 };
+			}
+			const CONTINUA = "[...]", extractes = new WeakMap();
+			function encaixaExtracte(e) {
+				const { text, continua } = extractes.get(e), hiCap = () => e.scrollWidth <= e.clientWidth;
+				e.textContent = continua ? text + " " + CONTINUA : text;
+				if (!e.clientWidth || hiCap()) return;
+				const lletres = [...text];
+				let min = 0, max = lletres.length;
+				while (min < max) {
+					const mig = Math.ceil((min + max) / 2);
+					e.textContent = lletres.slice(0, mig).join("").trimEnd() + " " + CONTINUA;
+					if (hiCap()) min = mig; else max = mig - 1;
+				}
+				e.textContent = lletres.slice(0, min).join("").trimEnd() + " " + CONTINUA;
+			}
+			// en sortir a la pantalla i cada cop que en canvia l'amplada (girar el mòbil)
+			const midaExtractes = new ResizeObserver((canvis) => { for (const c of canvis) encaixaExtracte(c.target); });
+			function tdExtracte(t) {
+				const linia = primeraLinia(t.comment);
+				if (!linia || !linia.text) return [];
+				const e = td("extracte", linia.text);
+				extractes.set(e, linia);
+				midaExtractes.observe(e);
+				return [e];
 			}
 
 			// comentari d'un plat. Si encara no en té, s'obre directament el quadre per escriure'l (amb el text
@@ -2694,6 +2820,7 @@
 					tdPlat(t),
 					td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
 					etiqueta,
+					...tdExtracte(t),
 					temps,
 					td("accions",
 						botoValoracio(tr, t),
@@ -3740,6 +3867,9 @@
 					const per = etiquetes.get(dia);
 					per.set(k, [t.label.trim(), (per.get(k)?.[1] ?? 0) + min, k]);
 				}
+				// al perfil d'un amic, un punt als dies que tu també vas escalfar alguna cosa
+				const meus = new Set(mirant ? totsElsCronos.map((t) => clauDia(new Date(t.startedAt))) : []);
+				let diesJunts = 0;
 				const llindars = llindarsDe(minuts.values());
 				const dies = Math.round((desembre - gener) / 86400000);
 				const columnes = Math.ceil((dies + despGener) / 7);
@@ -3764,6 +3894,11 @@
 					// les tres etiquetes amb més temps d'aquell dia, com a les barres
 					q.top = [...(etiquetes.get(clauDia(d))?.values() ?? [])].sort((a, b) => b[1] - a[1]).slice(0, 3);
 					svg.append(q);
+					if (min > 0 && meus.has(clauDia(d))) {
+						diesJunts++;
+						q.dataset.junts = "1";
+						svg.append(sv("circle", { cx: esq + col * espai + c / 2, cy: dalt + fila * espai + c / 2, r: c / 5, class: "punt-junts" }));
+					}
 				}
 				// bafarada amb el punter (365 quadrets no poden ser tots tabulables: el resum de sota té les xifres)
 				// el quadret assenyalat es marca amb una vora negra
@@ -3776,7 +3911,7 @@
 					// si amb totes tres el quadre surt per dalt de la pantalla, les que hi càpiguen
 					for (let quantes = q.top.length; quantes >= 0; quantes--) {
 						mostraBafarada(caixa.parentElement, r.left - base.left + r.width / 2, r.top - base.top,
-							[[min ? hmCurt(min) + (nomTriada ? " de " + nomTriada : "") : "res", "valor"], [q.dataset.text, "gris"], ...liniesEtiquetes(q.top.slice(0, quantes), min, colors)]);
+							[[min ? hmCurt(min) + (nomTriada ? " de " + nomTriada : "") : "res", "valor"], [q.dataset.text, "gris"], ...(q.dataset.junts ? [["tu també vas escalfar", "gris"]] : []), ...liniesEtiquetes(q.top.slice(0, quantes), min, colors)]);
 						if (caixa.parentElement.querySelector(".bafarada").getBoundingClientRect().top >= 0) break;
 					}
 				}, () => { marc.setAttribute("visibility", "hidden"); amagaBafarada(caixa.parentElement); });
@@ -3785,6 +3920,7 @@
 				if (any === new Date().getFullYear()) caixa.scrollLeft = caixa.scrollWidth;
 				$("any-calor").textContent = String(any) + (nomTriada ? " | " + nomTriada : "");
 				$("resum-calor").textContent = diesAmb ? diesAmb + (diesAmb === 1 ? " dia" : " dies") + " | " + hm(totalMin * 60000) : "cap plat escalfat aquest any.";
+				if (diesJunts) $("resum-calor").append(" | ", el("span", { className: "clau-junts" }, el("i"), diesJunts + (diesJunts === 1 ? " dia" : " dies") + " tu també"));
 				// els talls, amb la unitat només al final: "< 15 | 15–25 | 25–35 | 35+ min" (si dos són iguals, el to
 				// d'entremig no surt)
 				const [l1, l2, l3] = llindars, hores = l3 >= 120;
@@ -4010,18 +4146,129 @@
 			}
 
 			async function carregaAmics() {
-				amics = await api("api/friends?since=" + dilluns(new Date()).getTime());
+				const canvis = canvisMolestar, desant = $("no-molestar").disabled, nous = await api("api/friends?since=" + dilluns(new Date()).getTime());
+				// (si mentrestant s'ha premut el botó de no molestar, o encara s'estava desant, val el botó)
+				if ((desant || canvis !== canvisMolestar) && amics) nous.dnd = amics.dnd;
+				amics = nous;
 				mostraFotoMeva(amics.avatar);
 				insignia(amics.received.length);
+				pintaDibuixets();
 				pintaAmics();
 			}
 
-			// la foto d'algú (si en té) en un quadret de `mida` px; amb `viu`, el fum del logo a sobre
-			function foto(id, versio, mida, viu) {
-				const fum = () => imgFum();
-				if (!versio) return viu ? fum() : null;
-				const img = el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(id) + "?v=" + versio, alt: "", width: mida, height: mida });
-				return viu ? el("span", { className: "amb-foto" }, img, fum()) : img;
+			// ---- no molestar: els amics no et poden enviar dibuixets, i ho veuen a la teva foto ----
+			// es desa al compte i val per al plat que hi ha en marxa: en acabar-lo, es desactiva sol (també al servidor)
+			const NO_MOLESTAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7 12h10" stroke-width="2.8"/></svg>';
+			let canvisMolestar = 0, hiHaviaPlat = false;
+			function pintaNoMolestar() {
+				const hiHaPlat = !!(enMarxa || pomodoro);
+				if (hiHaviaPlat && !hiHaPlat && amics) amics.dnd = false;
+				hiHaviaPlat = hiHaPlat;
+				const b = $("no-molestar"), si = !!(amics && amics.dnd);
+				// només mentre hi ha un plat al microones (també en pausa o al descans) i si hi ha amics que en puguin enviar
+				b.hidden = !amics || !amics.friends.length || !hiHaPlat || esDemo();
+				b.ariaPressed = String(si);
+				b.innerHTML = NO_MOLESTAR + "<span>" + (si ? "desactivar" : "activar") + " mode no molestar</span>";
+			}
+			$("no-molestar").onclick = async () => {
+				const vol = !amics.dnd;
+				const posa = (si) => { canvisMolestar++; if (amics) amics.dnd = si; pintaNoMolestar(); };
+				error();
+				$("no-molestar").disabled = true;
+				posa(vol);
+				try { posa((await api("api/account/settings", { dnd: vol })).dnd); }
+				catch (err) { posa(!vol); error(err.message); }
+				finally { $("no-molestar").disabled = false; }
+			};
+			const segellMolestar = (f) => f.dnd ? [el("span", { className: "segell-molestar", title: "no molestar", role: "img", ariaLabel: "no molestar", innerHTML: NO_MOLESTAR })] : [];
+
+			// ---- dibuixets: els que t'envien els amics mentre escalfes ----
+			// surten a la principal, sense so ni notificació, i s'hi queden fins que es tanquen amb la creu
+			const DIBUIXETS = { "cor-verd": "un cor verd", "cor-vermell": "un cor vermell", flama: "una flama", "gat-actually": "un gat amb ulleres", "gat-bracos": "un gat amb els braços enlaire" };
+			const imgDibuixet = (id, alt) => el("img", { src: id + ".png", alt, width: 42, height: 42 });
+			const dibuixetsVistos = new Set(), dibuixetsOberts = new Set();
+			let dibuixetsPintats = "";
+			// "llegir més" només surt si el missatge no hi cap (també en girar el mòbil)
+			const midaDibuixets = new ResizeObserver((canvis) => { for (const { target: p } of canvis) if (p.clientWidth) p.nextElementSibling.hidden = !p.classList.contains("sencer") && p.scrollHeight <= p.clientHeight + 1; });
+			function pintaDibuixets() {
+				const nous = ((amics && amics.drawings) || []).filter((d) => DIBUIXETS[d.icon] && !dibuixetsVistos.has(d.id));
+				// (es demanen cada 20 segons: si són els mateixos, no es toca res del que s'està llegint)
+				const clau = JSON.stringify(nous);
+				if (clau === dibuixetsPintats) return;
+				dibuixetsPintats = clau;
+				midaDibuixets.disconnect();
+				$("dibuixets").hidden = !nous.length;
+				$("dibuixets").replaceChildren(...nous.map((d) => {
+					// el missatge i el nom són sempre text: no s'hi interpreta res
+					const p = el("p", {}, el("strong", {}, el("bdi", {}, d.name)), " t'envia ", imgDibuixet(d.icon, DIBUIXETS[d.icon]), ...(d.message ? [": ", el("bdi", {}, d.message)] : []));
+					const mes = el("button", { type: "button", className: "enllac mes-dibuixet", hidden: true });
+					const pinta = () => {
+						const obert = dibuixetsOberts.has(d.id);
+						p.className = obert ? "sencer" : "curt-dibuixet";
+						p.scrollTop = 0;
+						mes.textContent = obert ? "llegir menys" : "llegir més";
+						mes.ariaExpanded = String(obert);
+					};
+					pinta();
+					mes.onclick = () => { if (!dibuixetsOberts.delete(d.id)) dibuixetsOberts.add(d.id); pinta(); };
+					const tanca = icona(NO, "tanca", async () => {
+						dibuixetsVistos.add(d.id);
+						pintaDibuixets();
+						try { await api("api/friends/drawings/" + d.id + "/seen", {}); }
+						catch (err) { if (err instanceof SenseXarxa) { dibuixetsVistos.delete(d.id); pintaDibuixets(); error(err.message); } }
+					});
+					const fila = el("div", { className: "dibuixet" }, el("div", { className: "cos-dibuixet" }, p, mes), tanca);
+					midaDibuixets.observe(p);
+					return fila;
+				}));
+			}
+
+			// ---- enviar-ne un: des de "ara mateix", a qui escalfa; un per hora a cada amic ----
+			const AVIO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10.5l7 3.5 3.5 7zM21 3 10 14"/></svg>';
+			let dibuixetPer = null, tancaDibuixet = null;
+			function botoAvio(f) {
+				const b = icona(AVIO, "envia un dibuixet a " + nomDe(f), () => obreDibuixet(f));
+				b.classList.add("avio");
+				b.classList.toggle("espera", f.drawingWait > 0);
+				return b;
+			}
+			function mostraDialegDibuixet(avis, enviat) {
+				const d = $("envia-dibuixet");
+				clearTimeout(tancaDibuixet);
+				$("form-dibuixet").hidden = !!avis;
+				$("avis-dibuixet").textContent = avis || "";
+				d.classList.toggle("enviat", !!enviat);
+				if (!d.open) d.showModal();
+				if (enviat) tancaDibuixet = setTimeout(() => d.close(), 2500);
+			}
+			function obreDibuixet(f) {
+				if (f.drawingWait > 0) return mostraDialegDibuixet("només es pot enviar un dibuixet per hora");
+				dibuixetPer = f.id;
+				$("form-dibuixet").reset();
+				$("form-dibuixet").querySelector("button").disabled = true;
+				$("error-dibuixet").textContent = "";
+				mostraDialegDibuixet();
+			}
+			$("tria-dibuixet").append(...Object.entries(DIBUIXETS).map(([id, nom]) => el("label", { title: nom }, el("input", { type: "radio", name: "dibuix", value: id }), imgDibuixet(id, nom))));
+			$("tria-dibuixet").onchange = () => { $("form-dibuixet").querySelector("button").disabled = false; };
+			// tocar fora el tanca; els avisos, també tocant-los
+			$("envia-dibuixet").onclick = (e) => { if (e.target === $("envia-dibuixet") || $("form-dibuixet").hidden) $("envia-dibuixet").close(); };
+			$("envia-dibuixet").onclose = () => clearTimeout(tancaDibuixet);
+			$("form-dibuixet").onsubmit = async (e) => {
+				e.preventDefault();
+				const f = e.target, b = f.querySelector("button"), per = dibuixetPer;
+				$("error-dibuixet").textContent = "";
+				b.disabled = true;
+				try {
+					await api("api/friends/" + encodeURIComponent(per) + "/drawing", { icon: f.dibuix.value, message: f.missatge.value });
+					mostraDialegDibuixet("dibuixet enviat correctament!", true);
+					carregaAmics().catch(() => {});
+				} catch (err) { $("error-dibuixet").textContent = err.message; b.disabled = false; }
+			};
+
+			// la foto d'algú en un quadret de `mida` px
+			function foto(id, versio, mida) {
+				return el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(id) + "?v=" + versio, alt: "", width: mida, height: mida });
 			}
 
 
@@ -4041,7 +4288,7 @@
 				const img = f.avatar
 					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(f.id) + "?v=" + f.avatar, alt: "", width: mida, height: mida })
 					: inicialDe(f.id, nomDe(f), mida);
-				const quadre = el("span", { className: "amb-foto" }, img, ...(escalfa(f) ? [imgFum()] : []));
+				const quadre = el("span", { className: "amb-foto" }, img, ...(escalfa(f) ? [imgFum()] : []), ...segellMolestar(f));
 				const estat = f.live ? estatViu(f.live) : el("span", { className: "gris" }, f.weekMs ? hm(f.weekMs) + " aquesta setmana" : "");
 				estat.classList.add("estat");
 				return el("li", { className: escalfa(f) ? "escalfant" : "" }, quadre, el("span", { className: "qui" },
@@ -4052,6 +4299,7 @@
 
 			function pintaAmics() {
 				if (!amics) return;
+				pintaNoMolestar();
 				if (amicObert) return obrePerfil(amicObert);
 				// a la caixeta de la principal, quants escalfen ara, perquè vingui de gust entrar-hi
 				// (els que tenen el plat en pausa no hi compten: només surten a "ara mateix", després dels que escalfen)
@@ -4083,7 +4331,7 @@
 				// qui està escalfant ara mateix i, al final, qui ho té en pausa (si hi són tots, sense el quadret que batega)
 				$("ara-mateix").hidden = vius.length === 0;
 				$("directe-amics").hidden = escalfen.length === 0;
-				$("llista-vius").replaceChildren(...vius.map((f) => filaAmic(f, false)));
+				$("llista-vius").replaceChildren(...vius.map((f) => { const li = filaAmic(f, false); if (!f.dnd) li.append(botoAvio(f)); return li; }));
 
 				// actius recentment: han escalfat alguna cosa els darrers 8 dies (els que escalfen ara ja surten a dalt)
 				const actius = amics.friends.filter((f) => f.recent && !f.live);
@@ -4197,11 +4445,14 @@
 				setTimeout(() => { camp.focus(); camp.select(); });
 			}
 
+			// la foto del perfil o, si no en té, la inicial, amb el fum a sobre si escalfa ara mateix
+			const fotoGran = (p, viu) => el("span", { className: "amb-foto" }, p.avatar ? foto(p.id, p.avatar, 88) : inicialDe(p.id, nomDe(p), 88), ...(viu ? [imgFum()] : []), ...segellMolestar(p));
+
 			let confirmantDeixar = null;   // id de l'amic del qual es pregunta si vols deixar de ser-ne amic
 			// en obrir un perfil sense recarregar, res del que es va veure abans
 			function buidaPerfil() {
 				for (const i of ["foto-perfil", "nom-amic", "estat-amic", "deixa-amic", "usuari-amic"]) $(i).replaceChildren();
-				for (const i of ["nom-real-amic", "compte-amics-amic", "llista-amics-amic", "relacio-perfil", "junts", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
+				for (const i of ["nom-real-amic", "compte-amics-amic", "llista-amics-amic", "relacio-perfil", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
 			}
 			async function obrePerfil(id) {
 				const f = amics.friends.find((x) => x.id === id);
@@ -4215,7 +4466,6 @@
 					$("compte-amics-amic").hidden = true;
 					$("llista-amics-amic").hidden = true;
 					$("estat-amic").replaceChildren();
-					$("junts").hidden = true;
 					$("no-comparteix").hidden = true;
 					$("lloc-estad-amic").hidden = true;
 					let rebut;
@@ -4231,7 +4481,6 @@
 						mostraEstadistiques();
 					}
 					$("no-comparteix").hidden = obert.shareStats;
-					pintaJunts();
 					$("n-amics-amic").textContent = obert.friendCount + (obert.friendCount === 1 ? " amic" : " amics");
 					$("compte-amics-amic").hidden = false;
 					$("boto-amics-amic").ariaExpanded = "false";
@@ -4239,10 +4488,8 @@
 				// l'estat en directe surt del llistat, que es refresca sol
 				obert.live = f.live;
 				$("estat-amic").replaceChildren(...(f.live ? [estatViu(f.live)] : []));
-				// foto gran, amb el fum si escalfa ara mateix (sense foto, el fum va al costat de l'estat)
-				const gran = f.avatar && foto(f.id, f.avatar, 88, escalfa(f));
-				$("foto-perfil").replaceChildren(...(gran ? [gran] : []));
-				if (escalfa(f) && !f.avatar) $("estat-amic").prepend(foto(f.id, null, 0, true), " ");
+				// foto gran (o la inicial), amb el fum si escalfa ara mateix
+				$("foto-perfil").replaceChildren(fotoGran(f, escalfa(f)));
 				// demana confirmació, i la pregunta es queda fins que es contesta (la llista es refresca sola cada 20 s)
 				$("deixa-amic").classList.toggle("confirmant", confirmantDeixar === id);
 				$("deixa-amic").replaceChildren(...(confirmantDeixar === id
@@ -4324,7 +4571,7 @@
 			// Ni els seus amics, ni estadístiques
 			async function obrePerfilReduit(id) {
 				if (!obert || obert.id !== id) {
-					for (const i of ["compte-amics-amic", "llista-amics-amic", "junts", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
+					for (const i of ["compte-amics-amic", "llista-amics-amic", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
 					$("usuari-amic").textContent = "";
 					$("estat-amic").replaceChildren();
 					$("deixa-amic").replaceChildren();
@@ -4339,7 +4586,7 @@
 				$("nom-amic").textContent = obert.name;
 				$("usuari-amic").textContent = obert.username ? "@" + obert.username : "";
 				$("nom-real-amic").hidden = true;
-				$("foto-perfil").replaceChildren(...(obert.avatar ? [foto(obert.id, obert.avatar, 88)] : []));
+				$("foto-perfil").replaceChildren(fotoGran(obert));
 				const pinta = () => $("relacio-perfil").replaceChildren(accioRelacio(obert, () => { if (obert.relation === "amic") { obert = null; pintaAmics(); } else pinta(); }, true));
 				pinta();
 				$("relacio-perfil").hidden = false;
@@ -4352,26 +4599,6 @@
 				b.classList.toggle("nomes-icona", b.getBoundingClientRect().width > lloc.clientWidth);
 			}
 			new ResizeObserver(encaixaEnvia).observe($("relacio-perfil"));
-
-			// el que heu fet junts, en positiu: dies que tots dos heu escalfat plats aquesta setmana i ratxa conjunta
-			function pintaJunts() {
-				if (!obert.shareStats) return;
-				const dies = (llista) => new Set(llista.map((t) => clauDia(new Date(t.startedAt))));
-				const meus = dies(totsElsCronos), seus = dies(obert.timers);
-				const tots2 = (d) => meus.has(clauDia(d)) && seus.has(clauDia(d));
-				const avui = new Date(); avui.setHours(0, 0, 0, 0);
-				let setmana = 0;
-				for (let d = dilluns(avui); d <= avui; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) if (tots2(d)) setmana++;
-				// la ratxa compta fins avui, o fins ahir si avui encara no hi heu coincidit
-				let ratxa = 0;
-				let d = tots2(avui) ? avui : new Date(avui.getFullYear(), avui.getMonth(), avui.getDate() - 1);
-				while (tots2(d)) { ratxa++; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1); }
-				const parts = [];
-				if (setmana) parts.push("aquesta setmana, tots dos heu escalfat plats " + (setmana === 1 ? "1 dia" : setmana + " dies"));
-				if (ratxa >= 2) parts.push("ratxa conjunta: " + ratxa + " dies seguits");
-				$("junts").textContent = parts.join(" | ");
-				$("junts").hidden = parts.length === 0;
-			}
 
 			// ---- configuració ----
 			// la teva foto, petita, al peu de la pàgina

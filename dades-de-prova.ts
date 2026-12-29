@@ -37,15 +37,40 @@ function plats(id: string, llavor: number) {
 const anna = await compte("anna@prova.cat", "Anna Prova", true);
 const bet = await compte("bet@prova.cat", "Bet Prova");
 const carla = await compte("carla@prova.cat", "Carla Prova");
+// amiga de l'anna i de la carla, per veure un perfil ple: @usuari llarg, nickname i un plat al microones
+const dolors = await compte("dolors@prova.cat", "Dolors Prova");
 const demo = await compte(DEMO_EMAIL, "Demo");
 // la bet no en té, per provar el pop-up que li fa triar (per tornar-lo a veure: bun run prova --sense-usuari)
 const posaUsuari = db.query<null, [string, string]>("UPDATE user SET username = ? WHERE id = ? AND username IS NULL");
 posaUsuari.run("anna", anna.id);
 posaUsuari.run("carla", carla.id);
+posaUsuari.run("dolors_escalfa_molt", dolors.id);
 if (process.argv.includes("--sense-usuari")) db.query("UPDATE user SET username = NULL WHERE id = ?").run(bet.id);
-[anna, bet, demo].forEach((c, i) => { if (c.nou) plats(c.id, i); });
-const [a, b] = [anna.id, bet.id].sort() as [string, string];
-db.query("INSERT OR IGNORE INTO friendship (userA, userB, createdAt) VALUES (?, ?, ?)").run(a, b, Date.now());
+[anna, bet, demo, dolors].forEach((c, i) => { if (c.nou) plats(c.id, i); });
+if (!db.query("SELECT 1 FROM timer WHERE userId = ? AND endedAt IS NULL").get(dolors.id))
+  db.query("INSERT INTO timer (userId, label, startedAt, food) VALUES (?, 'projecte', ?, 'natxos')").run(dolors.id, Date.now() - 12 * MINUT);
+// comentaris als darrers plats: llarg, de diverses línies, curt, amb markdown i cap
+const COMENTARIS = ["He acabat el capítol de termodinàmica i he fet tots els exercicis del final, menys els dos darrers, que els deixo per demà al matí amb més calma.",
+  "Primera línia curta\n\nI aquí continua el comentari.", "Molt bé!", "## **Resum** del [projecte](https://exemple.cat)\n- [x] disseny\n- [ ] proves"];
+for (const { id } of [anna, bet]) {
+  const darrers = db.query<{ id: number }, [string]>("SELECT id FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt DESC LIMIT 4").all(id);
+  darrers.forEach((p, i) => db.query("UPDATE timer SET comment = ? WHERE id = ? AND comment = ''").run(COMENTARIS[i]!, p.id));
+}
+for (const [x, y] of [[anna, bet], [anna, dolors], [carla, dolors]] as const) {
+  const [a, b] = [x.id, y.id].sort() as [string, string];
+  db.query("INSERT OR IGNORE INTO friendship (userA, userB, createdAt) VALUES (?, ?, ?)").run(a, b, Date.now());
+}
+db.query("INSERT OR IGNORE INTO friend_nickname (ownerId, targetId, nickname, updatedAt) VALUES (?, ?, 'Loles de la feina', ?)").run(anna.id, dolors.id, Date.now());
 
-console.log(`Comptes: anna@prova.cat (@anna, admin) i bet@prova.cat (sense nom d'usuari), amigues, i carla@prova.cat (@carla). Contrasenya: ${CONTRASENYA}`);
+// la bet i la carla escalfen un plat, i la carla ha enviat dos dibuixets a l'anna (es posen de nou cada cop)
+db.query("INSERT OR IGNORE INTO friendship (userA, userB, createdAt) VALUES (?, ?, ?)").run(...([anna.id, carla.id].sort() as [string, string]), Date.now());
+for (const { id } of [bet, carla]) {
+  if (!db.query("SELECT 1 FROM timer WHERE userId = ? AND endedAt IS NULL").get(id)) db.query("INSERT INTO timer (userId, label, startedAt, food) VALUES (?, 'estudiar', ?, 'natxos')").run(id, Date.now() - 12 * MINUT);
+}
+db.query("DELETE FROM drawing WHERE fromId IN (?1, ?2, ?3) AND toId IN (?1, ?2, ?3)").run(anna.id, bet.id, carla.id);
+const dibuixet = db.query("INSERT INTO drawing (fromId, toId, icon, message, sentAt) VALUES (?, ?, ?, ?, ?)");
+dibuixet.run(carla.id, anna.id, "gat-bracos", "", Date.now() - 120 * MINUT);
+dibuixet.run(carla.id, anna.id, "cor-vermell", "Ànims amb l'examen! ".repeat(60).trim(), Date.now() - 61 * MINUT);
+
+console.log(`Comptes: anna@prova.cat (@anna, admin) i bet@prova.cat (sense nom d'usuari), amigues, carla@prova.cat (@carla) i dolors@prova.cat (@dolors_escalfa_molt, escalfant un plat, amiga de l'anna i de la carla). Contrasenya: ${CONTRASENYA}`);
 db.close();

@@ -14,9 +14,11 @@
 //   still be sent to their exact username (then only the username is shown).
 // - Nicknames: the name I give a friend (like on Discord) is only mine. Nobody else ever sees it,
 //   not even that friend; everywhere I see them, I see the nickname instead of their name.
+// - Drawings: only between friends, and only to one who is heating a dish, shares it and doesn't have "no molestar" on. The message is deleted
+//   once it has been closed, or when they stop being friends.
 // - The demo account has no friends section.
 import { auth, db, DEMO_EMAIL, USERNAME } from "./auth";
-import { advance } from "./pomodoro";
+import { activeSession, advance } from "./pomodoro";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS friend_request (
@@ -83,6 +85,9 @@ if (!hasColumn("settings", "chosenCharts")) {
 }
 // hideName: can't be found by name nor suggested to friends of friends (off by default)
 if (!hasColumn("settings", "hideName")) db.exec("ALTER TABLE settings ADD COLUMN hideName INTEGER NOT NULL DEFAULT 0");
+// dnd ("no molestar"): friends can't send drawings, and see it on the photo. It holds the dish it was switched on
+// for (dishOf), so it goes off by itself when that dish ends, however it ends
+if (!hasColumn("settings", "dnd")) db.exec("ALTER TABLE settings ADD COLUMN dnd TEXT NOT NULL DEFAULT ''");
 // the nickname that ownerId gives targetId (only ownerId sees it)
 db.exec(`
   CREATE TABLE IF NOT EXISTS friend_nickname (
@@ -94,6 +99,27 @@ db.exec(`
   );
 `);
 const MAX_NICKNAME = 50;
+// little drawings ("dibuixets") sent to a friend who is heating a dish, with a message if they want. The friend sees them
+// on the main page until they close them; then the message is deleted, and the row only stays for the limit
+db.exec(`
+  CREATE TABLE IF NOT EXISTS drawing (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    fromId  TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    toId    TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    icon    TEXT    NOT NULL,
+    message TEXT    NOT NULL DEFAULT '',
+    sentAt  INTEGER NOT NULL,
+    seenAt  INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS drawing_to ON drawing (toId, seenAt);
+  CREATE INDEX IF NOT EXISTS drawing_from ON drawing (fromId, toId, sentAt);
+`);
+// the pictures: public/<icon>.png
+export const DRAWINGS = ["cor-verd", "cor-vermell", "flama", "gat-actually", "gat-bracos"];
+// one to each friend every hour; at most this many are shown at once (the newest), and the message as long as a comment
+const DRAWING_EVERY_MS = 3_600_000, MAX_DRAWINGS_SHOWN = 30, MAX_MESSAGE = 20_000;
+// plain text: without control characters (except line breaks and tabs) nor the ones that turn the text around
+const cleanMessage = (v: string) => v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim();
 // viaId: a request sent from a friend's list of friends (to somebody whose email I don't know): the
 // requests I sent show their name or username, never the email
 if (!hasColumn("friend_request", "viaId")) db.exec("ALTER TABLE friend_request ADD COLUMN viaId TEXT");
@@ -125,6 +151,9 @@ const q = {
   saveSettings: db.query<null, [string, number, number, number, number]>(
     `INSERT INTO settings (userId, shareStats, shareLabels, shareLive, hideName) VALUES (?1, ?2, ?3, ?4, ?5)
      ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4, hideName = ?5`),
+  dnd: db.query<{ dnd: string }, [string]>("SELECT dnd FROM settings WHERE userId = ?"),
+  setDnd: db.query<null, [string, string]>("UPDATE settings SET dnd = ? WHERE userId = ?"),
+  runningId: db.query<{ id: number }, [string]>("SELECT id FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   rename: db.query<null, [string, number, string]>("UPDATE user SET name = ?, updatedAt = ? WHERE id = ?"),
   setUsername: db.query<null, [string, number, string]>("UPDATE user SET username = ?, updatedAt = ? WHERE id = ?"),
   userByUsername: db.query<Person, [string]>("SELECT id, name, username, email FROM user WHERE username = ?"),
@@ -180,6 +209,14 @@ const q = {
     "SELECT label, food, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   since: db.query<{ ms: number | null }, [string, number]>(
     "SELECT SUM(endedAt - startedAt) AS ms FROM timer WHERE userId = ? AND endedAt IS NOT NULL AND startedAt >= ?"),
+  drawings: db.query<{ id: number; fromId: string; name: string; icon: string; message: string }, [string, number]>(`
+    SELECT d.id, d.fromId, u.name, d.icon, d.message FROM drawing d JOIN user u ON u.id = d.fromId
+    WHERE d.toId = ? AND d.seenAt IS NULL ORDER BY d.sentAt DESC, d.id DESC LIMIT ?`),
+  lastDrawing: db.query<{ at: number | null }, [string, string]>("SELECT MAX(sentAt) AS at FROM drawing WHERE fromId = ? AND toId = ?"),
+  sendDrawing: db.query<null, [string, string, string, string, number]>("INSERT INTO drawing (fromId, toId, icon, message, sentAt) VALUES (?, ?, ?, ?, ?)"),
+  seeDrawing: db.query<{ id: number }, [number, number, string]>("UPDATE drawing SET seenAt = ?, message = '' WHERE id = ? AND toId = ? RETURNING id"),
+  forgetDrawings: db.query<null, [number]>("DELETE FROM drawing WHERE seenAt IS NOT NULL AND sentAt < ?"),
+  deleteDrawings: db.query<null, [string, string]>("DELETE FROM drawing WHERE (fromId = ?1 AND toId = ?2) OR (fromId = ?2 AND toId = ?1)"),
   // has heated anything since then (finished or still running)
   activeSince: db.query<{ one: number }, [string, number]>(
     "SELECT 1 AS one FROM timer WHERE userId = ? AND startedAt >= ? LIMIT 1"),
@@ -192,6 +229,17 @@ function themeOf(userId: string) {
   const t = q.theme.get(userId);
   return { theme: t && isThemeColour(t.theme) ? t.theme : DEFAULT_THEME, keepIcon: !!t?.keepIcon,
     hiddenCharts: t?.chosenCharts ? t.hiddenCharts.split(",").filter((c) => (CHARTS as readonly string[]).includes(c)) : HIDDEN_BY_DEFAULT };
+}
+
+// the dish going on, or "" (a whole pomodoro session, breaks included, is one)
+function dishOf(userId: string): string {
+  advance(userId);
+  const session = activeSession(userId), timer = session === null ? q.runningId.get(userId) : null;
+  return session !== null ? "s" + session : timer ? "t" + timer.id : "";
+}
+function dndOf(userId: string): boolean {
+  const dish = q.dnd.get(userId)?.dnd;
+  return !!dish && dish === dishOf(userId);
 }
 
 export function settingsOf(userId: string): Settings {
@@ -252,6 +300,9 @@ function liveOf(userId: string, s: Settings) {
   return { startedAt: r.startedAt, pausedAt: r.pausedAt, pausedMs: r.pausedMs, food: r.food, label: s.shareLabels ? r.label : null };
 }
 
+// how long until I can send them another drawing (0 = now)
+const drawingWait = (from: string, to: string) => Math.max(0, (q.lastDrawing.get(from, to)?.at ?? 0) + DRAWING_EVERY_MS - Date.now());
+
 // version of someone's photo (when it changed), or null if they have none: the browser asks for
 // api/avatar/<id>?v=<version>, so a new photo is never hidden by the cache
 const avatarOf = (userId: string) => q.avatarAt.get(userId)?.updatedAt ?? null;
@@ -303,7 +354,7 @@ export async function avatarImage(req: Request, id: string): Promise<Response> {
 export async function settingsApi(req: Request): Promise<Response> {
   const u = await me(req);
   if (u instanceof Response) return u;
-  if (req.method === "GET") return json({ name: u.name, username: q.userById.get(u.id)?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id) });
+  if (req.method === "GET") return json({ name: u.name, username: q.userById.get(u.id)?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id), dnd: dndOf(u.id) });
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
   const body = await readBody(req);
   if (body.theme !== undefined && !isThemeColour(body.theme)) return json({ error: "Color no vàlid" }, 400);
@@ -327,6 +378,7 @@ export async function settingsApi(req: Request): Promise<Response> {
     if (typeof body[k] === "boolean") s[k] = body[k] as boolean;
   }
   q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive, +!s.findable);
+  if (typeof body.dnd === "boolean") q.setDnd.run(body.dnd ? dishOf(u.id) : "", u.id);
   const t = themeOf(u.id);
   if (typeof body.theme === "string") t.theme = body.theme;
   if (typeof body.keepIcon === "boolean") t.keepIcon = body.keepIcon;
@@ -335,7 +387,7 @@ export async function settingsApi(req: Request): Promise<Response> {
   const chosen = !!q.theme.get(u.id)?.chosenCharts || t.hiddenCharts.join() !== HIDDEN_BY_DEFAULT.join();
   q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","), +chosen);
   const now = q.userById.get(u.id);
-  return json({ name: now?.name ?? u.name, username: now?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...s, ...t });
+  return json({ name: now?.name ?? u.name, username: now?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...s, ...t, dnd: dndOf(u.id) });
 }
 
 // ---- /api/friends/* ----
@@ -356,6 +408,8 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
       return {
         id: f.id, name: f.name, username: f.username, nickname: nick(f.id), avatar: avatarOf(f.id),
         live: liveOf(f.id, s),
+        drawingWait: drawingWait(u.id, f.id),
+        dnd: dndOf(f.id),
         weekMs: s.shareStats && Number.isSafeInteger(since) && since > 0 ? q.since.get(f.id, since)?.ms ?? 0 : null,
         // only told if they share their stats (otherwise it would say when they use the app)
         recent: s.shareStats ? !!q.activeSince.get(f.id, Date.now() - RECENT_MS) : false,
@@ -371,8 +425,10 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     }
     return json({
       avatar: avatarOf(u.id),
+      dnd: dndOf(u.id),
       friends,
       suggested,
+      drawings: q.drawings.all(u.id, MAX_DRAWINGS_SHOWN).map(({ fromId, ...d }) => ({ ...d, name: nick(fromId) ?? d.name })),
       received: q.received.all(u.email).map(({ id, fromName, fromUsername }) => ({ id, name: fromName, username: fromUsername })),
       // sent by name or username: to whom (the name, only of whoever lets others see it); the old ones, by email: the one I typed
       sent: q.sent.all(u.id).map(({ id, toEmail, viaId, viaName, viaUsername }) =>
@@ -495,7 +551,33 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
 
   m = path.match(/^\/api\/friends\/([\w-]+)\/remove$/);
   if (req.method === "POST" && m) {
-    return q.unfriend.get(...pair(u.id, m[1]!)) ? json({ ok: true }) : json({ error: "No és amic teu" }, 404);
+    if (!q.unfriend.get(...pair(u.id, m[1]!))) return json({ error: "No és amic teu" }, 404);
+    q.deleteDrawings.run(u.id, m[1]!);
+    return json({ ok: true });
+  }
+
+  // send a drawing to a friend who is heating a dish
+  m = path.match(/^\/api\/friends\/([\w-]+)\/drawing$/);
+  if (req.method === "POST" && m) {
+    const id = m[1]!;
+    const { icon, message = "" } = await readBody(req);
+    if (id === u.id || !areFriends(u.id, id)) return json({ error: "No és amic teu" }, 404);
+    if (typeof icon !== "string" || !DRAWINGS.includes(icon)) return json({ error: "Tria un dibuixet" }, 400);
+    if (typeof message !== "string") return json({ error: "El missatge no és vàlid" }, 400);
+    const text = cleanMessage(message);
+    if (text.length > MAX_MESSAGE) return json({ error: `El missatge no pot passar de ${MAX_MESSAGE} caràcters` }, 400);
+    if (!liveOf(id, settingsOf(id))) return json({ error: "Ara mateix no escalfa cap plat." }, 409);
+    if (dndOf(id)) return json({ error: "Ara té activat el mode no molestar." }, 409);
+    if (drawingWait(u.id, id)) return json({ error: "Només es pot enviar un dibuixet per hora." }, 409);
+    q.forgetDrawings.run(Date.now() - DRAWING_EVERY_MS);
+    q.sendDrawing.run(u.id, id, icon, text, Date.now());
+    return json({ ok: true });
+  }
+
+  // I've closed one I was sent
+  m = path.match(/^\/api\/friends\/drawings\/(\d+)\/seen$/);
+  if (req.method === "POST" && m) {
+    return q.seeDrawing.get(Date.now(), Number(m[1]), u.id) ? json({ ok: true }) : json({ error: "No trobat" }, 404);
   }
   return json({ error: "No trobat" }, 404);
 }
