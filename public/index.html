@@ -37,6 +37,8 @@
 			/* els dibuixos de línia negra (el microones, les icones dels plats per triar) es veuen en blanc; els de color, no */
 			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"], :root.fosc img[src^="gat-actually.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
 			/* (screen: el negre que surt del fons blanc invertit pren el color del fons, i no fa requadre) */
+			/* pantalla sempre encesa: no es veu ni es pot tocar, però ha de fer tota la finestra (vegeu aplicaPantalla) */
+			#video-pantalla { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: fill; opacity: 0; pointer-events: none; }
 			body {
 				max-width: 680px;
 				margin: 0 auto;
@@ -1240,6 +1242,10 @@
 				<!-- a l'app d'Android, els permisos que falten -->
 				<p id="ajustos-app" hidden></p>
 			</div>
+			<h3>pantalla</h3>
+			<div class="opcions">
+				<p><label><input type="checkbox" id="pantalla-encesa">mantenir la pantalla sempre encesa (per a telèfons amb opcions d'estalvi d'energia)</label></p>
+			</div>
 			<h3>tema</h3>
 			<div id="temes">
 				<label class="tria-color"><input type="color" id="color-tema" value="#f0302a" aria-label="color del tema"><span id="codi-tema">#f0302a</span></label>
@@ -2191,6 +2197,41 @@
 				a.currentTime = 0;
 				a.play().catch(() => {});   // sense haver tocat la pàgina, el navegador no deixa
 			}
+
+			// ---- pantalla sempre encesa (per dispositiu: s'activa a la configuració; apagada per defecte) ----
+			// Mentre es reprodueix un vídeo, el mòbil no apaga la pantalla. És negre, mut, de 16x16 i un fotograma per segon,
+			// i va aquí dins perquè funcioni sense internet. Chrome només compta els vídeos muts si són a la vista i ocupen
+			// més del 20% de la finestra: per això fa tota la pantalla, transparent (no pot ser d'un píxel ni amb display: none).
+			// Safari no compta els vídeos muts: allà ho fa el Wake Lock (només amb https).
+			const VIDEO_PANTALLA = "data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAATuEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggEiTbuMU6uEHFO7a1OsggTY7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEDdTAAAAAAAFlSua9euAQAAAAAAAE7XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhDuaygDgkLCBELqBEJqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAAASVMNn0HNzzWPAi2PFiAAAAAAAAAABZ8iYRaOHRU5DT0RFUkSHi0xhdmMgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDozMC4wMDAwMDAwMDAAH0O2dUCv54EAo6OBAACAEAIAnQEqEAAQAABHCIWFiJmEiAICAAwNYAD+/6tQgKOZgQPoALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgQfQALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgQu4ALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgQ+gALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgROIALEBAAEQEAAYADA/9AwAAAD+/6tQgB9DtnVApeeCF3CjmYEAAACxAQABEBAAGAAwP/QMAAAA/v+rUICjmIED6ACRAQABEBAUYADA/9AwAAD+/6tQgKOZgQfQALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgQu4ALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgQ+gALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgROIALEBAAEQEAAYADA/9AwAAAD+/6tQgB9DtnVApeeCLuCjmYEAAACxAQABEBAAGAAwP/QMAAAA/v+rUICjmYED6ACxAQABEBAAGAAwP/QMAAAA/v+rUICjmIEH0ACRAQABEBAUYADA/9AwAAD+/6tQgKOZgQu4ALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgQ+gALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgROIALEBAAEQEAAYADA/9AwAAAD+/6tQgB9DtnVApeeCRlCjmYEAAACxAQABEBAAGAAwP/QMAAAA/v+rUICjmYED6ACxAQABEBAAGAAwP/QMAAAA/v+rUICjmYEH0ACxAQABEBAAGAAwP/QMAAAA/v+rUICjmIELuACRAQABEBAUYADA/9AwAAD+/6tQgKOZgQ+gALEBAAEQEAAYADA/9AwAAAD+/6tQgKOZgROIALEBAAEQEAAYADA/9AwAAAD+/6tQgB9DtnVApeeCXcCjmYEAAACxAQABEBAAGAAwP/QMAAAA/v+rUICjmYED6ACxAQABEBAAGAAwP/QMAAAA/v+rUICjmYEH0ACxAQABEBAAGAAwP/QMAAAA/v+rUICjmYELuACxAQABEBAAGAAwP/QMAAAA/v+rUICjmIEPoACRAQABEBAUYADA/9AwAAD+/6tQgKOZgROIALEBAAEQEAAYADA/9AwAAAD+/6tQgBxTu2uRu4+zgQC3iveBAfGCAXfwgQM=";
+			const pantallaEncesa = () => localStorage.getItem("pantalla-encesa") === "1";
+			let videoPantalla = null, bloqueigPantalla = null, demanantBloqueig = false;
+			async function aplicaPantalla() {
+				if (!pantallaEncesa()) {
+					if (videoPantalla) { videoPantalla.pause(); videoPantalla.remove(); videoPantalla = null; }
+					if (bloqueigPantalla) { bloqueigPantalla.release().catch(() => {}); bloqueigPantalla = null; }
+					return;
+				}
+				if (document.visibilityState !== "visible") return;
+				if (!videoPantalla) {
+					videoPantalla = el("video", { id: "video-pantalla", muted: true, loop: true, playsInline: true, disablePictureInPicture: true, disableRemotePlayback: true, tabIndex: -1, src: VIDEO_PANTALLA });
+					videoPantalla.setAttribute("aria-hidden", "true");
+					document.body.append(videoPantalla);
+				}
+				if (videoPantalla.paused) videoPantalla.play().catch(() => {});   // si no el deixa, en tocar la pàgina
+				if (!navigator.wakeLock || demanantBloqueig || (bloqueigPantalla && !bloqueigPantalla.released)) return;
+				demanantBloqueig = true;
+				try {
+					bloqueigPantalla = await navigator.wakeLock.request("screen");
+					if (!pantallaEncesa()) aplicaPantalla();   // s'ha desactivat mentrestant
+				} catch {}   // amb poca bateria el pot negar: queda el vídeo
+				finally { demanantBloqueig = false; }
+			}
+			// en tornar a la pàgina (el navegador ho atura en segon pla), i en tocar-la, si abans no l'havia deixat
+			document.addEventListener("visibilitychange", aplicaPantalla);
+			document.addEventListener("click", () => { if (pantallaEncesa()) aplicaPantalla(); });
+			addEventListener("storage", (e) => { if (e.key === "pantalla-encesa") aplicaPantalla(); });   // canviat en una altra pestanya
+
 			const PIPS_MS = 2000, REVISA_MS = 15_000;
 			const RECENT_MS = 5 * 60_000;   // si fa més que s'ha acabat, ja no sona (el dispositiu dormia)
 			let sonatPer = null;     // a quin final ja s'ha sonat (perquè soni un cop)
@@ -4274,6 +4315,7 @@
 				...Object.fromEntries(COMPARTITS.map(([id, camp]) => [camp, $(id).checked])),
 				notificacions: $("notificacions").checked,
 				so: $("so").checked,
+				pantalla: $("pantalla-encesa").checked,
 				grafiques: [...document.querySelectorAll("#tria-grafiques input")].filter((b) => !b.checked).map((b) => b.dataset.grafica),
 				tema: temaTriat(),
 				mantenir: temaTriat() !== VERMELL && $("mantenir-icona").checked,
@@ -4343,6 +4385,7 @@
 			$("correu-config").oninput = marcaCanvis;
 			for (const [id] of COMPARTITS) $(id).onchange = marcaCanvis;
 			$("notificacions").onchange = marcaCanvis;
+			$("pantalla-encesa").onchange = marcaCanvis;
 			// en encendre'l, se sent el ding (i la icona canvia de seguida)
 			$("so").onchange = () => {
 				$("icona-so").innerHTML = $("so").checked ? SO_ENCES : SO_APAGAT;
@@ -4394,6 +4437,9 @@
 					} else if (!ara.notificacions) localStorage.removeItem("notificacions");
 					// el so (d'aquest dispositiu)
 					if (ara.so) localStorage.removeItem("so"); else localStorage.setItem("so", "0");
+					// la pantalla sempre encesa (d'aquest dispositiu)
+					if (ara.pantalla) localStorage.setItem("pantalla-encesa", "1"); else localStorage.removeItem("pantalla-encesa");
+					aplicaPantalla();
 					// sense esperar: si el service worker no arriba a estar a punt, no ha d'aturar el desar
 					enviaNotificacio(false).catch(() => {});
 					// el correu nou: l'enllaç hi va, i no canvia fins que s'hi clica (fins llavors, es queda el d'ara)
@@ -4419,6 +4465,7 @@
 				$("notificacions").checked = notificacionsActives();
 				pintaAjustosApp();
 				$("so").checked = soActiu();
+				$("pantalla-encesa").checked = pantallaEncesa();
 				$("icona-so").innerHTML = soActiu() ? SO_ENCES : SO_APAGAT;
 				for (const b of document.querySelectorAll("#tria-grafiques input")) b.checked = !c.hiddenCharts.includes(b.dataset.grafica);
 				recordaGrafiques(c.hiddenCharts);
@@ -4487,6 +4534,7 @@
 				caixa.append(el("span", { className: "fletxa" }, ...(a.ruta === "amics" ? [el("span", { id: "insignia-amics" })] : []), "›"));
 				return caixa;
 			}));
+			aplicaPantalla();
 			// el tema recordat en aquest dispositiu (al final: fa servir variables de les gràfiques)
 			// (sempre: també posa els colors de les gràfiques del mode clar o fosc)
 			{ let t = null; try { t = JSON.parse(localStorage.getItem("tema")); } catch {} aplicaTema(t ? t.tema : VERMELL, !!(t && t.mantenir)); }
