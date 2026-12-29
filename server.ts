@@ -216,12 +216,12 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 // per user: finished dishes (a pomodoro session is one) and their time (total and last 7 days), last dish, whether they are heating one
 // now (paused doesn't count), friends, and when they last used the app. Never comments, ratings or labels
 type AdminUser = {
-  id: string; email: string; name: string; createdAt: string; isAdmin: number; mustChangePassword: number;
+  id: string; email: string; name: string; username: string | null; createdAt: string; isAdmin: number; mustChangePassword: number;
   plats: number; totalMs: number; weekMs: number; lastAt: number | null; running: number; amics: number; lastSeen: string | null;
   avatar: number | null;
 };
 const listUsers = db.query<AdminUser, [number]>(`
-  SELECT u.id, u.email, u.name, u.createdAt, u.isAdmin, u.mustChangePassword, u.emailVerified,
+  SELECT u.id, u.email, u.name, u.username, u.createdAt, u.isAdmin, u.mustChangePassword, u.emailVerified,
          COUNT(DISTINCT COALESCE('s' || t.sessioId, t.id)) AS plats,
          COALESCE(SUM(t.endedAt - t.startedAt), 0) AS totalMs,
          COALESCE(SUM(CASE WHEN t.startedAt >= ?1 THEN t.endedAt - t.startedAt END), 0) AS weekMs,

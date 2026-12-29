@@ -261,6 +261,11 @@
 			.gat-tutorial img { display: block; margin: 0 auto; }
 			#preferits .gat-tutorial { margin: 0; padding: 0.9em 0.9em 0.4em; border-top: 1px solid var(--gris-clar); }
 			.diu-gat::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: var(--fons); border: solid var(--text); border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg); }
+			#tria-usuari { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
+			#tria-usuari::backdrop { background: rgb(0 0 0 / 0.5); }
+			#tria-usuari .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
+			#error-usuari { color: var(--tema); margin: 0.3em 0; }
+			#error-usuari:empty { display: none; }
 			.pestanyes button { flex: 1; padding: 0.3em 0.4em; }
 			.pestanyes button + button { border-left: 0; }
 			.pestanyes button[aria-pressed="true"] { background: var(--text); color: var(--fons); }
@@ -471,11 +476,11 @@
 			.llista-amics .nom { overflow-wrap: anywhere; }
 			.llista-amics .estat { margin-left: auto; text-align: right; overflow-wrap: anywhere; }
 			.llista-amics .comuns { flex-basis: 100%; font-size: 0.85em; }
-			.llista-amics .correu { flex-basis: 100%; font-size: 0.85em; overflow-wrap: anywhere; }
+			.llista-amics .usuari { flex-basis: 100%; font-size: 0.85em; overflow-wrap: anywhere; }
 			/* al mòbil (o si no hi cap), l'estat baixa a sota del nom i fa salts de línia */
 			@media (max-width: 600px) {
 				.llista-amics .estat { flex-basis: 100%; margin-left: 0; text-align: left; }
-				.llista-amics .correu { display: none; }   /* surt al perfil */
+				.llista-amics .usuari { display: none; }   /* surt al perfil */
 			}
 			.inicial { position: relative; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--text); box-sizing: border-box; background: var(--fons); color: var(--text); font-weight: bold; line-height: 1; text-transform: uppercase; overflow: hidden; }
 			/* el natxo gira sobre el centre del triangle, que és on va la lletra */
@@ -826,23 +831,37 @@
 		<!-- a les subpàgines, el plat que s'escalfa ara; clicant-la es torna al microones -->
 		<a id="franja" class="caixa" href="./" title="torna al microones" hidden><img src="natxos.png" alt="" width="24" height="24"><span id="franja-nom"></span><span id="franja-temps"></span></a>
 
+		<!-- qui encara no té nom d'usuari l'ha de triar per continuar (no es pot tancar): vegeu demanaUsuari -->
+		<dialog id="tria-usuari" aria-label="tria un nom d'usuari">
+			<div class="gat-tutorial">
+				<p class="diu-gat"><strong>actually!</strong> Per seguretat, cal que triïs un nom d'usuari pel teu perfil. Els teus amics podran afegir-te amb aquest nom i serà visible en el teu perfil.<span id="gat-correus"> A partir d'ara, no podràs veure el correu electrònic de la resta d'usuaris.</span></p>
+				<img src="gat-actually.png" alt="" width="96" height="96">
+			</div>
+			<form id="form-usuari">
+				<p class="en-linia"><input name="usuari" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="21" aria-describedby="error-usuari" required> <button>desa'l</button></p>
+				<p id="error-usuari" role="alert"></p>
+				<p class="gris"><small>de 3 a 20 caràcters: lletres sense accent, números, punts i guions baixos. | <button type="button" class="enllac" id="surt-usuari">surt</button></small></p>
+			</form>
+		</dialog>
+
 		<section id="vista-login" hidden>
 			<form id="form-login">
-				<p><input name="email" type="email" placeholder="correu" autocomplete="email" required></p>
-				<p><input name="password" type="password" placeholder="contrasenya" autocomplete="current-password" minlength="8" required></p>
+				<!-- (el nom, l'id i l'autocomplete són els que busquen els navegadors i els gestors de contrasenyes) -->
+				<p><input id="username" name="username" type="text" placeholder="usuari o correu" aria-label="usuari o correu" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" required></p>
+				<p><input id="password" name="password" type="password" placeholder="contrasenya" aria-label="contrasenya" autocomplete="current-password" minlength="8" required></p>
 				<p><button id="boto-login">entra</button></p>
 			</form>
 			<!-- registre i "has oblidat la contrasenya?": el camp "web" és un parany (només l'omplen els bots) -->
 			<form id="form-registre" hidden>
-				<p><input name="nom" placeholder="nom" autocomplete="name" maxlength="100" required></p>
-				<p><input name="email" type="email" placeholder="correu" autocomplete="email" maxlength="200" required></p>
-				<p><input name="password" type="password" placeholder="contrasenya" autocomplete="new-password" minlength="8" maxlength="128" required></p>
+				<p><input name="nom" placeholder="nom" aria-label="nom" autocomplete="name" maxlength="100" required></p>
+				<p><input name="email" type="email" placeholder="correu" aria-label="correu" autocomplete="email" maxlength="200" required></p>
+				<p><input name="password" type="password" placeholder="contrasenya" aria-label="contrasenya" autocomplete="new-password" minlength="8" maxlength="128" required></p>
 				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" maxlength="128" required></p>
 				<p class="parany" aria-hidden="true"><input name="web" tabindex="-1" autocomplete="off"></p>
 				<p><button>registra't</button></p>
 			</form>
 			<form id="form-recupera" hidden>
-				<p><input name="email" type="email" placeholder="correu" autocomplete="email" maxlength="200" required></p>
+				<p><input name="email" type="email" placeholder="correu" aria-label="correu" autocomplete="email" maxlength="200" required></p>
 				<p class="parany" aria-hidden="true"><input name="web" tabindex="-1" autocomplete="off"></p>
 				<p><button>envia l'enllaç</button></p>
 			</form>
@@ -865,6 +884,8 @@
 		<section id="vista-contrasenya" hidden>
 			<p>És el primer cop que entres. Tria una contrasenya nova:</p>
 			<form id="form-contrasenya">
+				<!-- de qui és la contrasenya, perquè el navegador actualitzi la que té desada -->
+				<input class="usuari-ocult" name="username" type="text" autocomplete="username" tabindex="-1" aria-hidden="true" readonly hidden>
 				<p id="camp-actual" hidden><input name="actual" type="password" placeholder="contrasenya actual" autocomplete="current-password"></p>
 				<p><input name="nova" type="password" placeholder="contrasenya nova" autocomplete="new-password" minlength="8" required></p>
 				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" required></p>
@@ -904,7 +925,7 @@
 
 			<h3>crea un usuari</h3>
 			<form id="form-nou-usuari">
-				<p><input name="email" type="email" placeholder="correu" required></p>
+				<p><input name="email" type="email" placeholder="correu" autocomplete="off" required></p>
 				<p><input name="nom" placeholder="nom (opcional)" maxlength="100"></p>
 				<p><button>crea'l</button></p>
 			</form>
@@ -1170,10 +1191,10 @@
 					<summary>potser coneixes<span class="gir">▾</span></summary>
 					<ul class="llista-amics" id="llista-suggerits"></ul>
 				</details>
-				<!-- afegir un amic, a baix de tot: amb un nom, cerca; amb un correu, envia la sol·licitud -->
+				<!-- afegir un amic, a baix de tot: amb un nom, cerca; amb @usuari, envia la sol·licitud -->
 				<h3>afegeix un amic</h3>
 				<form id="form-amic"><p class="en-linia">
-					<input name="qui" placeholder="nom o correu" aria-label="nom o correu del teu amic" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+					<input name="qui" placeholder="nom o @usuari" aria-label="nom o @usuari del teu amic" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" required>
 					<button class="quadrat envia" id="boto-amic"></button>
 				</p></form>
 				<ul class="llista-amics" id="llista-cercats" hidden></ul>
@@ -1187,8 +1208,8 @@
 				<div id="foto-perfil"></div>
 				<h2 id="nom-amic"></h2>
 				<p class="gris" id="nom-real-amic" hidden></p>
-				<p class="gris" id="correu-amic"></p>
-				<!-- quants amics té; clicant-hi, la llista (foto i nom, mai el correu) -->
+				<p class="gris" id="usuari-amic"></p>
+				<!-- quants amics té; clicant-hi, la llista (foto, nom i nom d'usuari) -->
 				<p id="compte-amics-amic" hidden><button type="button" class="fil-boto" id="boto-amics-amic" aria-expanded="false"><span class="gir">▸</span> <span id="n-amics-amic"></span></button></p>
 				<ul class="llista-amics" id="llista-amics-amic" hidden></ul>
 				<!-- d'algú que no és amic teu només en veus la foto i el nom, i li pots enviar una sol·licitud -->
@@ -1211,6 +1232,7 @@
 				<div id="foto-config"></div>
 				<div class="camps-perfil">
 					<input id="nom-config" maxlength="100" placeholder="nom" aria-label="nom">
+					<input id="usuari-config" maxlength="21" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
 					<input id="correu-config" type="email" maxlength="200" placeholder="correu" aria-label="correu" autocomplete="email">
 					<p id="accions-foto"></p>
 				</div>
@@ -1228,7 +1250,6 @@
 				<p><label><input type="checkbox" id="comparteix-estad">les teves estadístiques</label></p>
 				<p><label><input type="checkbox" id="comparteix-etiquetes">les etiquetes dels plats</label></p>
 				<p><label><input type="checkbox" id="comparteix-viu">el plat que escalfes ara mateix</label></p>
-				<p><label><input type="checkbox" id="comparteix-correu">el teu correu electrònic</label></p>
 			</div>
 			<h3>qui no és amic teu</h3>
 			<div class="opcions">
@@ -1244,7 +1265,7 @@
 			</div>
 			<h3>pantalla</h3>
 			<div class="opcions">
-				<p><label><input type="checkbox" id="pantalla-encesa">mantenir la pantalla sempre encesa (per a telèfons amb opcions d'estalvi d'energia)</label></p>
+				<p><label><input type="checkbox" id="pantalla-encesa">mantenir la pantalla sempre encesa (per a telèfons amb massa estalvi d'energia)</label></p>
 			</div>
 			<h3>tema</h3>
 			<div id="temes">
@@ -1282,6 +1303,7 @@
 			<div class="capcalera-pagina"><a class="enrere" href="configuracio" title="torna a la configuració" aria-label="torna a la configuració"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>canviar contrasenya</h2></div>
 			<p class="gris cal-xarxa">cal connexió per fer servir aquesta pàgina.</p>
 			<form id="form-canvia">
+				<input class="usuari-ocult" name="username" type="text" autocomplete="username" tabindex="-1" aria-hidden="true" readonly hidden>
 				<p><input name="actual" type="password" placeholder="contrasenya actual" autocomplete="current-password" required aria-label="contrasenya actual"></p>
 				<p><input name="nova" type="password" placeholder="contrasenya nova" autocomplete="new-password" minlength="8" required aria-label="contrasenya nova"></p>
 				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" required aria-label="repeteix la contrasenya nova"></p>
@@ -1310,7 +1332,11 @@
 			let tic = null;
 
 			const missatges = {
-				INVALID_EMAIL_OR_PASSWORD: "El correu o la contrasenya no són correctes.",
+				INVALID_EMAIL_OR_PASSWORD: "L'usuari o la contrasenya no són correctes.",
+				INVALID_USERNAME_OR_PASSWORD: "L'usuari o la contrasenya no són correctes.",
+				INVALID_USERNAME: "L'usuari o la contrasenya no són correctes.",
+				USERNAME_TOO_SHORT: "L'usuari o la contrasenya no són correctes.",
+				USERNAME_TOO_LONG: "L'usuari o la contrasenya no són correctes.",
 				EMAIL_NOT_VERIFIED: "Encara no has confirmat el correu: t'hi hem tornat a enviar l'enllaç.",
 				INVALID_TOKEN: "L'enllaç ha caducat o ja s'ha fet servir.",
 				INVALID_EMAIL: "El correu no és vàlid.",
@@ -1700,9 +1726,43 @@
 				$("correu-admin").textContent = soc.email;
 				$("correu-admin").hidden = !soc.isAdmin || !!soc.mustChangePassword;
 				$("qui").hidden = false;
+				for (const i of document.querySelectorAll(".usuari-ocult")) i.value = soc.email;
 				// amics i configuració no hi són al compte demo (és compartit per tothom)
 				for (const a of APARTATS) $("cap-a-" + a.ruta).hidden = esDemo() && !a.demo;
 			}
+
+			// ---- nom d'usuari: qui no en té, l'ha de triar en obrir l'app ----
+			// els comptes d'abans d'aquest dia veien els correus dels amics: als nous no cal dir-los que ja no es veuen
+			const SENSE_CORREUS = new Date("2027-01-01");
+			function demanaUsuari() {
+				const cal = !!soc && !soc.username && !soc.mustChangePassword && !esDemo(), d = $("tria-usuari");
+				if (cal) $("gat-correus").hidden = new Date(soc.createdAt) >= SENSE_CORREUS;
+				if (cal && !d.open) d.showModal();
+				if (!cal && d.open) d.close();
+			}
+			// (Esc no el tanca; si el navegador el tanca igualment, torna a sortir)
+			$("tria-usuari").oncancel = (e) => e.preventDefault();
+			$("tria-usuari").onclose = () => { if (connexio) demanaUsuari(); };
+			$("form-usuari").onsubmit = async (e) => {
+				e.preventDefault();
+				const f = e.target, b = f.querySelector("button");
+				$("error-usuari").textContent = "";
+				b.disabled = true;
+				try {
+					const c = await api("api/account/settings", { username: f.usuari.value });
+					soc.username = c.username;
+					f.reset();
+					demanaUsuari();
+					if (apartat === "configuracio") await carregaConfiguracio();
+					avis("ja tens nom d'usuari: @" + c.username);
+				} catch (err) { $("error-usuari").textContent = err.message; }
+				finally { b.disabled = false; }
+			};
+			$("surt-usuari").onclick = async () => {
+				$("error-usuari").textContent = "";
+				await $("sortir").onclick();
+				$("error-usuari").textContent = $("error").textContent;
+			};
 
 			async function inicia() {
 				try { await iniciaSessio(); }
@@ -1727,6 +1787,7 @@
 						return;
 					}
 					contrasenyaLogin = null;   // ja no cal: no la guardem més del necessari
+					if (connexio) demanaUsuari();
 					// (el servidor ja no serveix /app/admin a qui no és admin; per si de cas)
 					if (apartat === "admin" && !s.user.isAdmin) { apartat = ""; history.replaceState(null, "", "./"); }
 					const pintada = provisional;
@@ -1746,6 +1807,7 @@
 					// la sessió s'ha acabat: el que hi havia desat ja no s'ha de tornar a pintar
 					if (!falla) await ForaLinia.oblidaCopies();
 					soc = enMarxa = pomodoro = amics = null;
+					demanaUsuari();
 					$("qui").hidden = true;
 					$("avis-demo").hidden = true;
 					mostraVista(tokenContrasenya ? "nova-contrasenya" : "login");
@@ -1875,7 +1937,7 @@
 
 			function pintaUsuaris() {
 				const filtre = $("cerca-usuari").value.trim().toLowerCase();
-				const trobats = usuaris.filter((u) => !filtre || u.email.includes(filtre) || u.name.toLowerCase().includes(filtre));
+				const trobats = usuaris.filter((u) => !filtre || u.email.includes(filtre) || u.name.toLowerCase().includes(filtre) || (u.username || "").startsWith(filtre.replace(/^@/, "")));
 				$("cap-usuari").hidden = trobats.length > 0 || !filtre;
 				$("usuaris").replaceChildren(...trobats.map((u) => {
 					const tr = el("tr");
@@ -1911,7 +1973,7 @@
 						: inicialDe(u.id, u.name || u.email, mida);
 					const dades = () => el("span", { className: "dades-usuari" },
 						el("span", { className: "nom-usuari" }, u.name || u.email, ...marques),
-						el("span", { className: "correu-usuari" }, u.email + " | " + u.plats + (u.plats === 1 ? " plat" : " plats") + " | " +
+						el("span", { className: "correu-usuari" }, (u.username ? "@" + u.username + " | " : "") + u.email + " | " + u.plats + (u.plats === 1 ? " plat" : " plats") + " | " +
 							(u.amics === 1 ? "1 amic" : u.amics + " amics") + " | alta " + faTemps(new Date(u.createdAt).getTime()) +
 							(u.lastSeen ? " | entrada " + faTemps(new Date(u.lastSeen).getTime()) : "")));
 					const qui = el("span", { className: "qui-usuari" }, imatge, dades());
@@ -1976,8 +2038,9 @@
 				for (const x of document.querySelectorAll(".peu-login [data-mode]")) x.hidden = !x.dataset.mode.split(" ").includes(mode);
 				const f = { entra: "form-login", registre: "form-registre", recupera: "form-recupera" }[mode];
 				// el correu ja escrit passa d'un formulari a l'altre
-				const escrit = [...document.querySelectorAll('#vista-login input[name="email"]')].map((x) => x.value).find((v) => v);
-				if (escrit && !$(f).email.value) $(f).email.value = escrit;
+				const camps = [$("form-login").username, $("form-registre").email, $("form-recupera").email];
+				const escrit = camps.map((x) => x.value.trim()).find((v) => v.indexOf("@") > 0), camp = $(f).username || $(f).email;
+				if (escrit && !camp.value) camp.value = escrit;
 				$(f).querySelector("input").focus();
 			}
 			for (const b of document.querySelectorAll("[data-ves]")) b.onclick = () => { error(); modeLogin(b.dataset.ves); };
@@ -2047,7 +2110,9 @@
 				error();
 				try {
 					// (si el correu no està confirmat, el servidor hi torna a enviar l'enllaç, que ha de tornar aquí)
-					await api("api/auth/sign-in/email", { email: f.email.value, password: f.password.value, callbackURL: aqui() });
+					const qui = f.username.value.trim().replace(/^@/, "");
+					if (qui.includes("@")) await api("api/auth/sign-in/email", { email: qui, password: f.password.value, callbackURL: aqui() });
+					else await api("api/auth/sign-in/username", { username: qui, password: f.password.value, callbackURL: aqui() });
 					contrasenyaLogin = f.password.value;
 					f.reset();
 					await inicia();
@@ -3962,8 +4027,8 @@
 				return el("span", { className: "inicial", style: `width:${mida}px;height:${mida}px;font-size:${Math.round(mida * 0.36)}px` }, natxo, el("span", {}, [...nom.trim()][0] || "?"));
 			}
 			// una fila de la llista d'amics: foto (o la inicial, perquè tots els noms quedin alineats),
-			// amb el fum a sobre si escalfa ara mateix; el nom (enllaç al perfil), l'estat i, si cal, el correu
-			function filaAmic(f, ambCorreu) {
+			// amb el fum a sobre si escalfa ara mateix; el nom (enllaç al perfil), l'estat i, si cal, el nom d'usuari
+			function filaAmic(f, ambUsuari) {
 				const mida = 36;
 				const img = f.avatar
 					? el("img", { className: "foto", src: "api/avatar/" + encodeURIComponent(f.id) + "?v=" + f.avatar, alt: "", width: mida, height: mida })
@@ -3974,7 +4039,7 @@
 				return el("li", { className: escalfa(f) ? "escalfant" : "" }, quadre, el("span", { className: "qui" },
 					el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(f.id) }, nomDe(f)),
 					estat,
-					...(ambCorreu && f.email ? [el("span", { className: "correu gris" }, f.email)] : [])));
+					...(ambUsuari && f.username ? [el("span", { className: "usuari gris" }, "@" + f.username)] : [])));
 			}
 
 			function pintaAmics() {
@@ -3996,7 +4061,7 @@
 						try { await api("api/friends/requests/" + r.id + "/" + accio, {}); await carregaAmics(); }
 						catch (err) { error(err.message); }
 					};
-					return el("tr", {}, td("", r.name, ...(r.email ? [" ", el("span", { className: "gris" }, r.email)] : [])),
+					return el("tr", {}, td("", r.name, ...(r.username ? [" ", el("span", { className: "gris" }, "@" + r.username)] : [])),
 						td("accions", boto("accepta", resol("accept")), " | ", boto("rebutja", resol("reject"))));
 				}));
 
@@ -4023,7 +4088,7 @@
 				$("tots-amics").hidden = n === 0;
 				$("compte-amics").textContent = "tots els amics: " + n;
 				const filtre = $("cerca-amic").value.trim().toLowerCase();
-				const trobats = amics.friends.filter((f) => !filtre || f.name.toLowerCase().includes(filtre) || (f.nickname || "").toLowerCase().includes(filtre) || (f.email || "").includes(filtre));
+				const trobats = amics.friends.filter((f) => !filtre || f.name.toLowerCase().includes(filtre) || (f.nickname || "").toLowerCase().includes(filtre) || (f.username || "").startsWith(filtre.replace(/^@/, "")));
 				$("llista-amics").replaceChildren(...trobats.map((f) => filaAmic(f, true)));
 				$("cap-trobat").hidden = trobats.length > 0 || !filtre;
 
@@ -4045,7 +4110,7 @@
 				// enviades i encara pendents (plegades)
 				$("compte-enviades").textContent = "pendents de resposta: " + amics.sent.length;
 				$("enviades").hidden = amics.sent.length === 0;
-				// (les enviades des de la llista d'amics d'un amic surten pel nom: el seu correu no el saps)
+				// (les d'abans, enviades a un correu, surten amb el correu que hi vas escriure)
 				$("llista-enviades").replaceChildren(...amics.sent.map((r) => el("tr", {}, td("gris", r.email ?? r.name),
 					// (una creu, no "cancel·la": al mòbil, el correu necessita tot el lloc)
 					td("accions", icona(NO, "cancel·la la sol·licitud", async () => {
@@ -4057,7 +4122,7 @@
 			}
 
 			let suggerits = [], cercats = [];   // el que es veu a "potser coneixes" i a la cerca
-			// la sol·licitud pendent que li has enviat des d'una llista (les enviades a un correu no hi compten)
+			// la sol·licitud pendent que li has enviat des d'una llista (les d'abans, enviades a un correu, no hi compten)
 			const solicitudA = (id) => amics && amics.sent.find((r) => r.to === id);
 			$("form-amic").onsubmit = async (e) => {
 				e.preventDefault();
@@ -4065,26 +4130,27 @@
 				error();
 				try {
 					const qui = f.qui.value.trim();
-					if (!qui.includes("@")) {
+					if (!qui.startsWith("@")) {
+						if (qui.includes("@")) return error("Ara els amics s'afegeixen amb el nom d'usuari, no amb el correu.");
 						cercats = await api("api/friends/search", { name: qui });
-						$("llista-cercats").replaceChildren(...(cercats.length ? cercats.map(filaAmicDeAmic) : [el("li", { className: "gris" }, "ningú amb aquest nom.")]));
+						$("llista-cercats").replaceChildren(...(cercats.length ? cercats.map(filaAmicDeAmic) : [el("li", { className: "gris" }, "ningú amb aquest nom. si saps el seu nom d'usuari, escriu-lo amb una @ al davant.")]));
 						$("llista-cercats").hidden = false;
 						return;
 					}
-					const r = await api("api/friends/request", { email: qui });
+					const r = await api("api/friends/request", { username: qui });
 					avis(r.friend ? "ara ets amic de " + r.friend.name + "." : "sol·licitud enviada a " + qui + ".");
 					f.reset();
 					botoAmic();
 					await carregaAmics();
 				} catch (err) { error(err.message); }
 			};
-			// la lupa si s'hi escriu un nom, la personeta amb un + si és un correu
+			// la lupa si s'hi escriu un nom, la personeta amb un + si és un @usuari
 			const LUPA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>';
 			const AFEGEIX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="9.5" cy="8" r="3.8"/><path d="M2.5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/><path d="M19 7v6M16 10h6"/></svg>';
 			function botoAmic() {
-				const correu = $("form-amic").qui.value.includes("@"), b = $("boto-amic");
-				b.innerHTML = correu ? AFEGEIX : LUPA;
-				b.title = b.ariaLabel = correu ? "envia la sol·licitud" : "cerca";
+				const usuari = $("form-amic").qui.value.trim().startsWith("@"), b = $("boto-amic");
+				b.innerHTML = usuari ? AFEGEIX : LUPA;
+				b.title = b.ariaLabel = usuari ? "envia la sol·licitud" : "cerca";
 			}
 			botoAmic();
 			$("form-amic").qui.oninput = () => { botoAmic(); $("llista-cercats").hidden = true; };
@@ -4126,7 +4192,7 @@
 			let confirmantDeixar = null;   // id de l'amic del qual es pregunta si vols deixar de ser-ne amic
 			// en obrir un perfil sense recarregar, res del que es va veure abans
 			function buidaPerfil() {
-				for (const i of ["foto-perfil", "nom-amic", "estat-amic", "deixa-amic", "correu-amic"]) $(i).replaceChildren();
+				for (const i of ["foto-perfil", "nom-amic", "estat-amic", "deixa-amic", "usuari-amic"]) $(i).replaceChildren();
 				for (const i of ["nom-real-amic", "compte-amics-amic", "llista-amics-amic", "relacio-perfil", "junts", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
 			}
 			async function obrePerfil(id) {
@@ -4137,7 +4203,7 @@
 				if (!obert || obert.id !== id || !obert.friend) {
 					pintaNomAmic(f);
 					$("foto-perfil").replaceChildren();
-					$("correu-amic").textContent = f.email || "";
+					$("usuari-amic").textContent = f.username ? "@" + f.username : "";
 					$("compte-amics-amic").hidden = true;
 					$("llista-amics-amic").hidden = true;
 					$("estat-amic").replaceChildren();
@@ -4206,6 +4272,7 @@
 					li.replaceChildren(el("span", { className: "amb-foto" }, img), el("span", { className: "qui" },
 						p.relation === "jo" ? el("span", { className: "nom" }, p.name) : el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(p.id) }, nomDe(p)),
 						...(afegir ? [] : [accio]),
+						...(p.username ? [el("span", { className: "comuns gris" }, "@" + p.username)] : []),
 						...(p.common ? [el("span", { className: "comuns gris" }, p.common + (p.common === 1 ? " amic en comú" : " amics en comú"))] : [])), ...(afegir ? [accio] : []));
 				};
 				pinta();
@@ -4245,12 +4312,12 @@
 				return el("span", { className: "gris" }, text);
 			}
 
-			// perfil d'algú que no és amic teu (amic d'un amic): només la foto i el nom, i la sol·licitud.
-			// Ni el correu, ni els seus amics, ni estadístiques
+			// perfil d'algú que no és amic teu (amic d'un amic): només la foto, el nom i el nom d'usuari, i la sol·licitud.
+			// Ni els seus amics, ni estadístiques
 			async function obrePerfilReduit(id) {
 				if (!obert || obert.id !== id) {
 					for (const i of ["compte-amics-amic", "llista-amics-amic", "junts", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
-					$("correu-amic").textContent = "";
+					$("usuari-amic").textContent = "";
 					$("estat-amic").replaceChildren();
 					$("deixa-amic").replaceChildren();
 					let rebut;
@@ -4262,6 +4329,7 @@
 				// si mentrestant us heu fet amics, el perfil sencer
 				if (obert.friend || obert.relation === "amic") { obert = null; return carregaAmics(); }
 				$("nom-amic").textContent = obert.name;
+				$("usuari-amic").textContent = obert.username ? "@" + obert.username : "";
 				$("nom-real-amic").hidden = true;
 				$("foto-perfil").replaceChildren(...(obert.avatar ? [foto(obert.id, obert.avatar, 88)] : []));
 				const pinta = () => $("relacio-perfil").replaceChildren(accioRelacio(obert, () => { if (obert.relation === "amic") { obert = null; pintaAmics(); } else pinta(); }, true));
@@ -4305,12 +4373,13 @@
 
 			// la foto a la configuració: el quadret (buit si no n'hi ha) i els botons
 			// ---- configuració: tot es desa d'un cop amb "desa els canvis", que només surt si n'hi ha ----
-			const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"], ["comparteix-correu", "shareEmail"], ["es-pot-trobar", "findable"]];
+			const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"], ["es-pot-trobar", "findable"]];
 			let desat = null;          // la configuració tal com és al servidor (i les notificacions d'aquest dispositiu)
 			let fotoNova;              // undefined = sense canvis; null = treure-la; { blob, url } = la que s'ha triat
 
 			const estatConfig = () => ({
 				nom: $("nom-config").value.trim(),
+				usuari: $("usuari-config").value.trim().toLowerCase().replace(/^@/, ""),
 				correu: $("correu-config").value.trim().toLowerCase(),
 				...Object.fromEntries(COMPARTITS.map(([id, camp]) => [camp, $(id).checked])),
 				notificacions: $("notificacions").checked,
@@ -4382,6 +4451,7 @@
 				return el("p", {}, l);
 			}));
 			$("nom-config").oninput = marcaCanvis;
+			$("usuari-config").oninput = marcaCanvis;
 			$("correu-config").oninput = marcaCanvis;
 			for (const [id] of COMPARTITS) $(id).onchange = marcaCanvis;
 			$("notificacions").onchange = marcaCanvis;
@@ -4403,7 +4473,7 @@
 				botoDesa.disabled = true;
 				try {
 					// nom i què es comparteix
-					const c = await api("api/account/settings", { name: ara.nom, ...Object.fromEntries(COMPARTITS.map(([, camp]) => [camp, ara[camp]])),
+					const c = await api("api/account/settings", { name: ara.nom, ...(ara.usuari !== desat.estat.usuari ? { username: ara.usuari } : {}), ...Object.fromEntries(COMPARTITS.map(([, camp]) => [camp, ara[camp]])),
 						theme: ara.tema, keepIcon: ara.tema !== VERMELL && ara.mantenir, hiddenCharts: ara.grafiques });
 					recordaTema(c.theme, c.keepIcon);
 					recordaGrafiques(c.hiddenCharts);
@@ -4455,6 +4525,7 @@
 			// el que hi ha al servidor passa a ser l'estat desat i es mostra
 			function posaDesat(c) {
 				$("nom-config").value = c.name;
+				$("usuari-config").value = c.username || "";
 				$("correu-config").value = c.email;
 				for (const [id, camp] of COMPARTITS) $(id).checked = c[camp];
 				$("color-tema").value = c.theme;

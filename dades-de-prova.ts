@@ -36,10 +36,16 @@ function plats(id: string, llavor: number) {
 
 const anna = await compte("anna@prova.cat", "Anna Prova", true);
 const bet = await compte("bet@prova.cat", "Bet Prova");
+const carla = await compte("carla@prova.cat", "Carla Prova");
 const demo = await compte(DEMO_EMAIL, "Demo");
+// la bet no en té, per provar el pop-up que li fa triar (per tornar-lo a veure: bun run prova --sense-usuari)
+const posaUsuari = db.query<null, [string, string]>("UPDATE user SET username = ? WHERE id = ? AND username IS NULL");
+posaUsuari.run("anna", anna.id);
+posaUsuari.run("carla", carla.id);
+if (process.argv.includes("--sense-usuari")) db.query("UPDATE user SET username = NULL WHERE id = ?").run(bet.id);
 [anna, bet, demo].forEach((c, i) => { if (c.nou) plats(c.id, i); });
 const [a, b] = [anna.id, bet.id].sort() as [string, string];
 db.query("INSERT OR IGNORE INTO friendship (userA, userB, createdAt) VALUES (?, ?, ?)").run(a, b, Date.now());
 
-console.log(`Comptes: anna@prova.cat (admin) i bet@prova.cat, amigues. Contrasenya: ${CONTRASENYA}`);
+console.log(`Comptes: anna@prova.cat (@anna, admin) i bet@prova.cat (sense nom d'usuari), amigues, i carla@prova.cat (@carla). Contrasenya: ${CONTRASENYA}`);
 db.close();

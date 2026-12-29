@@ -3,6 +3,7 @@ import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { getMigrations } from "better-auth/db/migration";
+import { username } from "better-auth/plugins/username";
 
 // shared by the web server (server.ts) and the command-line scripts (crea-usuari.ts)
 export const PORT = Number(process.env.PORT ?? 3002);
@@ -34,6 +35,10 @@ const demo = {
     }),
   },
 } satisfies BetterAuthPlugin;
+
+// usernames ("nom d'usuari"): unique, always lowercase. Whoever has none picks it the next time they open the
+// app (not when signing up: whether the name got taken would tell if that email already had an account)
+export const USERNAME = /^[a-z0-9._]{3,20}$/;
 
 export const auth = betterAuth({
   database: db,
@@ -76,7 +81,9 @@ export const auth = betterAuth({
   // limit requests per IP (Better Auth only does it by default when NODE_ENV=production);
   // sign-in gets a stricter built-in limit. nginx passes the visitor's IP in X-Forwarded-For.
   rateLimit: { enabled: true },
-  plugins: [demo],
+  // username: one can sign in with it as well as with the email
+  plugins: [demo, username({ minUsernameLength: 3, maxUsernameLength: 20, displayUsername: false, usernameValidator: (u) => USERNAME.test(u.toLowerCase()) })],
+  disabledPaths: ["/is-username-available"],
   user: {
     // from the settings page: the link goes to the new address, and the address only changes when it's
     // clicked (so it's always one the user can read). A taken address answers the same and sends nothing.
