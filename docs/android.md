@@ -106,6 +106,9 @@ Google demana una pàgina de privacitat i una adreça que expliqui com eliminar 
 
 **Una altra via, o a més a més**: un cop pujada, a *Explorador de paquets* es pot baixar l'APK signat per Google i penjar-lo a la web. És la mateixa app, i s'actualitza des de Play. Fora de Play, Android demana permís per instal·lar "apps desconegudes", i a partir del 2027 Google anirà exigint a tot el món que qui l'ha feta estigui verificat (amb el compte de Play ja ho estàs).
 
+## La icona
+`public/icona-maskable-512.png` (també la de la web instal·lada). Cada mòbil la retalla amb la seva forma, i per això el dibuix hi és més petit que al favicon i centrat, dins d'un cercle de 29 dp de radi (Google en demana 33 com a màxim). La fa `logos/icona-maskable.py`; si es canvia el logo, s'ha de tornar a executar i publicar una versió nova de l'app.
+
 ## Publicar una versió nova
 1. A `android/compila.sh`, apuja `VERSIO` (sempre un número més gran) i `NOM_VERSIO`.
 2. `android/compila.sh play` i puja-la a la prova interna; prova-la.
