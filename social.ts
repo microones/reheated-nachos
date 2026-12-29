@@ -14,8 +14,8 @@
 //   still be sent to their exact username (then only the username is shown).
 // - Nicknames: the name I give a friend (like on Discord) is only mine. Nobody else ever sees it,
 //   not even that friend; everywhere I see them, I see the nickname instead of their name.
-// - Drawings: only between friends, and only to one who is heating a dish, shares it and doesn't have "no molestar" on. The message is deleted
-//   once it has been closed, or when they stop being friends.
+// - Drawings: only between friends, and only to one who is heating a dish, shares it and doesn't have "no molestar" on. Once closed, they stay
+//   in the history of whoever received them, until they delete them (then so is the message) or they stop being friends.
 // - The demo account has no friends section.
 import { auth, db, DEMO_EMAIL, USERNAME } from "./auth";
 import { activeSession, advance } from "./pomodoro";
@@ -104,8 +104,11 @@ db.exec(`
   );
 `);
 const MAX_NICKNAME = 50;
+// drawingPopup: whoever receives a drawing wants it to open by itself in a pop-up (it stays on the main page either way)
+if (!hasColumn("settings", "drawingPopup")) db.exec("ALTER TABLE settings ADD COLUMN drawingPopup INTEGER NOT NULL DEFAULT 0");
 // little drawings ("dibuixets") sent to a friend who is heating a dish, with a message if they want. The friend sees them
-// on the main page until they close them; then the message is deleted, and the row only stays for the limit
+// on the main page until they close them (seenAt), and then in their history until they delete them (deletedAt: the message
+// is deleted, and the row only stays for the limit)
 db.exec(`
   CREATE TABLE IF NOT EXISTS drawing (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -119,10 +122,12 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS drawing_to ON drawing (toId, seenAt);
   CREATE INDEX IF NOT EXISTS drawing_from ON drawing (fromId, toId, sentAt);
 `);
+// (before there was a history, closing one deleted its message: those don't come back)
+if (!hasColumn("drawing", "deletedAt")) db.exec("ALTER TABLE drawing ADD COLUMN deletedAt INTEGER; UPDATE drawing SET deletedAt = seenAt");
 // the pictures: public/<icon>.png
 export const DRAWINGS = ["cor-verd", "cor-vermell", "flama", "gat-actually", "gat-bracos"];
 // one to each friend every hour; at most this many are shown at once (the newest), and the message as long as a comment
-const DRAWING_EVERY_MS = 3_600_000, MAX_DRAWINGS_SHOWN = 30, MAX_MESSAGE = 20_000;
+const DRAWING_EVERY_MS = 3_600_000, MAX_DRAWINGS_SHOWN = 30, HISTORY_PAGE = 30, MAX_MESSAGE = 20_000;
 // plain text: without control characters (except line breaks and tabs) nor the ones that turn the text around
 const cleanMessage = (v: string) => v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim();
 // viaId: a request sent from a friend's list of friends (to somebody whose email I don't know): the
@@ -158,6 +163,8 @@ const q = {
      ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4, hideName = ?5`),
   heatRanges: db.query<{ heatRanges: string }, [string]>("SELECT heatRanges FROM settings WHERE userId = ?"),
   setHeatRanges: db.query<null, [string, string]>("UPDATE settings SET heatRanges = ? WHERE userId = ?"),
+  drawingPopup: db.query<{ drawingPopup: number }, [string]>("SELECT drawingPopup FROM settings WHERE userId = ?"),
+  setDrawingPopup: db.query<null, [number, string]>("UPDATE settings SET drawingPopup = ? WHERE userId = ?"),
   dnd: db.query<{ dnd: string }, [string]>("SELECT dnd FROM settings WHERE userId = ?"),
   setDnd: db.query<null, [string, string]>("UPDATE settings SET dnd = ? WHERE userId = ?"),
   runningId: db.query<{ id: number }, [string]>("SELECT id FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
@@ -216,13 +223,18 @@ const q = {
     "SELECT label, food, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   since: db.query<{ ms: number | null }, [string, number]>(
     "SELECT SUM(endedAt - startedAt) AS ms FROM timer WHERE userId = ? AND endedAt IS NOT NULL AND startedAt >= ?"),
-  drawings: db.query<{ id: number; fromId: string; name: string; icon: string; message: string }, [string, number]>(`
-    SELECT d.id, d.fromId, u.name, d.icon, d.message FROM drawing d JOIN user u ON u.id = d.fromId
+  drawings: db.query<{ id: number; fromId: string; name: string; icon: string; message: string; sentAt: number }, [string, number]>(`
+    SELECT d.id, d.fromId, u.name, d.icon, d.message, d.sentAt FROM drawing d JOIN user u ON u.id = d.fromId
     WHERE d.toId = ? AND d.seenAt IS NULL ORDER BY d.sentAt DESC, d.id DESC LIMIT ?`),
+  drawingHistory: db.query<{ id: number; fromId: string; name: string; icon: string; message: string; sentAt: number }, [string, number, number]>(`
+    SELECT d.id, d.fromId, u.name, d.icon, d.message, d.sentAt FROM drawing d JOIN user u ON u.id = d.fromId
+    WHERE d.toId = ? AND d.deletedAt IS NULL ORDER BY d.sentAt DESC, d.id DESC LIMIT ? OFFSET ?`),
   lastDrawing: db.query<{ at: number | null }, [string, string]>("SELECT MAX(sentAt) AS at FROM drawing WHERE fromId = ? AND toId = ?"),
   sendDrawing: db.query<null, [string, string, string, string, number]>("INSERT INTO drawing (fromId, toId, icon, message, sentAt) VALUES (?, ?, ?, ?, ?)"),
-  seeDrawing: db.query<{ id: number }, [number, number, string]>("UPDATE drawing SET seenAt = ?, message = '' WHERE id = ? AND toId = ? RETURNING id"),
-  forgetDrawings: db.query<null, [number]>("DELETE FROM drawing WHERE seenAt IS NOT NULL AND sentAt < ?"),
+  seeDrawing: db.query<{ id: number }, [number, number, string]>("UPDATE drawing SET seenAt = COALESCE(seenAt, ?) WHERE id = ? AND toId = ? AND deletedAt IS NULL RETURNING id"),
+  deleteDrawing: db.query<{ id: number }, [number, number, string]>(
+    "UPDATE drawing SET deletedAt = ?1, seenAt = COALESCE(seenAt, ?1), message = '' WHERE id = ?2 AND toId = ?3 AND deletedAt IS NULL RETURNING id"),
+  forgetDrawings: db.query<null, [number]>("DELETE FROM drawing WHERE deletedAt IS NOT NULL AND sentAt < ?"),
   deleteDrawings: db.query<null, [string, string]>("DELETE FROM drawing WHERE (fromId = ?1 AND toId = ?2) OR (fromId = ?2 AND toId = ?1)"),
   lastEnded: db.query<{ at: number | null }, [string]>("SELECT MAX(endedAt) AS at FROM timer WHERE userId = ?"),
   // has heated anything since then (finished or still running)
@@ -250,6 +262,7 @@ function dishOf(userId: string): string {
   const session = activeSession(userId), timer = session === null ? q.runningId.get(userId) : null;
   return session !== null ? "s" + session : timer ? "t" + timer.id : "";
 }
+const drawingPopupOf = (userId: string) => !!q.drawingPopup.get(userId)?.drawingPopup;
 function dndOf(userId: string): boolean {
   const dish = q.dnd.get(userId)?.dnd;
   return !!dish && dish === dishOf(userId);
@@ -367,7 +380,7 @@ export async function avatarImage(req: Request, id: string): Promise<Response> {
 export async function settingsApi(req: Request): Promise<Response> {
   const u = await me(req);
   if (u instanceof Response) return u;
-  if (req.method === "GET") return json({ name: u.name, username: q.userById.get(u.id)?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
+  if (req.method === "GET") return json({ name: u.name, username: q.userById.get(u.id)?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id), drawingPopup: drawingPopupOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
   const body = await readBody(req);
   if (body.theme !== undefined && !isThemeColour(body.theme)) return json({ error: "Color no vàlid" }, 400);
@@ -395,6 +408,7 @@ export async function settingsApi(req: Request): Promise<Response> {
   }
   q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive, +!s.findable);
   if (body.heatRanges !== undefined) q.setHeatRanges.run(body.heatRanges === null ? "" : (body.heatRanges as number[]).join(","), u.id);
+  if (typeof body.drawingPopup === "boolean") q.setDrawingPopup.run(+body.drawingPopup, u.id);
   if (typeof body.dnd === "boolean") q.setDnd.run(body.dnd ? dishOf(u.id) : "", u.id);
   const t = themeOf(u.id);
   if (typeof body.theme === "string") t.theme = body.theme;
@@ -404,7 +418,7 @@ export async function settingsApi(req: Request): Promise<Response> {
   const chosen = !!q.theme.get(u.id)?.chosenCharts || t.hiddenCharts.join() !== HIDDEN_BY_DEFAULT.join();
   q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","), +chosen);
   const now = q.userById.get(u.id);
-  return json({ name: now?.name ?? u.name, username: now?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...s, ...t, heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
+  return json({ name: now?.name ?? u.name, username: now?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...s, ...t, drawingPopup: drawingPopupOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
 }
 
 // ---- /api/friends/* ----
@@ -445,6 +459,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     return json({
       avatar: avatarOf(u.id),
       dnd: dndOf(u.id),
+      drawingPopup: drawingPopupOf(u.id),
       friends,
       suggested,
       drawings: q.drawings.all(u.id, MAX_DRAWINGS_SHOWN).map(({ fromId, ...d }) => ({ ...d, name: nick(fromId) ?? d.name })),
@@ -537,6 +552,14 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     return json(q.friends.all(id).map((f) => ({ id: f.id, name: f.name, username: f.username, nickname: nick(f.id), avatar: avatarOf(f.id), relation: relation(u, f) })));
   }
 
+  // everything I've been sent and haven't deleted, newest first: ?offset=<n>
+  if (req.method === "GET" && path === "/api/friends/drawings") {
+    const offset = Number(new URL(req.url).searchParams.get("offset") ?? 0);
+    if (!Number.isSafeInteger(offset) || offset < 0) return json({ error: "Valor no vàlid" }, 400);
+    const found = q.drawingHistory.all(u.id, HISTORY_PAGE + 1, offset);
+    return json({ drawings: found.slice(0, HISTORY_PAGE).map(({ fromId, ...d }) => ({ ...d, name: nick(fromId) ?? d.name })), more: found.length > HISTORY_PAGE });
+  }
+
   // a friend's profile, with only what they share. Somebody who is only a friend of a friend, or
   // who can be found by name: their photo, name and username, and nothing else
   m = path.match(/^\/api\/friends\/([\w-]+)$/);
@@ -599,10 +622,11 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     return json({ ok: true });
   }
 
-  // I've closed one I was sent
-  m = path.match(/^\/api\/friends\/drawings\/(\d+)\/seen$/);
+  // I've closed one I was sent (it stays in the history), or deleted it for good
+  m = path.match(/^\/api\/friends\/drawings\/(\d+)\/(seen|delete)$/);
   if (req.method === "POST" && m) {
-    return q.seeDrawing.get(Date.now(), Number(m[1]), u.id) ? json({ ok: true }) : json({ error: "No trobat" }, 404);
+    if (!(m[2] === "seen" ? q.seeDrawing : q.deleteDrawing).get(Date.now(), Number(m[1]), u.id)) return json({ error: "No trobat" }, 404);
+    return json({ ok: true });
   }
   return json({ error: "No trobat" }, 404);
 }

@@ -194,6 +194,18 @@
 			.dibuixet p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 			.dibuixet p.curt-dibuixet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 			.dibuixet p.sencer { max-height: 60vh; overflow-y: auto; }
+			/* clicant el missatge, s'obre en gran */
+			.dibuixet p[role="button"] { cursor: pointer; }
+			.dibuixet p[role="button"]:focus-visible { outline: 2px solid var(--tema); outline-offset: 2px; }
+			.hora-dibuixet { color: var(--gris); }
+			/* l'historial: els que s'han rebut, també els tancats */
+			#historial { width: 32em; max-width: calc(100vw - 2.4em); max-height: 80vh; box-sizing: border-box; padding: 0; border: 1px solid var(--text); background: var(--fons); color: var(--text); overflow-y: auto; }
+			#historial::backdrop { background: rgb(0 0 0 / 0.45); }
+			#llista-historial { padding: 0 0.7em; }
+			#historial > p:not(.cap-preferits) { margin: 0.8em 0.7em; text-align: center; }
+			#dibuixet-gran p { margin: 0 0 0.6em; overflow-wrap: anywhere; }
+			#dibuixet-gran img { display: block; width: min(60vw, 240px); height: auto; margin: 0 auto 0.8em; }
+			#dibuixet-gran #missatge-gran { white-space: pre-wrap; max-height: 35vh; overflow-y: auto; }
 			.dibuixet img { width: 34px; height: 34px; vertical-align: middle; }
 			.dibuixet .mes-dibuixet { font-size: 0.85em; color: var(--gris); }
 			/* enviar-ne un: l'avió, al costat del temps, i el pop-up */
@@ -307,9 +319,9 @@
 			.gat-tutorial img { display: block; margin: 0 auto; }
 			#preferits .gat-tutorial { margin: 0; padding: 0.9em 0.9em 0.4em; border-top: 1px solid var(--gris-clar); }
 			.diu-gat::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: var(--fons); border: solid var(--text); border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg); }
-			#tria-usuari, #gat-popup, #rangs { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
-			#gat-popup, #rangs { padding: 1em 0.9em; }
-			:is(#tria-usuari, #gat-popup, #rangs)::backdrop { background: rgb(0 0 0 / 0.5); }
+			#tria-usuari, #gat-popup, #rangs, #dibuixet-gran { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
+			#gat-popup, #rangs, #dibuixet-gran { padding: 1em 0.9em; }
+			:is(#tria-usuari, #gat-popup, #rangs, #dibuixet-gran)::backdrop { background: rgb(0 0 0 / 0.5); }
 			:is(#tria-usuari, #gat-popup) .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
 			/* el nom d'usuari, amb la @ fixa a dins del camp */
 			.amb-arrova { position: relative; display: block; }
@@ -922,6 +934,14 @@
 			<button type="button" autofocus>entesos</button>
 		</dialog>
 
+		<!-- un dibuixet rebut, en gran. Tancar-lo no l'esborra: només ho fa la creu de la seva línia -->
+		<dialog id="dibuixet-gran" aria-labelledby="qui-dibuixet">
+			<p id="qui-dibuixet"></p>
+			<img alt="" width="240" height="240">
+			<p id="missatge-gran" tabindex="0"></p>
+			<button type="button" autofocus>tanca</button>
+		</dialog>
+
 		<!-- qui encara no té nom d'usuari l'ha de triar per continuar (no es pot tancar): vegeu demanaUsuari -->
 		<dialog id="tria-usuari" aria-label="tria un nom d'usuari">
 			<div class="gat-tutorial">
@@ -1288,6 +1308,7 @@
 					<summary><span id="compte-enviades"></span><span class="gir">▾</span></summary>
 					<table><tbody id="llista-enviades"></tbody></table>
 				</details>
+				<p><button type="button" id="obre-historial" hidden>historial de missatges</button></p>
 				<!-- amics dels teus amics: obert per defecte -->
 				<details id="suggerits" class="plegable" open hidden>
 					<summary>potser coneixes<span class="gir">▾</span></summary>
@@ -1302,6 +1323,14 @@
 				<ul class="llista-amics" id="llista-cercats" hidden></ul>
 			</div>
 			</div>
+
+			<!-- els dibuixets que t'han enviat, també els que ja has tancat -->
+			<dialog id="historial" aria-labelledby="titol-historial">
+				<p class="cap-preferits"><strong id="titol-historial">historial de missatges</strong><button type="button" class="icona" id="tanca-historial" title="tanca" aria-label="tanca"></button></p>
+				<div id="llista-historial"></div>
+				<p id="historial-buit" class="gris" role="status" hidden></p>
+				<p id="fila-mes-historial" hidden><button type="button" class="enllac" id="mes-historial">mostra'n més</button></p>
+			</dialog>
 
 			<!-- enviar un dibuixet a un amic que escalfa: s'obre amb l'avió -->
 			<dialog id="envia-dibuixet" aria-label="envia un dibuixet">
@@ -1368,6 +1397,11 @@
 			<h3>qui no és amic teu</h3>
 			<div class="opcions">
 				<p><label><input type="checkbox" id="es-pot-trobar">et pot trobar pel nom</label></p>
+			</div>
+			<h3>quan un amic t'envia un dibuixet</h3>
+			<div class="opcions">
+				<p><label><input type="radio" name="dibuixets-config" id="dibuixets-linia">mostra'l a sobre del darrer plat escalfat</label></p>
+				<p><label><input type="radio" name="dibuixets-config" id="dibuixets-popup">obre'l de seguida en un pop-up</label></p>
 			</div>
 			<h3 class="nomes-lector">so i notificacions</h3>
 			<div class="opcions avisos">
@@ -1628,6 +1662,8 @@
 				if ($("envia-dibuixet").open) $("envia-dibuixet").close();
 				if ($("gat-popup").open) $("gat-popup").close();
 				if ($("rangs").open) $("rangs").close();
+				if ($("dibuixet-gran").open) $("dibuixet-gran").close();
+				if ($("historial").open) $("historial").close();
 				// les gràfiques tornen del perfil d'un amic
 				if (mirant) { mirant = null; triada = null; despl = 0; vistaTriada = false; $("lloc-estad").append($("bloc-estad")); }
 				obert = confirmantDeixar = editantNickname = null;
@@ -4220,6 +4256,7 @@
 				mostraFotoMeva(amics.avatar);
 				insignia(amics.received.length);
 				pintaDibuixets();
+				obreDibuixetsNous();
 				pintaAmics();
 			}
 
@@ -4257,17 +4294,108 @@
 			let dibuixetsPintats = "";
 			// "llegir més" només surt si el missatge no hi cap (també en girar el mòbil)
 			const midaDibuixets = new ResizeObserver((canvis) => { for (const { target: p } of canvis) if (p.clientWidth) p.nextElementSibling.hidden = !p.classList.contains("sencer") && p.scrollHeight <= p.clientHeight + 1; });
+			// quan s'ha enviat: "10:34", "ahir 10:34", "dj. 10:34" (els darrers dies) o "12/12/2026 10:34"
+			function horaDibuixet(ms) {
+				const d = new Date(ms), ara = new Date(), dos = (n) => String(n).padStart(2, "0"), hora = dos(d.getHours()) + ":" + dos(d.getMinutes());
+				const dies = Math.round((new Date(ara.getFullYear(), ara.getMonth(), ara.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+				if (dies <= 0) return hora;
+				if (dies === 1) return "ahir " + hora;
+				if (dies < 7) return ["dg.", "dl.", "dt.", "dc.", "dj.", "dv.", "ds."][d.getDay()] + " " + hora;
+				return dos(d.getDate()) + "/" + dos(d.getMonth() + 1) + "/" + d.getFullYear() + " " + hora;
+			}
+			const tdHora = (d) => el("span", { className: "hora-dibuixet" }, horaDibuixet(d.sentAt) + " ");
+			// la línia d'un missatge; clicant-la, s'obre en gran. El missatge i el nom són sempre text: no s'hi interpreta res
+			function liniaDibuixet(d) {
+				const p = el("p", { className: "curt-dibuixet", tabIndex: 0, role: "button", title: "mostra'l en gran" },
+					tdHora(d), el("strong", {}, el("bdi", {}, d.name)), " t'envia ", imgDibuixet(d.icon, DIBUIXETS[d.icon]), ...(d.message ? [": ", el("bdi", {}, d.message)] : []));
+				// (seleccionar el text no l'obre)
+				p.onclick = () => { if (getSelection().isCollapsed) mostraDibuixetGran(d); };
+				p.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mostraDibuixetGran(d); } };
+				return p;
+			}
+
+			// ---- l'historial: tots els rebuts, també els tancats, fins que s'esborren amb la paperera ----
+			let nHistorial = 0;
+			async function carregaHistorial() {
+				const r = await api("api/friends/drawings?offset=" + nHistorial);
+				nHistorial += r.drawings.length;
+				$("llista-historial").append(...r.drawings.filter((d) => DIBUIXETS[d.icon]).map(filaHistorial));
+				$("fila-mes-historial").hidden = !r.more;
+				buitHistorial();
+			}
+			function buitHistorial(text = "encara no t'han enviat cap missatge.") {
+				$("historial-buit").hidden = $("llista-historial").childElementCount > 0;
+				$("historial-buit").textContent = text;
+			}
+			function filaHistorial(d) {
+				const accions = el("span"), fila = el("div", { className: "dibuixet" }, el("div", { className: "cos-dibuixet" }, liniaDibuixet(d)), accions);
+				const paperera = () => accions.replaceChildren(icona(BROSSA, "esborra'l per sempre", () => {
+					accions.replaceChildren(icona(SI, "sí, esborra'l per sempre", async () => {
+						try {
+							await api("api/friends/drawings/" + d.id + "/delete", {});
+							fila.remove();
+							nHistorial--;
+							dibuixetsVistos.add(d.id);
+							pintaDibuixets();
+							buitHistorial();
+						} catch (err) { $("historial").close(); error(err.message); }
+					}), icona(NO, "no", paperera));
+				}));
+				paperera();
+				return fila;
+			}
+			$("obre-historial").onclick = async () => {
+				error();
+				nHistorial = 0;
+				$("llista-historial").replaceChildren();
+				try { await carregaHistorial(); $("historial").showModal(); } catch (err) { error(err.message); }
+			};
+			$("mes-historial").onclick = () => carregaHistorial().catch((err) => { $("historial").close(); error(err.message); });
+			$("tanca-historial").innerHTML = NO;
+			$("tanca-historial").onclick = () => $("historial").close();
+			$("historial").onclick = (e) => { if (e.target === $("historial")) $("historial").close(); };
+			$("historial").onclose = () => obreDibuixetsNous();
+			const dibuixetsRebuts = () => ((amics && amics.drawings) || []).filter((d) => DIBUIXETS[d.icon] && !dibuixetsVistos.has(d.id));
+			// en gran, amb el missatge a sota. Tancar-lo no l'esborra
+			function mostraDibuixetGran(d) {
+				const g = $("dibuixet-gran"), img = g.querySelector("img");
+				$("qui-dibuixet").replaceChildren(tdHora(d), el("strong", {}, el("bdi", {}, d.name)), " t'envia" + (d.message ? ":" : ""));
+				img.src = d.icon + ".png";
+				img.alt = DIBUIXETS[d.icon];
+				$("missatge-gran").textContent = d.message;
+				$("missatge-gran").hidden = !d.message;
+				g.showModal();
+				$("missatge-gran").scrollTop = 0;
+			}
+			$("dibuixet-gran").querySelector("button").onclick = () => $("dibuixet-gran").close();
+			$("dibuixet-gran").onclick = (e) => { if (e.target === $("dibuixet-gran")) $("dibuixet-gran").close(); };
+			$("dibuixet-gran").onclose = () => obreDibuixetsNous();
+			// si s'ha triat a la configuració, els que arriben s'obren sols, un cop a cada dispositiu i d'un en un, del més
+			// antic al més nou. Si hi ha un altre pop-up o s'està escrivint, esperen (es torna a mirar cada 20 segons)
+			function obreDibuixetsNous() {
+				if (!amics || !soc || esDemo()) return;
+				const clau = "dibuixet-mostrat-" + soc.id, fins = Number(localStorage.getItem(clau)) || 0;
+				// (l'app d'Android també obre la pàgina un moment sense ensenyar-la: llavors no fa cap amplada)
+				if (document.visibilityState !== "visible" || !innerWidth) return;
+				const nous = dibuixetsRebuts().filter((d) => d.id > fins).sort((a, b) => a.id - b.id);
+				if (!nous.length) return;
+				// (amb l'altra opció, els que ja es veuen a la pàgina no s'obriran si després es canvia)
+				if (!amics.drawingPopup) return localStorage.setItem(clau, nous.at(-1).id);
+				if (document.querySelector("dialog[open]") || document.activeElement?.matches("input:not([type=checkbox], [type=radio]), textarea")) return;
+				localStorage.setItem(clau, nous[0].id);
+				mostraDibuixetGran(nous[0]);
+			}
 			function pintaDibuixets() {
-				const nous = ((amics && amics.drawings) || []).filter((d) => DIBUIXETS[d.icon] && !dibuixetsVistos.has(d.id));
-				// (es demanen cada 20 segons: si són els mateixos, no es toca res del que s'està llegint)
-				const clau = JSON.stringify(nous);
+				const nous = dibuixetsRebuts();
+				// (es demanen sovint: si són els mateixos, no es toca res del que s'està llegint)
+				// (l'endemà, l'hora s'escriu diferent)
+				const clau = JSON.stringify([nous, clauDia(new Date())]);
 				if (clau === dibuixetsPintats) return;
 				dibuixetsPintats = clau;
 				midaDibuixets.disconnect();
 				$("dibuixets").hidden = !nous.length;
 				$("dibuixets").replaceChildren(...nous.map((d) => {
-					// el missatge i el nom són sempre text: no s'hi interpreta res
-					const p = el("p", {}, el("strong", {}, el("bdi", {}, d.name)), " t'envia ", imgDibuixet(d.icon, DIBUIXETS[d.icon]), ...(d.message ? [": ", el("bdi", {}, d.message)] : []));
+					const p = liniaDibuixet(d);
 					const mes = el("button", { type: "button", className: "enllac mes-dibuixet", hidden: true });
 					const pinta = () => {
 						const obert = dibuixetsOberts.has(d.id);
@@ -4409,6 +4537,7 @@
 				// tots els amics, plegats, amb el cercador
 				const n = amics.friends.length;
 				$("sense-amics").hidden = n > 0;
+				$("obre-historial").hidden = n === 0;
 				$("tots-amics").hidden = n === 0;
 				$("compte-amics").textContent = "tots els amics: " + n;
 				const filtre = $("cerca-amic").value.trim().toLowerCase();
@@ -4674,6 +4803,7 @@
 				notificacions: $("notificacions").checked,
 				so: $("so").checked,
 				pantalla: $("pantalla-encesa").checked,
+				popup: $("dibuixets-popup").checked,
 				grafiques: [...document.querySelectorAll("#tria-grafiques input")].filter((b) => !b.checked).map((b) => b.dataset.grafica),
 				tema: temaTriat(),
 				mantenir: temaTriat() !== VERMELL && $("mantenir-icona").checked,
@@ -4745,6 +4875,7 @@
 			for (const [id] of COMPARTITS) $(id).onchange = marcaCanvis;
 			$("notificacions").onchange = marcaCanvis;
 			$("pantalla-encesa").onchange = marcaCanvis;
+			$("dibuixets-linia").onchange = $("dibuixets-popup").onchange = marcaCanvis;
 			// en encendre'l, se sent el ding (i la icona canvia de seguida)
 			$("so").onchange = () => {
 				$("icona-so").innerHTML = $("so").checked ? SO_ENCES : SO_APAGAT;
@@ -4763,7 +4894,8 @@
 				try {
 					// nom i què es comparteix
 					const c = await api("api/account/settings", { name: ara.nom, ...(ara.usuari !== desat.estat.usuari ? { username: ara.usuari } : {}), ...Object.fromEntries(COMPARTITS.map(([, camp]) => [camp, ara[camp]])),
-						theme: ara.tema, keepIcon: ara.tema !== VERMELL && ara.mantenir, hiddenCharts: ara.grafiques });
+						theme: ara.tema, keepIcon: ara.tema !== VERMELL && ara.mantenir, hiddenCharts: ara.grafiques, drawingPopup: ara.popup });
+					if (amics) amics.drawingPopup = c.drawingPopup;
 					recordaTema(c.theme, c.keepIcon);
 					recordaGrafiques(c.hiddenCharts);
 					// la foto
@@ -4826,6 +4958,7 @@
 				pintaAjustosApp();
 				$("so").checked = soActiu();
 				$("pantalla-encesa").checked = pantallaEncesa();
+				$(c.drawingPopup ? "dibuixets-popup" : "dibuixets-linia").checked = true;
 				$("icona-so").innerHTML = soActiu() ? SO_ENCES : SO_APAGAT;
 				for (const b of document.querySelectorAll("#tria-grafiques input")) b.checked = !c.hiddenCharts.includes(b.dataset.grafica);
 				recordaRangs(c.heatRanges);

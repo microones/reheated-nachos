@@ -71,6 +71,11 @@ db.query("DELETE FROM drawing WHERE fromId IN (?1, ?2, ?3) AND toId IN (?1, ?2, 
 const dibuixet = db.query("INSERT INTO drawing (fromId, toId, icon, message, sentAt) VALUES (?, ?, ?, ?, ?)");
 dibuixet.run(carla.id, anna.id, "gat-bracos", "", Date.now() - 120 * MINUT);
 dibuixet.run(carla.id, anna.id, "cor-vermell", "Ànims amb l'examen! ".repeat(60).trim(), Date.now() - 61 * MINUT);
+// i uns quants d'altres dies, ja tancats: per a l'historial de missatges
+[["gat-actually", "actually! avui toca descansar ^^", 1], ["flama", "Vinga, que ja ho tens!", 3], ["cor-verd", "", 5], ["gat-bracos", "Molta sort demà!", 17]].forEach(([icona, text, dies], i) => {
+  dibuixet.run([bet, carla][i % 2]!.id, anna.id, icona as string, text as string, Date.now() - (dies as number) * 1440 * MINUT);
+});
+db.query("UPDATE drawing SET seenAt = sentAt WHERE toId = ? AND sentAt < ?").run(anna.id, Date.now() - 720 * MINUT);
 
 console.log(`Comptes: anna@prova.cat (@anna, admin) i bet@prova.cat (sense nom d'usuari), amigues, carla@prova.cat (@carla) i dolors@prova.cat (@dolors_escalfa_molt, escalfant un plat, amiga de l'anna i de la carla). Contrasenya: ${CONTRASENYA}`);
 db.close();

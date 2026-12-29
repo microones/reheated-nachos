@@ -20,7 +20,7 @@ async function compte(nom: string) {
     return { status: res.status, dades: (await res.json()) as any };
   };
   return { id: user.id, crida, envia: async (a: string, icon: unknown, message?: unknown) => (await crida(`/api/friends/${a}/drawing`, { icon, message })).status,
-    rebuts: async () => (await crida("/api/friends")).dades.drawings as { id: number; name: string; icon: string; message: string }[] };
+    rebuts: async () => (await crida("/api/friends")).dades.drawings as { id: number; name: string; icon: string; message: string; sentAt: number }[] };
 }
 const amics = (a: string, b: string) => db.query("INSERT INTO friendship VALUES (?, ?, 1)").run(...([a, b].sort() as [string, string]));
 const escalfa = (id: string) => db.query("INSERT INTO timer (userId, startedAt, food) VALUES (?, ?, 'natxos')").run(id, Date.now() - 60_000);
@@ -78,7 +78,7 @@ test("dibuixets", async () => {
   // el missatge arriba tal com és (la pàgina el posa com a text), sense caràcters de control ni que girin el text
   const html = "<img src=x onerror=alert(1)>\n'); DROP TABLE drawing;--";
   expect(await anna.envia(bet.id, "cor-verd", `  ${html}\u0000\u202e  `)).toBe(200);
-  expect(await bet.rebuts()).toEqual([{ id: expect.any(Number), name: "anna", icon: "cor-verd", message: html }]);
+  expect(await bet.rebuts()).toEqual([{ id: expect.any(Number), name: "anna", icon: "cor-verd", message: html, sentAt: expect.any(Number) }]);
 
   // un per hora a cada amic, encara que ja l'hagi vist; els altres no hi compten
   expect(await anna.envia(bet.id, "flama")).toBe(409);
@@ -90,11 +90,27 @@ test("dibuixets", async () => {
   expect((await anna.crida(`/api/friends/drawings/${primer!.id}/seen`, {})).status).toBe(404);   // només qui el rep
   expect((await bet.crida(`/api/friends/drawings/${primer!.id}/seen`, {})).status).toBe(200);
   expect(await bet.rebuts()).toHaveLength(1);
+  // tancat, es queda a l'historial, fins que s'esborra (llavors el missatge ja no hi és, però encara compta per a l'hora)
+  const historial = async () => (await bet.crida("/api/friends/drawings")).dades as { drawings: { id: number; name: string; message: string }[]; more: boolean };
+  expect((await historial()).drawings.map((d) => [d.name, d.message])).toEqual([["carla", ""], ["Anneta", html]]);
+  expect((await anna.crida("/api/friends/drawings")).dades).toEqual({ drawings: [], more: false });   // només qui el rep
+  expect((await anna.crida(`/api/friends/drawings/${primer!.id}/delete`, {})).status).toBe(404);
+  expect((await bet.crida(`/api/friends/drawings/${primer!.id}/delete`, {})).status).toBe(200);
+  expect((await bet.crida(`/api/friends/drawings/${primer!.id}/delete`, {})).status).toBe(404);
+  expect((await historial()).drawings.map((d) => d.name)).toEqual(["carla"]);
   expect(db.query("SELECT message FROM drawing WHERE id = ?").get(primer!.id)).toEqual({ message: "" });
   expect(await anna.envia(bet.id, "flama")).toBe(409);
   faUnaHora();
   expect(await anna.envia(bet.id, "flama", "x".repeat(20_000))).toBe(200);
-  expect(db.query("SELECT id FROM drawing WHERE id = ?").get(primer!.id)).toBeNull();   // el vist ja no cal
+  expect(db.query("SELECT id FROM drawing WHERE id = ?").get(primer!.id)).toBeNull();   // l'esborrat ja no cal
+
+  // obrir-los sols en un pop-up: apagat per defecte, i desar una altra cosa no ho toca
+  const popup = async () => (await bet.crida("/api/friends")).dades.drawingPopup;
+  expect(await popup()).toBe(false);
+  expect((await bet.crida("/api/account/settings", { drawingPopup: true })).dades.drawingPopup).toBe(true);
+  expect((await bet.crida("/api/account/settings", { name: "bet", drawingPopup: "no" })).dades.drawingPopup).toBe(true);
+  expect(await popup()).toBe(true);
+  expect(await bet.rebuts()).toHaveLength(2);
 
   // en deixar de ser amics, o en eliminar el compte, desapareixen
   await bet.crida(`/api/friends/${anna.id}/remove`, {});
