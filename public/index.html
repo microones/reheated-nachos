@@ -1293,11 +1293,11 @@
 					<summary>potser coneixes<span class="gir">▾</span></summary>
 					<ul class="llista-amics" id="llista-suggerits"></ul>
 				</details>
-				<!-- afegir un amic, a baix de tot: amb un nom, cerca; amb @usuari, envia la sol·licitud -->
+				<!-- afegir un amic, a baix de tot: cerca pel nom o pel nom d'usuari (amb @ o sense) -->
 				<h3>afegeix un amic</h3>
 				<form id="form-amic"><p class="en-linia">
 					<input name="qui" placeholder="nom o @usuari" aria-label="nom o @usuari del teu amic" maxlength="100" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-					<button class="quadrat envia" id="boto-amic"></button>
+					<button class="quadrat envia" id="boto-amic" title="cerca" aria-label="cerca"></button>
 				</p></form>
 				<ul class="llista-amics" id="llista-cercats" hidden></ul>
 			</div>
@@ -4450,34 +4450,19 @@
 			const solicitudA = (id) => amics && amics.sent.find((r) => r.to === id);
 			$("form-amic").onsubmit = async (e) => {
 				e.preventDefault();
-				const f = e.target;
 				error();
 				try {
-					const qui = f.qui.value.trim();
-					if (!qui.startsWith("@")) {
-						if (qui.includes("@")) return error("Ara els amics s'afegeixen amb el nom d'usuari, no amb el correu.");
-						cercats = await api("api/friends/search", { name: qui });
-						$("llista-cercats").replaceChildren(...(cercats.length ? cercats.map(filaAmicDeAmic) : [el("li", { className: "gris" }, "ningú amb aquest nom. si saps el seu nom d'usuari, escriu-lo amb una @ al davant.")]));
-						$("llista-cercats").hidden = false;
-						return;
-					}
-					const r = await api("api/friends/request", { username: qui });
-					avis(r.friend ? "ara ets amic de " + r.friend.name + "." : "sol·licitud enviada a " + qui + ".");
-					f.reset();
-					botoAmic();
-					await carregaAmics();
+					const qui = e.target.qui.value.trim();
+					if (qui.replace(/^@+/, "").includes("@")) return error("Ara els amics s'afegeixen amb el nom d'usuari, no amb el correu.");
+					cercats = await api("api/friends/search", { name: qui });
+					$("llista-cercats").replaceChildren(...(cercats.length ? cercats.map(filaAmicDeAmic) : [el("li", { className: "gris" }, "no existeix ningú amb aquest nom")]));
+					$("llista-cercats").hidden = false;
 				} catch (err) { error(err.message); }
 			};
-			// la lupa si s'hi escriu un nom, la personeta amb un + si és un @usuari
 			const LUPA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>';
 			const AFEGEIX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="9.5" cy="8" r="3.8"/><path d="M2.5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/><path d="M19 7v6M16 10h6"/></svg>';
-			function botoAmic() {
-				const usuari = $("form-amic").qui.value.trim().startsWith("@"), b = $("boto-amic");
-				b.innerHTML = usuari ? AFEGEIX : LUPA;
-				b.title = b.ariaLabel = usuari ? "envia la sol·licitud" : "cerca";
-			}
-			botoAmic();
-			$("form-amic").qui.oninput = () => { botoAmic(); $("llista-cercats").hidden = true; };
+			$("boto-amic").innerHTML = LUPA;
+			$("form-amic").qui.oninput = () => { $("llista-cercats").hidden = true; };
 			$("cerca-amic").oninput = pintaAmics;
 
 			// ---- perfil d'un amic ----
@@ -4583,6 +4568,7 @@
 				} catch (err) { error(err.message); }
 			};
 			// foto (o la inicial), el nom (al seu perfil) i, a la dreta, què hi pots fer
+			// (hidden: no es deixa trobar pel nom; només se'n sap l'@usuari i no té perfil per obrir)
 			function filaAmicDeAmic(p) {
 				const mida = 36;
 				const img = p.avatar
@@ -4593,7 +4579,7 @@
 					const accio = accioRelacio(p, pinta), afegir = p.relation === "cap";   // el botó, a la dreta de tot (també al mòbil)
 					if (!afegir) accio.classList.add("estat");
 					li.replaceChildren(el("span", { className: "amb-foto" }, img), el("span", { className: "qui" },
-						p.relation === "jo" ? el("span", { className: "nom" }, p.name) : el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(p.id) }, nomDe(p)),
+						p.relation === "jo" || p.hidden ? el("span", { className: "nom" }, p.name) : el("a", { className: "nom", href: "amics?amic=" + encodeURIComponent(p.id) }, nomDe(p)),
 						...(afegir ? [] : [accio]),
 						...(p.username ? [el("span", { className: "comuns gris" }, "@" + p.username)] : []),
 						...(p.common ? [el("span", { className: "comuns gris" }, p.common + (p.common === 1 ? " amic en comú" : " amics en comú"))] : [])), ...(afegir ? [accio] : []));
@@ -4606,7 +4592,7 @@
 				const envia = async () => {
 					error();
 					try {
-						const r = await api("api/friends/request", { id: p.id });
+						const r = await api("api/friends/request", p.hidden ? { username: p.name } : { id: p.id });
 						p.relation = r.friend ? "amic" : "enviada";
 						if (r.friend) avis("ara ets amic de " + r.friend.name + ".");
 						await carregaAmics();

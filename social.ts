@@ -456,20 +456,25 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
   }
 
   // look for people by name or username: every word written has to be the beginning of a word of their name,
-  // or everything written, the beginning of their username.
+  // or everything written (with or without the @), the beginning of their username. With the @, only the username.
+  // Whoever can't be found by name only appears with the exact username, and without their name or photo.
   // (POST, so that the names don't end up in the logs of the server)
   if (req.method === "POST" && path === "/api/friends/search") {
     const { name } = await readBody(req);
     const wanted = typeof name === "string" ? words(name.slice(0, 100)) : [];
-    if (wanted.join("").length < MIN_SEARCH) return json({ error: `Escriu almenys ${MIN_SEARCH} lletres` }, 400);
+    const typed = typeof name === "string" ? name.slice(0, 100).trim().toLowerCase() : "";
+    const start = typed.replace(/^@+/, ""), onlyUsername = start !== typed;
+    if (wanted.join("").length < MIN_SEARCH && !USERNAME.test(start)) return json({ error: `Escriu almenys ${MIN_SEARCH} lletres` }, 400);
     if (tooManySearches(u.id)) return json({ error: "Has fet massa cerques. Torna-ho a provar d'aquí a una estona." }, 429);
-    const start = (name as string).trim().toLowerCase();
     const common = new Map(q.friendsOfFriends.all(u.id).map((f) => [f.id, f.common]));
     const found = q.everyFindable.all()
-      .filter((p) => { const w = words(p.name); return p.id !== u.id && (p.username?.startsWith(start) || wanted.every((x) => w.some((y) => y.startsWith(x)))); })
-      .sort((a, b) => (common.get(b.id) ?? 0) - (common.get(a.id) ?? 0) || a.name.localeCompare(b.name, "ca"))
-      .slice(0, MAX_FOUND);
-    return json(found.map((p) => ({ id: p.id, name: p.name, username: p.username, nickname: nick(p.id), avatar: avatarOf(p.id), relation: relation(u, p), common: common.get(p.id) ?? 0 })));
+      .filter((p) => { const w = words(p.name); return p.id !== u.id && p.username !== start && (p.username?.startsWith(start) || (!onlyUsername && wanted.length > 0 && wanted.every((x) => w.some((y) => y.startsWith(x))))); })
+      .sort((a, b) => (common.get(b.id) ?? 0) - (common.get(a.id) ?? 0) || a.name.localeCompare(b.name, "ca"));
+    const exact = USERNAME.test(start) ? q.userByUsername.get(start) : null;
+    if (exact) found.unshift(exact);
+    return json(found.slice(0, MAX_FOUND).map((p) => p.id !== u.id && !areFriends(u.id, p.id) && !canMeet(u.id, p.id)
+      ? { id: p.id, name: "@" + p.username, username: null, nickname: null, avatar: null, relation: relation(u, p), common: 0, hidden: true }
+      : ({ id: p.id, name: p.name, username: p.username, nickname: nick(p.id), avatar: avatarOf(p.id), relation: relation(u, p), common: common.get(p.id) ?? 0 })));
   }
 
   // send a request: with { id }, to a friend of a friend or somebody found by name; with { username }, to whoever

@@ -41,10 +41,18 @@ test("noms d'usuari", async () => {
   expect((await entra("anna_1", "una-altra-contrasenya")).status).toBe(401);
   expect((await entra("ningu", anna.password)).status).toBe(401);
 
-  // cercar pel nom d'usuari; qui no es deixa trobar no surt, però se li pot enviar amb el nom exacte
+  // cercar pel nom d'usuari
   const cerca = async (name: string) => (await anna.amics("/api/friends/search", { name })).dades.map((p: any) => p.username);
   expect(await cerca("la.b")).toEqual(["la.bet"]);
-  expect(await cerca("carla")).toEqual([]);
+  // amb @ o sense; amb @, només pel nom d'usuari
+  for (const v of ["@la.b", "la.bet", "@La.Bet"]) expect(await cerca(v)).toEqual(["la.bet"]);
+  expect(await cerca("bet")).toEqual(["la.bet"]);
+  expect(await cerca("@bet")).toEqual([]);
+  // qui no es deixa trobar: només amb el nom d'usuari exacte, i sense el nom ni la foto
+  for (const v of ["carl", "@carl"]) expect(await cerca(v)).toEqual([]);
+  for (const v of ["carla", "@carla"]) expect((await anna.amics("/api/friends/search", { name: v })).dades).toEqual(
+    [{ id: carla.id, name: "@carla", username: null, nickname: null, avatar: null, relation: "cap", common: 0, hidden: true }]);
+  expect((await anna.amics("/api/friends/search", { name: "@an" })).status).toBe(400);
   expect((await anna.amics("/api/friends/request", { email: "bet@prova.cat" })).status).toBe(400);
   expect((await anna.amics("/api/friends/request", { username: "ningu" })).status).toBe(404);
   expect((await anna.amics("/api/friends/request", { username: "anna_1" })).status).toBe(400);
