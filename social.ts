@@ -83,6 +83,11 @@ const HIDDEN_BY_DEFAULT = ["plats", "etiquetes"];
 if (!hasColumn("settings", "chosenCharts")) {
   db.exec("ALTER TABLE settings ADD COLUMN chosenCharts INTEGER NOT NULL DEFAULT 0; UPDATE settings SET chosenCharts = 1 WHERE hiddenCharts != ''");
 }
+// heatRanges: the three cuts of the year's calendar, in minutes ("15,30,60"); '' = the default ones, which the page
+// works out from the days of each person
+if (!hasColumn("settings", "heatRanges")) db.exec("ALTER TABLE settings ADD COLUMN heatRanges TEXT NOT NULL DEFAULT ''");
+const isHeatRanges = (v: unknown): v is number[] => Array.isArray(v) && v.length === 3 &&
+  v.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 1440 && (i === 0 || n > v[i - 1]));
 // hideName: can't be found by name nor suggested to friends of friends (off by default)
 if (!hasColumn("settings", "hideName")) db.exec("ALTER TABLE settings ADD COLUMN hideName INTEGER NOT NULL DEFAULT 0");
 // dnd ("no molestar"): friends can't send drawings, and see it on the photo. It holds the dish it was switched on
@@ -151,6 +156,8 @@ const q = {
   saveSettings: db.query<null, [string, number, number, number, number]>(
     `INSERT INTO settings (userId, shareStats, shareLabels, shareLive, hideName) VALUES (?1, ?2, ?3, ?4, ?5)
      ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4, hideName = ?5`),
+  heatRanges: db.query<{ heatRanges: string }, [string]>("SELECT heatRanges FROM settings WHERE userId = ?"),
+  setHeatRanges: db.query<null, [string, string]>("UPDATE settings SET heatRanges = ? WHERE userId = ?"),
   dnd: db.query<{ dnd: string }, [string]>("SELECT dnd FROM settings WHERE userId = ?"),
   setDnd: db.query<null, [string, string]>("UPDATE settings SET dnd = ? WHERE userId = ?"),
   runningId: db.query<{ id: number }, [string]>("SELECT id FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
@@ -230,6 +237,11 @@ function themeOf(userId: string) {
   const t = q.theme.get(userId);
   return { theme: t && isThemeColour(t.theme) ? t.theme : DEFAULT_THEME, keepIcon: !!t?.keepIcon,
     hiddenCharts: t?.chosenCharts ? t.hiddenCharts.split(",").filter((c) => (CHARTS as readonly string[]).includes(c)) : HIDDEN_BY_DEFAULT };
+}
+
+function heatRangesOf(userId: string): number[] | null {
+  const ranges = (q.heatRanges.get(userId)?.heatRanges ?? "").split(",").map(Number);
+  return isHeatRanges(ranges) ? ranges : null;
 }
 
 // the dish going on, or "" (a whole pomodoro session, breaks included, is one)
@@ -355,13 +367,16 @@ export async function avatarImage(req: Request, id: string): Promise<Response> {
 export async function settingsApi(req: Request): Promise<Response> {
   const u = await me(req);
   if (u instanceof Response) return u;
-  if (req.method === "GET") return json({ name: u.name, username: q.userById.get(u.id)?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id), dnd: dndOf(u.id) });
+  if (req.method === "GET") return json({ name: u.name, username: q.userById.get(u.id)?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
   const body = await readBody(req);
   if (body.theme !== undefined && !isThemeColour(body.theme)) return json({ error: "Color no vàlid" }, 400);
   if (body.keepIcon !== undefined && typeof body.keepIcon !== "boolean") return json({ error: "Valor no vàlid" }, 400);
   if (body.hiddenCharts !== undefined && !(Array.isArray(body.hiddenCharts) && body.hiddenCharts.every((c) => (CHARTS as readonly unknown[]).includes(c))))
     return json({ error: "Gràfiques no vàlides" }, 400);
+  // (null = back to the default ones)
+  if (body.heatRanges !== undefined && body.heatRanges !== null && !isHeatRanges(body.heatRanges))
+    return json({ error: "Els rangs han de ser minuts, de menys a més (com a molt, 1440)." }, 400);
   if (body.username !== undefined) {
     const username = typeof body.username === "string" ? body.username.trim().replace(/^@/, "").toLowerCase() : "";
     if (!USERNAME.test(username)) return json({ error: "El nom d'usuari ha de tenir entre 3 i 20 caràcters: lletres sense accent, números, punts i guions baixos." }, 400);
@@ -379,6 +394,7 @@ export async function settingsApi(req: Request): Promise<Response> {
     if (typeof body[k] === "boolean") s[k] = body[k] as boolean;
   }
   q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive, +!s.findable);
+  if (body.heatRanges !== undefined) q.setHeatRanges.run(body.heatRanges === null ? "" : (body.heatRanges as number[]).join(","), u.id);
   if (typeof body.dnd === "boolean") q.setDnd.run(body.dnd ? dishOf(u.id) : "", u.id);
   const t = themeOf(u.id);
   if (typeof body.theme === "string") t.theme = body.theme;
@@ -388,7 +404,7 @@ export async function settingsApi(req: Request): Promise<Response> {
   const chosen = !!q.theme.get(u.id)?.chosenCharts || t.hiddenCharts.join() !== HIDDEN_BY_DEFAULT.join();
   q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","), +chosen);
   const now = q.userById.get(u.id);
-  return json({ name: now?.name ?? u.name, username: now?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...s, ...t, dnd: dndOf(u.id) });
+  return json({ name: now?.name ?? u.name, username: now?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...s, ...t, heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
 }
 
 // ---- /api/friends/* ----
@@ -534,6 +550,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
       shareStats: s.shareStats, shareLabels: s.shareLabels,
       // the charts they chose to see are the ones everybody sees on their profile
       hiddenCharts: themeOf(f.id).hiddenCharts,
+      heatRanges: s.shareStats ? heatRangesOf(f.id) : null,
       live: liveOf(f.id, s),
       timers: s.shareStats ? q.timers.all(f.id).map((t) => ({ ...t, label: s.shareLabels ? t.label : "" })) : null,
     });

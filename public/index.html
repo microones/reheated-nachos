@@ -307,9 +307,9 @@
 			.gat-tutorial img { display: block; margin: 0 auto; }
 			#preferits .gat-tutorial { margin: 0; padding: 0.9em 0.9em 0.4em; border-top: 1px solid var(--gris-clar); }
 			.diu-gat::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: var(--fons); border: solid var(--text); border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg); }
-			#tria-usuari, #gat-popup { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
-			#gat-popup { padding: 1em 0.9em; }
-			:is(#tria-usuari, #gat-popup)::backdrop { background: rgb(0 0 0 / 0.5); }
+			#tria-usuari, #gat-popup, #rangs { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
+			#gat-popup, #rangs { padding: 1em 0.9em; }
+			:is(#tria-usuari, #gat-popup, #rangs)::backdrop { background: rgb(0 0 0 / 0.5); }
 			:is(#tria-usuari, #gat-popup) .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
 			/* el nom d'usuari, amb la @ fixa a dins del camp */
 			.amb-arrova { position: relative; display: block; }
@@ -317,6 +317,15 @@
 			.amb-arrova input, .en-linia .amb-arrova input { width: 100%; max-width: none; box-sizing: border-box; margin: 0; padding-left: 1.6em; }
 			.en-linia .amb-arrova { flex: 1; min-width: 0; max-width: 20em; }
 			.camps-perfil .amb-arrova { margin: 0.4em 0; }
+			/* els rangs del calendari: un to per fila, amb el seu tall */
+			#rangs { width: min(20em, calc(100vw - 2em)); }
+			#rangs p { margin: 0.5em 0; }
+			#files-rangs label { display: flex; align-items: center; gap: 0.5em; margin: 0.4em auto; width: fit-content; min-width: 13em; min-height: 2.2em; }
+			#files-rangs i { width: 1.1em; height: 1.1em; flex: none; }
+			#files-rangs input { width: 4.5em; margin: 0; box-sizing: border-box; }
+			#error-rangs { color: var(--tema); }
+			#error-rangs:empty { display: none; }
+			#llegenda-calor button.icona { padding: 0 0.2em; }
 			#error-usuari { color: var(--tema); margin: 0.3em 0; }
 			#error-usuari:empty { display: none; }
 			.pestanyes button { flex: 1; padding: 0.3em 0.4em; }
@@ -1142,6 +1151,17 @@
 				</div>
 				</div>
 
+				<!-- els rangs del calendari: s'obre amb el llapis de la llegenda -->
+				<dialog id="rangs" aria-label="rangs del calendari">
+					<form id="form-rangs" novalidate>
+						<div id="files-rangs"></div>
+						<p id="error-rangs" role="alert"></p>
+						<p><button>desa</button></p>
+						<p id="fila-restableix"><button type="button" class="enllac" id="restableix-rangs">restableix els rangs per defecte</button></p>
+						<p class="gris"><small>per defecte, els talls surten de la mediana dels teus dies.</small></p>
+					</form>
+				</dialog>
+
 				<!-- els formatgets del període: quins plats, i com es reparteix entre les etiquetes -->
 				<div class="formatgets">
 					<div class="grafica formatget" id="bloc-plats">
@@ -1607,6 +1627,7 @@
 				if ($("preferits").open) $("preferits").close();
 				if ($("envia-dibuixet").open) $("envia-dibuixet").close();
 				if ($("gat-popup").open) $("gat-popup").close();
+				if ($("rangs").open) $("rangs").close();
 				// les gràfiques tornen del perfil d'un amic
 				if (mirant) { mirant = null; triada = null; despl = 0; vistaTriada = false; $("lloc-estad").append($("bloc-estad")); }
 				obert = confirmantDeixar = editantNickname = null;
@@ -1897,7 +1918,7 @@
 					if (!pintada) vesAlsPlats();
 					// el tema desat al compte (el demo, que és de tothom, sempre té el de sempre)
 					if (esDemo()) { if (temaActual.tema !== VERMELL || temaActual.mantenir) aplicaTema(VERMELL, false); }
-					else if (apartat !== "configuracio") api("api/account/settings").then((c) => { recordaGrafiques(c.hiddenCharts); recordaTema(c.theme, c.keepIcon); if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon); }).catch(() => {});
+					else if (apartat !== "configuracio") api("api/account/settings").then((c) => { recordaRangs(c.heatRanges); recordaGrafiques(c.hiddenCharts); recordaTema(c.theme, c.keepIcon); if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon); }).catch(() => {});
 					if (apartat === "configuracio") altres.push(carregaConfiguracio().catch(diuError));
 					if (apartat === "admin") altres.push(carregaAdmin().catch(diuError));
 					await Promise.all(altres);
@@ -2235,6 +2256,7 @@
 				if (!APP && potNotificar()) navigator.serviceWorker.ready.then((reg) => reg.active && reg.active.postMessage({ tipus: "crono", crono: null })).catch(() => {});
 				await api("api/auth/sign-out", {}).catch(() => {});
 				recordaTema(VERMELL, false);
+				recordaRangs(null);
 				aplicaTema(VERMELL, false);
 				await inicia();
 			};
@@ -3464,6 +3486,46 @@
 				const hores = talls[2] >= 120;
 				return talls.map((x) => { const pas = hores ? 30 : x < 10 ? 1 : 5; return Math.max(pas, Math.floor(x / pas) * pas); });
 			}
+			// els que s'han triat a mà (en minuts), o null per als de defecte; es desen al compte i es recorden aquí
+			let rangsCalor = null;
+			try { rangsCalor = JSON.parse(localStorage.getItem("rangs-calor")); } catch {}
+			function recordaRangs(rangs) {
+				if (JSON.stringify(rangs || null) === JSON.stringify(rangsCalor)) return;
+				rangsCalor = rangs || null;
+				if (rangsCalor) localStorage.setItem("rangs-calor", JSON.stringify(rangsCalor)); else localStorage.removeItem("rangs-calor");
+				if (veuGrafiques()) mostraEstadistiques();
+			}
+			let llindarsPintats = [];
+			function obreRangs() {
+				const camps = rangsCalor || (llindarsPintats.length ? llindarsPintats : [15, 30, 60]);
+				const mostra = (n) => el("i", { style: "background:" + CALOR[n] });
+				const darrer = el("span");
+				const pintaDarrer = () => { darrer.textContent = (files[2].querySelector("input").value || "—") + " min o més"; };
+				const files = camps.map((v, i) => el("label", {}, mostra(i + 1), "menys de ", el("input", { type: "number", min: 1, max: 1440, step: 1, inputMode: "numeric", value: v, ariaLabel: "tall " + (i + 1) + ", en minuts", oninput: () => pintaDarrer() }), " min"));
+				$("files-rangs").replaceChildren(...files, el("label", {}, mostra(4), darrer));
+				pintaDarrer();
+				$("error-rangs").textContent = "";
+				$("fila-restableix").hidden = !rangsCalor;
+				$("rangs").showModal();
+			}
+			async function desaRangs(rangs) {
+				const botons = $("rangs").querySelectorAll("button");
+				$("error-rangs").textContent = "";
+				for (const b of botons) b.disabled = true;
+				try {
+					recordaRangs((await api("api/account/settings", { heatRanges: rangs })).heatRanges);
+					$("rangs").close();
+				} catch (err) { $("error-rangs").textContent = err.message; }
+				finally { for (const b of botons) b.disabled = false; }
+			}
+			$("form-rangs").onsubmit = (e) => {
+				e.preventDefault();
+				const v = [...$("files-rangs").querySelectorAll("input")].map((i) => Number(i.value));
+				if (!v.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 1440 && (!i || n > v[i - 1]))) return void ($("error-rangs").textContent = "han de ser minuts sencers, de menys a més.");
+				desaRangs(v);
+			};
+			$("restableix-rangs").onclick = () => desaRangs(null);
+			$("rangs").onclick = (e) => { if (e.target === $("rangs")) $("rangs").close(); };
 			const nivellCalor = (min, llindars) => min <= 0 ? 0 : 1 + llindars.filter((l) => min >= l).length;
 			// "sempre" no té període anterior amb què comparar
 			const NOMS_ANTERIOR = { dia: "el dia anterior", setmana: "la setmana anterior", mes: "el mes anterior", any: "l'any anterior", sempre: null };
@@ -3871,7 +3933,10 @@
 				// al perfil d'un amic, un punt als dies que tu també vas escalfar alguna cosa
 				const meus = new Set(mirant ? totsElsCronos.map((t) => clauDia(new Date(t.startedAt))) : []);
 				let diesJunts = 0;
-				const llindars = llindarsDe(minuts.values());
+				// (al perfil d'un amic, els que ha triat ell)
+				const triats = mirant ? mirant.rangs : rangsCalor;
+				const llindars = triats || llindarsDe(minuts.values());
+				if (!mirant) llindarsPintats = llindars;
 				const dies = Math.round((desembre - gener) / 86400000);
 				const columnes = Math.ceil((dies + despGener) / 7);
 				const esq = 24, dalt = 16;
@@ -3924,13 +3989,14 @@
 				if (diesJunts) $("resum-calor").append(" | ", el("span", { className: "clau-junts" }, el("i"), diesJunts + (diesJunts === 1 ? " dia" : " dies") + " tu també"));
 				// els talls, amb la unitat només al final: "< 15 | 15–25 | 25–35 | 35+ min" (si dos són iguals, el to
 				// d'entremig no surt)
-				const [l1, l2, l3] = llindars, hores = l3 >= 120;
+				const [l1, l2, l3] = llindars, hores = l3 >= 120 && llindars.every((l) => l % 30 === 0);
 				const x = (min) => hores ? String(min / 60).replace(".", ",") : String(min);
 				$("llegenda-calor").replaceChildren(...(!llindars.length ? [] : [
 					clau(CALOR[1], "< " + x(l1)),
 					...(l2 > l1 ? [clau(CALOR[2], x(l1) + "–" + x(l2))] : []),
 					...(l3 > l2 ? [clau(CALOR[3], x(l2) + "–" + x(l3))] : []),
-					clau(CALOR[4], x(l3) + "+ " + (hores ? "h" : "min"))]));
+					clau(CALOR[4], x(l3) + "+ " + (hores ? "h" : "min"))]),
+					...(mirant || esDemo() ? [] : [icona(LLAPIS, "tria els rangs", obreRangs)]));
 			}
 
 			// quan la caixa de les gràfiques canvia d'amplada (finestra, barra de desplaçament, mida de la lletra...),
@@ -4476,7 +4542,7 @@
 					if (amicObert !== id) return;   // ja s'ha anat a una altra pàgina
 					obert = rebut;
 					if (obert.shareStats) {
-						mirant = { timers: obert.timers, shareLabels: obert.shareLabels, amagades: new Set(obert.hiddenCharts || []), buit: nomDe(f) + " encara no ha escalfat cap plat." };
+						mirant = { timers: obert.timers, shareLabels: obert.shareLabels, amagades: new Set(obert.hiddenCharts || []), rangs: obert.heatRanges, buit: nomDe(f) + " encara no ha escalfat cap plat." };
 						despl = 0; triada = null; vistaTriada = false;
 						$("lloc-estad-amic").append($("bloc-estad"));
 						$("lloc-estad-amic").hidden = false;
@@ -4776,6 +4842,7 @@
 				$("pantalla-encesa").checked = pantallaEncesa();
 				$("icona-so").innerHTML = soActiu() ? SO_ENCES : SO_APAGAT;
 				for (const b of document.querySelectorAll("#tria-grafiques input")) b.checked = !c.hiddenCharts.includes(b.dataset.grafica);
+				recordaRangs(c.heatRanges);
 				recordaGrafiques(c.hiddenCharts);
 				desat = { avatar: c.avatar, estat: estatConfig() };
 				pintaFotoConfig();
