@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+	<!-- els colors d'abans que surti la pàgina; els del mode fosc, a values-night -->
+	<color name="fons">#ffffff</color>
+	<bool name="clar">true</bool>
 	<!-- DayNight: així la pàgina sap si el mòbil és en mode clar o fosc -->
 	<style name="Tema" parent="@android:style/Theme.DeviceDefault.DayNight">
 		<item name="android:windowNoTitle">true</item>
 		<item name="android:windowActionBar">false</item>
-		<item name="android:windowBackground">@android:color/white</item>
-		<item name="android:windowLightStatusBar">true</item>
-		<item name="android:statusBarColor">@android:color/transparent</item>
+		<item name="android:windowBackground">@color/fons</item>
+		<item name="android:windowLightStatusBar">@bool/clar</item>
+		<item name="android:windowLightNavigationBar">@bool/clar</item>
+		<item name="android:statusBarColor">@color/fons</item>
+		<item name="android:navigationBarColor">@color/fons</item>
+		<item name="android:enforceNavigationBarContrast">false</item>
 	</style>
 </resources>

@@ -18,15 +18,20 @@ public class Principal extends Activity implements Pagina.Escolta {
 	/** Si l'app es veu ara mateix: llavors els sons els fa la pàgina. */
 	static boolean esVeu;
 	private static final int FOTO = 1, PERMIS = 2;
+	private static final int FOSC = 0xff151515;   // el fons de la web en mode fosc (--fons)
 	private Pagina pagina;
 	private FrameLayout marc;
 	private View senseXarxa;
 	private ValueCallback<Uri[]> triaFoto;
+	private int fons;
+	private boolean fosca;
 
 	@Override protected void onCreate(Bundle b) {
 		super.onCreate(b);
 		marc = new FrameLayout(this);
-		marc.setBackgroundColor(Color.WHITE);
+		// fins que la pàgina digui com és: el mode del mòbil o, si a la configuració se n'havia triat un altre, aquell
+		boolean fosc = getSharedPreferences("app", MODE_PRIVATE).getBoolean("triat", Pagina.mobilFosc(this));
+		pinta(fosc ? FOSC : Color.WHITE, fosc);
 		// la pàgina, sense quedar mai a sota de les barres del sistema ni del teclat
 		marc.setOnApplyWindowInsetsListener((v, i) -> {
 			if (Build.VERSION.SDK_INT >= 30) {
@@ -48,6 +53,7 @@ public class Principal extends Activity implements Pagina.Escolta {
 		if (pagina != null) pagina.tanca();
 		pagina = new Pagina(this, this);
 		WebView w = pagina.web;
+		w.setBackgroundColor(fons);   // que no faci un llampec blanc mentre carrega
 		w.setWebViewClient(new WebViewClient() {
 			private boolean falla;
 			@Override public void onPageStarted(WebView v, String u, Bitmap i) { falla = false; }
@@ -94,11 +100,11 @@ public class Principal extends Activity implements Pagina.Escolta {
 		LinearLayout l = new LinearLayout(this);
 		l.setOrientation(LinearLayout.VERTICAL);
 		l.setGravity(Gravity.CENTER);
-		l.setBackgroundColor(Color.WHITE);
+		l.setBackgroundColor(fons);
 		l.setVisibility(View.GONE);
 		TextView t = new TextView(this);
 		t.setText("el primer cop cal connexió a internet.");
-		t.setTextColor(Color.BLACK);
+		t.setTextColor(fosca ? 0xffececec : Color.BLACK);
 		t.setTextSize(17);
 		t.setTypeface(Typeface.SERIF);
 		Button b = new Button(this);
@@ -124,6 +130,8 @@ public class Principal extends Activity implements Pagina.Escolta {
 
 	@Override protected void onResume() { super.onResume(); esVeu = true; pagina.web.onResume(); pagina.permisos(); }
 	@Override protected void onPause() { esVeu = false; pagina.web.onPause(); CookieManager.getInstance().flush(); super.onPause(); }
+	// el mòbil ha passat de clar a fosc (o al revés) amb l'app oberta
+	@Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); pagina.permisos(); }
 	@Override protected void onDestroy() { pagina.tanca(); super.onDestroy(); }
 
 	@Override protected void onActivityResult(int que, int resultat, Intent dades) {
@@ -152,9 +160,26 @@ public class Principal extends Activity implements Pagina.Escolta {
 	}
 	@Override public void aspecte(String fons, boolean fosc) {
 		java.util.regex.Matcher m = java.util.regex.Pattern.compile("rgb\\((\\d{1,3}), (\\d{1,3}), (\\d{1,3})\\)").matcher(fons);
-		if (m.matches()) marc.setBackgroundColor(Color.rgb(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3))));
-		int clares = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR, ara = getWindow().getDecorView().getSystemUiVisibility();
-		getWindow().getDecorView().setSystemUiVisibility(fosc ? ara & ~clares : ara | clares);
+		pinta(m.matches() ? Color.rgb(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3))) : fosc ? FOSC : Color.WHITE, fosc);
+		// si no és el mode del mòbil, és que s'ha triat a la configuració: el proper cop s'obre així
+		SharedPreferences.Editor e = getSharedPreferences("app", MODE_PRIVATE).edit();
+		(fosc == Pagina.mobilFosc(this) ? e.remove("triat") : e.putBoolean("triat", fosc)).apply();
+	}
+	/** El fons i les barres del mòbil (la de l'hora i la dels botons de navegació), del mateix color que la pàgina. */
+	private void pinta(int color, boolean fosc) {
+		fons = color;
+		fosca = fosc;
+		marc.setBackgroundColor(color);
+		if (pagina != null) pagina.web.setBackgroundColor(color);
+		Window w = getWindow();
+		w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(color));
+		// a partir d'Android 15 les barres són transparents i s'hi veu el fons; abans, s'han de pintar
+		if (Build.VERSION.SDK_INT < 35) { w.setStatusBarColor(color); w.setNavigationBarColor(color); }
+		// (sense el vel que Android posa a sota dels tres botons)
+		w.setNavigationBarContrastEnforced(false);
+		w.setStatusBarContrastEnforced(false);
+		int clares = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR, ara = w.getDecorView().getSystemUiVisibility();
+		w.getDecorView().setSystemUiVisibility(fosc ? ara & ~clares : ara | clares);
 	}
 	@Override public void llesta(int pendents) { }
 }

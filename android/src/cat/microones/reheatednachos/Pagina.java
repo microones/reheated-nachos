@@ -93,11 +93,17 @@ class Pagina {
 		try { if (l.length() > 0) envia(new JSONObject().put("tipus", "botons").put("llista", l)); } catch (JSONException e) { throw new RuntimeException(e); }
 	}
 
+	/** Si el mòbil és en mode fosc. */
+	static boolean mobilFosc(Context c) {
+		return (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+	}
+
+	/** Els permisos i el mode (clar o fosc) del mòbil: en obrir la pàgina, en tornar-hi i cada cop que el mode canvia. */
 	void permisos() {
 		NotificationManager nm = context.getSystemService(NotificationManager.class);
 		try {
 			JSONObject m = new JSONObject().put("tipus", "permisos").put("notificacions", nm.areNotificationsEnabled())
-				.put("alarmes", Avisos.potSerExacta(context))
+				.put("alarmes", Avisos.potSerExacta(context)).put("fosc", mobilFosc(context))
 				.put("bateria", context.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(context.getPackageName()));
 			// (només si el mòbil en sap: si no, no es diu res)
 			if (Build.VERSION.SDK_INT >= 36 && Principal.ajustosDirecte(context).resolveActivity(context.getPackageManager()) != null) m.put("directe", nm.canPostPromotedNotifications());

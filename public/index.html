@@ -8,14 +8,14 @@
 		<meta name="theme-color" content="#ffffff" id="color-barra">
 		<!-- mode fosc: el del sistema, o el que s'hagi triat en aquest dispositiu (abans de pintar res, perquè no faci pampallugues) -->
 		<script>
-			// el mode fosc està fet però apagat: tothom veu el clar, i a la configuració no hi ha el selector.
-			// Per posar-lo en marxa, true
-			const MODE_FOSC = false;
 			(() => {
 				const triat = localStorage.getItem("aparenca");
-				const fosc = MODE_FOSC && (triat === "fosc" || (triat !== "clar" && matchMedia("(prefers-color-scheme: dark)").matches));
+				const fosc = triat === "fosc" || (triat !== "clar" && matchMedia("(prefers-color-scheme: dark)").matches);
 				document.documentElement.classList.toggle("fosc", fosc);
 				document.getElementById("color-barra").content = fosc ? "#151515" : "#ffffff";
+				// botons grossos per al dit: el que s'hagi triat en aquest dispositiu o, si no, segons si és tàctil. A l'app d'Android, sempre
+				const botons = localStorage.getItem("botons");
+				document.documentElement.classList.toggle("tactil", /ReheatedNachosAndroid/.test(navigator.userAgent) || botons === "tactil" || (botons !== "ratoli" && matchMedia("(pointer: coarse)").matches));
 			})();
 		</script>
 		<link rel="icon" href="favicon.ico" sizes="any" id="favicon-ico">
@@ -983,6 +983,68 @@
 				#taula tr.fila-comentari, #taula tr.fila-comentari td { display: block; }
 				#taula tr.fila-comentari td { padding: 0 0 0.8em; }
 			}
+
+			/* ---- botons per al dit (classe "tactil" a <html>): cada icona, en una caixeta de 44 px com a mínim ---- */
+			.tactil :is(button.icona, #receptes button) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; box-sizing: border-box; padding: 0 0.3em; margin: 0; border: 1px solid var(--gris-mig); vertical-align: middle; }
+			.tactil :is(button.icona, #receptes button):active { background: var(--gris-clar); }
+			.tactil :is(button.icona, #receptes button) > svg { width: 19px; height: 19px; }
+			.tactil button.boto-valoracio span svg { width: 14px; height: 14px; }
+			.tactil td.accions > button.icona { margin-left: 3px; }
+			.tactil :is(#darrer-plat, #recents) td.accions:has(> button) { display: flex; gap: 5px; }
+			.tactil :is(#darrer-plat, #recents) td.accions > button.icona { margin-left: 0; }
+			/* (la valoració, curta: "4★") */
+			.tactil button.boto-valoracio span.curt { display: inline-flex; }
+			.tactil button.boto-valoracio span.llarg { display: none; }
+			.tactil .botons-comentari, .tactil .botons-nickname { display: flex; gap: 5px; }
+			.tactil .botons-comentari { justify-content: flex-end; }
+			/* les accions d'un plat, en una fila sencera a sota */
+			.tactil #darrer-plat tr.plat { grid-template-areas: "etiqueta temps" "extracte extracte" "data data" "accions accions"; }
+			.tactil #recents tr.plat:is(.oberta, .a-esborrar) { grid-template-areas: "plat etiqueta temps" "plat data data" "plat extracte extracte" "accions accions accions"; }
+			.tactil :is(#darrer-plat, #recents) td.accions { margin: 0.4em 0 0.2em; }
+			.tactil :is(#darrer-plat, #recents) td.accions > button.icona { flex: 1; }
+			.tactil #recents tr.plat:not(.oberta) { min-height: 46px; box-sizing: border-box; }
+			.tactil .tria-estrelles { left: 0; justify-content: space-between; gap: 4px; padding: 5px; }
+			.tactil .tria-estrelles button.icona { flex: 1; min-width: 36px; height: 48px; }
+			.tactil .tria-estrelles button.icona svg { width: 24px; height: 24px; }
+			@media (min-width: 601px) { .tactil #taula .tria-estrelles { left: auto; } }
+			@media (max-width: 600px) {
+				.tactil #taula tr.plat { grid-template-areas: "plat data temps" "plat etiqueta etiqueta" "accions accions accions"; }
+				.tactil #taula tr.plat td.accions { margin-top: 0.4em; }
+				.tactil #taula td.accions:has(> button) { display: flex; gap: 5px; }
+				.tactil #taula td.accions > button.icona { flex: 1; margin-left: 0; }
+				/* (al darrer plat, també a sota del dibuix) */
+				.tactil .darrer-cos { align-items: flex-start; }
+				.tactil #darrer-plat tr.plat td.accions { margin-left: calc(-64px - 0.9em); }
+			}
+			/* "2 sessions", per desplegar-les: també una caixeta */
+			.tactil button.fil-boto { min-height: 36px; padding: 0 0.7em; border: 1px solid var(--gris-mig); }
+			.tactil td.etiqueta .fil-boto { margin: 2px 0 2px 0.3em; }
+			.tactil #linia-amic .fil-boto { padding: 0 0.6em; }
+			/* els enllaços i els interruptors es veuen igual, però es poden tocar una mica més enllà */
+			.tactil :is(button.enllac, button.ordena, a.nom, #qui a, #recents ~ p a) { position: relative; }
+			.tactil :is(button.enllac, button.ordena, a.nom, #qui a, #recents ~ p a)::after { content: ""; position: absolute; inset: -9px -5px; }
+			.tactil input[role="switch"]::after { content: ""; position: absolute; inset: -11px -8px; }
+			.tactil .op { min-height: 48px; }
+			.tactil #form-filtres :is(select, input:not([type="checkbox"])) { min-height: 44px; }
+			.tactil .segments > * { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; }
+			.tactil .tria-color input { width: 48px; height: 44px; }
+			.tactil .op .icona.info { margin: 0; }
+			.tactil :is(#menjar, #menjars li, .caixa, .pestanyes button, .navega button, #receptes li, .controls input) { min-height: 44px; }
+			.tactil .control button.quadrat, .tactil #boto-preferit, .tactil .enrere { min-width: 44px; min-height: 44px; box-sizing: border-box; justify-content: center; align-items: center; }
+			/* la creu dels pop-ups, a la cantonada, i el lloc que li deixa la primera línia */
+			.tactil .tanca-popup { top: 0; right: 0; width: 44px; height: 44px; box-sizing: border-box; align-items: center; justify-content: center; padding: 0; border: solid var(--gris-mig); border-width: 0 0 1px 1px; }
+			.tactil .tanca-popup svg { width: 18px; height: 18px; }
+			.tactil :is(#gat-popup, #tria-mode) .diu-gat { max-width: min(22em, 100% - 68px); }
+			.tactil :is(#segur-repren #pregunta-repren, #dibuixet-gran #qui-dibuixet, .titol-popup, #envia-dibuixet.enviat #avis-dibuixet) { padding-inline: 34px !important; }
+			.tactil .fila-rang { gap: 0; margin: 3px 0; }
+			.tactil .fila-rang > :first-child { width: 14.6em; }
+			@media (max-width: 350px) { .tactil .fila-rang > :first-child { width: 13.1em; gap: 0.15em; } .tactil #files-rangs input { width: 2.3em; } }
+			.tactil .fila-rang button.icona { margin-left: 0; }
+			.tactil #files-rangs:has(button.icona) .fila-rang:last-child { padding-right: 44px; }
+			.tactil #llegenda-calor button.icona { margin-left: 0.3em; }
+			.tactil #nom-amic { padding-right: 56px; }
+			.tactil #nom-amic .nom-amb-llapis > button.icona { margin-left: 8px; }
+			.tactil .cap-preferits { padding-block: 0.2em; }
 		</style>
 	</head>
 	<body>
@@ -1495,6 +1557,9 @@
 					<div class="op" id="fila-tema"><span class="text-op"><label for="color-tema">color</label> <button type="button" class="enllac" id="tema-original" hidden>torna al vermell</button></span>
 						<label class="tria-color"><span id="codi-tema">#f0302a</span><input type="color" id="color-tema" value="#f0302a" aria-label="color del tema"></label></div>
 					<label class="op" id="fila-mantenir" hidden><span class="text-op">icona i menjar, vermells<small>encara que el color sigui un altre</small></span><input type="checkbox" role="switch" id="mantenir-icona"></label>
+					<!-- (a l'app d'Android no hi és: sempre són tàctils) -->
+					<div class="op" id="fila-botons"><span class="text-op">botons<small>grossos per al dit, o petits per al ratolí. només en aquest dispositiu</small></span>
+						<span class="segments" id="tria-botons" role="group" aria-label="botons"><button type="button" data-botons="tactil">tàctil</button><button type="button" data-botons="ratoli">ratolí</button></span></div>
 					<label class="op"><span class="text-op">pantalla sempre encesa<small>per a telèfons amb massa estalvi d'energia. només en aquest dispositiu</small></span><input type="checkbox" role="switch" id="pantalla-encesa"></label>
 				</section>
 				<section class="grup-config" aria-labelledby="titol-avisos">
@@ -1865,17 +1930,20 @@
 			// ---- mode fosc: el del sistema, o el que es tria a la configuració (en aquest dispositiu) ----
 			const esFosc = () => document.documentElement.classList.contains("fosc");
 			const sistemaFosc = matchMedia("(prefers-color-scheme: dark)");
+			let sistemaApp = null;   // a l'app d'Android, el que diu el mòbil (el WebView no sempre avisa quan canvia)
 			function aplicaAparenca() {
 				const triat = localStorage.getItem("aparenca");
-				const fosc = MODE_FOSC && (triat === "fosc" || (triat !== "clar" && sistemaFosc.matches));
+				const fosc = triat === "fosc" || (triat !== "clar" && (sistemaApp ?? sistemaFosc.matches));
 				document.documentElement.classList.toggle("fosc", fosc);
 				$("color-barra").content = fosc ? "#151515" : "#ffffff";
-				if (fosc !== temaActual.fosc) { canviaDibuixos(); aplicaTema(temaActual.tema, temaActual.mantenir); }
+				if (fosc !== temaActual.fosc) { canviaDibuixos(); aplicaTema(temaActual.tema, temaActual.mantenir); diuAspecte(); }
 			}
 			sistemaFosc.addEventListener("change", aplicaAparenca);
 			// (i en tornar a l'app, per si el sistema ha canviat mentre no hi era i no ha avisat)
 			document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") aplicaAparenca(); });
 			addEventListener("focus", aplicaAparenca);
+			// (triat en una altra pestanya)
+			addEventListener("storage", (e) => { if (e.key === "aparenca") { marcaAparenca(); aplicaAparenca(); } });
 			function marcaAparenca() {
 				const triat = localStorage.getItem("aparenca") || "sistema";
 				for (const b of document.querySelectorAll("#tria-aparenca button")) b.ariaPressed = String(b.dataset.aparenca === triat);
@@ -1887,7 +1955,22 @@
 				diuDesat($("fila-aparenca"));
 			};
 			marcaAparenca();
-			$("fila-aparenca").hidden = !MODE_FOSC;
+			// ---- botons grossos per al dit o petits per al ratolí (en aquest dispositiu) ----
+			const esTactil = matchMedia("(pointer: coarse)");
+			function aplicaBotons() {
+				const triat = localStorage.getItem("botons"), si = !!APP || triat === "tactil" || (triat !== "ratoli" && esTactil.matches);
+				document.documentElement.classList.toggle("tactil", si);
+				for (const b of document.querySelectorAll("#tria-botons button")) b.ariaPressed = String((b.dataset.botons === "tactil") === si);
+			}
+			esTactil.addEventListener("change", aplicaBotons);
+			addEventListener("storage", (e) => { if (e.key === "botons") aplicaBotons(); });
+			for (const b of document.querySelectorAll("#tria-botons button")) b.onclick = () => {
+				localStorage.setItem("botons", b.dataset.botons);
+				aplicaBotons();
+				diuDesat($("fila-botons"));
+			};
+			$("fila-botons").hidden = !!APP;
+			aplicaBotons();
 			async function aplicaTema(tema, mantenir) {
 				if (!esColor(tema)) tema = VERMELL;
 				temaActual = { tema, mantenir, fosc: esFosc() };
@@ -3561,6 +3644,7 @@
 				if (m.tipus === "permisos") {
 					const abans = notificacionsActives();
 					permisosApp = m;
+					if (typeof m.fosc === "boolean") { sistemaApp = m.fosc; aplicaAparenca(); }
 					pintaAjustosApp();
 					if (desat && notificacionsActives() !== abans) { $("notificacions").checked = notificacionsActives(); }
 					await carregada;
@@ -3578,12 +3662,15 @@
 					else enviaApp({ tipus: "guio", fases: [] });
 				}
 			}
+			// "hola" també diu de quin color és la pàgina, perquè l'app hi posi igual les barres del mòbil: es torna a dir cada
+			// cop que canvia el mode (també ho entenen les apps ja instal·lades)
+			function diuAspecte() { if (canal) canal.postMessage(JSON.stringify({ tipus: "hola", fons: getComputedStyle(document.documentElement).backgroundColor, fosc: esFosc() })); }
 			if (APP) addEventListener("message", (e) => {
 				// el canal només el pot donar l'app (que no té ni origen ni finestra), i un sol cop
 				if (canal || e.source || e.origin || !e.ports[0]) return;
 				canal = e.ports[0];
 				canal.onmessage = (x) => missatgeApp(JSON.parse(x.data)).catch(() => {});
-				canal.postMessage(JSON.stringify({ tipus: "hola", fons: getComputedStyle(document.documentElement).backgroundColor, fosc: esFosc() }));
+				diuAspecte();
 			});
 			document.addEventListener("visibilitychange", () => { if (APP && soc && document.visibilityState === "visible") enviaGuio(); });
 
