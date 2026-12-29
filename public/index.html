@@ -338,7 +338,15 @@
 			#tria-usuari, #gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
 			#gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran { padding: 1em 0.9em; }
 			:is(#tria-usuari, #gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran)::backdrop { background: rgb(0 0 0 / 0.5); }
+			/* la creu dels pop-ups, a la cantonada: la primera línia de cadascun li deixa lloc als costats (i queda centrada) */
+			.tanca-popup { position: absolute; top: 0.2em; right: 0.2em; display: inline-flex; padding: 0.55em; border: 0; background: none; color: inherit; cursor: pointer; }
+			.tanca-popup:hover { background: var(--gris-fons); }
+			.tanca-popup svg { width: 14px; height: 14px; display: block; }
+			:is(#gat-popup, #tria-mode) .diu-gat { box-sizing: border-box; max-width: min(22em, 100% - 3.2em); }
+			#segur-repren #pregunta-repren, #dibuixet-gran #qui-dibuixet { padding: 0 1.6em; }
 			#rangs .titol-popup, #envia-dibuixet .titol-popup, #info-grafica .titol-popup { margin: 0 0 0.6em; padding: 0 1.6em; font-weight: bold; }
+			#envia-dibuixet.enviat .titol-popup { display: none; }
+			#envia-dibuixet.enviat #avis-dibuixet { padding: 0 1.6em; }
 			:is(#tria-usuari, #gat-popup, #tria-mode) .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
 			/* continuar un plat: la pregunta i, a sota, el plat */
 			#segur-repren p { margin: 0 0 0.8em; }
@@ -366,9 +374,15 @@
 			/* els rangs del calendari: un to per fila, amb el seu tall */
 			#rangs { width: min(20em, calc(100vw - 2em)); }
 			#rangs p { margin: 0.5em 0; }
-			#files-rangs label { display: flex; align-items: center; gap: 0.5em; margin: 0.4em auto; width: fit-content; min-width: 13em; min-height: 2.2em; }
+			.fila-rang { display: flex; align-items: center; justify-content: center; margin: 0.4em 0; }
+			.fila-rang > :first-child { display: flex; align-items: center; gap: 0.4em; width: 14.2em; min-height: 2.2em; white-space: nowrap; }
+			.fila-rang button.icona { flex: none; margin-left: 0.3em; }
+			/* (amb creus, l'última fila, que no en té, hi deixa el lloc) */
+			#files-rangs:has(button.icona) .fila-rang:last-child { padding-right: calc(20px + 0.3em); box-sizing: border-box; }
+			@media (max-width: 350px) { .fila-rang > :first-child { gap: 0.25em; width: 13em; } }
 			#files-rangs i { width: 1.1em; height: 1.1em; flex: none; }
-			#files-rangs input { width: 4.5em; margin: 0; box-sizing: border-box; }
+			#files-rangs input { width: 2.7em; padding-inline: 0.3em; margin: 0; box-sizing: border-box; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+			#files-rangs input::-webkit-inner-spin-button { display: none; }
 			#error-rangs { color: var(--tema); }
 			#error-rangs:empty { display: none; }
 			#llegenda-calor button.icona { padding: 0 0.2em; }
@@ -386,6 +400,7 @@
 			@media (max-width: 600px) { .navega { flex-wrap: wrap; gap: 0.5em; } .navega #periode { order: -1; flex-basis: 100%; text-align: center; } .navega button { flex: 1; justify-content: center; } }
 			.navega button:disabled { color: var(--gris-mig); border-color: var(--gris-mig); background: var(--fons); cursor: default; }
 			h1 { margin-top: 1.4em; }
+			h1 a { color: inherit; text-decoration: none; }
 			/* el fum dels natxos, en vermell, sobre la paraula "reheated" */
 			.fum { position: relative; }
 			.fum img {
@@ -1048,7 +1063,7 @@
 		</style>
 	</head>
 	<body>
-		<h1><span class="fum">reheated<img src="fum.svg" data-icona="fum.svg" alt="" width="164" height="127"></span> <span class="titol-natxos">nachos<img src="natxo.svg" data-icona="natxo.svg" alt="" width="290" height="267"></span></h1>
+		<h1><a href="./" title="pàgina principal"><span class="fum">reheated<img src="fum.svg" data-icona="fum.svg" alt="" width="164" height="127"></span> <span class="titol-natxos">nachos<img src="natxo.svg" data-icona="natxo.svg" alt="" width="290" height="267"></span></a></h1>
 		<p id="avis-xarxa" class="gris" role="status" hidden></p>
 		<p id="avis-app" hidden>actualitza l'app.</p>
 		<p id="avis-demo" class="gris" hidden><small>mode demo | les dades són compartides amb tothom qui prova la demo</small></p>
@@ -1093,7 +1108,6 @@
 			<p id="qui-dibuixet"></p>
 			<img alt="" width="240" height="240">
 			<p id="missatge-gran" tabindex="0"></p>
-			<button type="button" autofocus>tanca</button>
 		</dialog>
 
 		<!-- qui encara no té nom d'usuari l'ha de triar per continuar (no es pot tancar): vegeu demanaUsuari -->
@@ -1330,9 +1344,11 @@
 				</div>
 
 				<!-- els rangs del calendari: s'obre amb el llapis de la llegenda -->
-				<dialog id="rangs" aria-label="rangs del calendari">
+				<dialog id="rangs" aria-labelledby="titol-rangs">
+					<p class="titol-popup" id="titol-rangs">rangs del calendari</p>
 					<form id="form-rangs" novalidate>
 						<div id="files-rangs"></div>
+						<p><button type="button" class="enllac" id="afegeix-rang">+ afegeix un color</button></p>
 						<p id="error-rangs" role="alert"></p>
 						<p><button>desa</button></p>
 						<p id="fila-restableix"><button type="button" class="enllac" id="restableix-rangs">restableix els rangs per defecte</button></p>
@@ -1491,7 +1507,8 @@
 			</dialog>
 
 			<!-- enviar un dibuixet a un amic que escalfa: s'obre amb l'avió -->
-			<dialog id="envia-dibuixet" aria-label="envia un dibuixet">
+			<dialog id="envia-dibuixet" aria-labelledby="titol-envia">
+				<p class="titol-popup" id="titol-envia">envia un dibuixet</p>
 				<form id="form-dibuixet">
 					<fieldset id="tria-dibuixet" aria-label="dibuixet"></fieldset>
 					<textarea name="missatge" rows="2" maxlength="20000" placeholder="Vols afegir un missatge?" aria-label="Vols afegir un missatge?"></textarea>
@@ -3907,18 +3924,50 @@
 				if (veuGrafiques()) mostraEstadistiques();
 			}
 			let llindarsPintats = [];
+			// els colors per a n tons (sense el buit): els quatre de sempre o, si s'han triat més rangs, repartits entre ells
+			const MIN_COLORS = 4, MAX_COLORS = 8;
+			function tonsCalor(n) {
+				if (n <= 4) return CALOR.slice(1);
+				return Array.from({ length: n }, (_, i) => {
+					const p = i * 3 / (n - 1), k = Math.min(2, Math.floor(p));
+					return p === k ? CALOR[1 + k] : p === k + 1 ? CALOR[2 + k] : barreja(CALOR[1 + k], CALOR[2 + k], p - k);
+				});
+			}
 			function obreRangs() {
-				const camps = rangsCalor || (llindarsPintats.length ? llindarsPintats : [15, 30, 60]);
-				const mostra = (n) => el("i", { style: "background:" + CALOR[n] });
-				const darrer = el("span");
-				const pintaDarrer = () => { darrer.textContent = (files[2].querySelector("input").value || "—") + " min o més"; };
-				const files = camps.map((v, i) => el("label", {}, mostra(i + 1), "menys de ", el("input", { type: "number", min: 1, max: 1440, step: 1, inputMode: "numeric", value: v, ariaLabel: "tall " + (i + 1) + ", en minuts", oninput: () => pintaDarrer() }), " min"));
-				$("files-rangs").replaceChildren(...files, el("label", {}, mostra(4), darrer));
-				pintaDarrer();
-				$("error-rangs").textContent = "";
+				pintaRangs(rangsCalor || (llindarsPintats.length ? llindarsPintats : [15, 30, 60]));
 				$("fila-restableix").hidden = !rangsCalor;
 				$("rangs").showModal();
 			}
+			// una fila per color; els que passen de quatre es poden treure
+			// (cada tall s'escriu en hores i minuts; aquí, en minuts, o NaN si és buit)
+			const valorsRangs = () => [...document.querySelectorAll("#files-rangs label")].map((f) => {
+				const [h, m] = f.querySelectorAll("input");
+				return h.value || m.value ? Number(h.value) * 60 + Number(m.value) : NaN;
+			});
+			function pintaRangs(talls) {
+				const n = talls.length + 1, tons = tonsCalor(n), darrer = el("span");
+				const mostra = (i) => el("i", { style: "background:" + tons[i] });
+				const pintaDarrer = () => { const v = valorsRangs().at(-1); darrer.textContent = (Number.isInteger(v) ? hmCurt(v) : "—") + " o més"; };
+				const camp = (max, i, que) => el("input", { type: "number", min: 0, max, step: 1, inputMode: "numeric", placeholder: "0", ariaLabel: "tall " + (i + 1) + ", " + que, oninput: pintaDarrer });
+				$("files-rangs").replaceChildren(...talls.map((v, i) => {
+					const h = camp(24, i, "hores"), m = camp(59, i, "minuts");
+					const posa = (x) => { h.value = x >= 60 ? Math.floor(x / 60) : ""; m.value = x % 60 || x < 60 ? x % 60 : ""; };
+					if (Number.isInteger(v)) posa(v);
+					// 85 min són 1 h i 25 min
+					m.onchange = () => { const x = valorsRangs()[i]; if (Number(m.value) >= 60 && Number.isInteger(x)) posa(x); };
+					return el("div", { className: "fila-rang" }, el("label", {}, mostra(i), "menys de", h, "h", m, "min"),
+						...(n > MIN_COLORS ? [icona(NO, "treu aquest color", () => pintaRangs(valorsRangs().filter((_, k) => k !== i)))] : []));
+				}), el("div", { className: "fila-rang" }, el("span", { className: "darrer-rang" }, mostra(n - 1), darrer)));
+				pintaDarrer();
+				$("error-rangs").textContent = "";
+				$("afegeix-rang").hidden = n >= MAX_COLORS;
+			}
+			// un color més, al final: el tall nou, a la mateixa distància que hi ha entre els dos darrers
+			$("afegeix-rang").onclick = () => {
+				const v = valorsRangs(), [x, y] = v.slice(-2), nou = y + Math.max(5, y - x);
+				pintaRangs([...v, nou <= 1440 ? nou : NaN]);
+				[...$("files-rangs").querySelectorAll("input")].at(-1).select();
+			};
 			async function desaRangs(rangs) {
 				const botons = $("rangs").querySelectorAll("button");
 				$("error-rangs").textContent = "";
@@ -3931,8 +3980,8 @@
 			}
 			$("form-rangs").onsubmit = (e) => {
 				e.preventDefault();
-				const v = [...$("files-rangs").querySelectorAll("input")].map((i) => Number(i.value));
-				if (!v.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 1440 && (!i || n > v[i - 1]))) return void ($("error-rangs").textContent = "han de ser minuts sencers, de menys a més.");
+				const v = valorsRangs();
+				if (!v.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 1440 && (!i || n > v[i - 1]))) return void ($("error-rangs").textContent = "han de ser temps sencers, de menys a més i com a molt de 24 h.");
 				desaRangs(v);
 			};
 			$("restableix-rangs").onclick = () => desaRangs(null);
@@ -4347,6 +4396,7 @@
 				// (al perfil d'un amic, els que ha triat ell)
 				const triats = mirant ? mirant.rangs : rangsCalor;
 				const llindars = triats || llindarsDe(minuts.values());
+				const tons = tonsCalor(llindars.length + 1);
 				if (!mirant) llindarsPintats = llindars;
 				const dies = Math.round((desembre - gener) / 86400000);
 				const columnes = Math.ceil((dies + despGener) / 7);
@@ -4365,7 +4415,7 @@
 					if (d.getDate() === 1) { const t = sv("text", { x: esq + col * espai, y: 10, class: "eix" }); t.textContent = MESOS[d.getMonth()]; svg.append(t); }
 					const min = minuts.get(clauDia(d)) || 0;
 					if (min > 0) { diesAmb++; totalMin += min; }
-					const q = sv("rect", { x: esq + col * espai, y: dalt + fila * espai, width: c, height: c, fill: CALOR[nivellCalor(min, llindars)] });
+					const q = sv("rect", { x: esq + col * espai, y: dalt + fila * espai, width: c, height: c, fill: min > 0 ? tons[nivellCalor(min, llindars) - 1] : CALOR[0] });
 					q.dataset.text = d.toLocaleDateString("ca", { weekday: "long", day: "numeric", month: "long" });
 					q.dataset.min = min;
 					// les tres etiquetes amb més temps d'aquell dia, com a les barres
@@ -4398,15 +4448,15 @@
 				$("any-calor").textContent = String(any) + (nomTriada ? " | " + nomTriada : "");
 				$("resum-calor").textContent = diesAmb ? diesAmb + (diesAmb === 1 ? " dia" : " dies") + " | " + hm(totalMin * 60000) : "cap plat escalfat aquest any.";
 				if (diesJunts) $("resum-calor").append(" | ", el("span", { className: "clau-junts" }, el("i"), diesJunts + (diesJunts === 1 ? " dia" : " dies") + " tu també"));
-				// els talls, amb la unitat només al final: "< 15 | 15–25 | 25–35 | 35+ min" (si dos són iguals, el to
-				// d'entremig no surt)
-				const [l1, l2, l3] = llindars, hores = l3 >= 120 && llindars.every((l) => l % 30 === 0);
-				const x = (min) => hores ? String(min / 60).replace(".", ",") : String(min);
+				// els talls. Si tots són de menys d'una hora, amb la unitat només al final ("< 15 | 15–25 | 25–35 | 35+ min");
+				// si no, en hores i minuts ("< 45 min | 45 min–1 h 05 | 1 h 05–1 h 25 | 1 h 25+"). Si dos són iguals, el to
+				// d'entremig no surt
+				const hores = llindars.at(-1) >= 60;
+				const x = (min) => !hores ? String(min) : hmCurt(min).replace(/( h \d+) min$/, "$1");
 				$("llegenda-calor").replaceChildren(...(!llindars.length ? [] : [
-					clau(CALOR[1], "< " + x(l1)),
-					...(l2 > l1 ? [clau(CALOR[2], x(l1) + "–" + x(l2))] : []),
-					...(l3 > l2 ? [clau(CALOR[3], x(l2) + "–" + x(l3))] : []),
-					clau(CALOR[4], x(l3) + "+ " + (hores ? "h" : "min"))]),
+					clau(tons[0], "< " + x(llindars[0])),
+					...llindars.slice(1).flatMap((l, i) => l > llindars[i] ? [clau(tons[i + 1], x(llindars[i]) + "–" + x(l))] : []),
+					clau(tons.at(-1), x(llindars.at(-1)) + "+" + (hores ? "" : " min"))]),
 					...(mirant || esDemo() ? [] : [icona(LLAPIS, "tria els rangs", obreRangs)]));
 			}
 
@@ -4522,6 +4572,13 @@
 				obrePreferits();
 			};
 			$("microones").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("microones").click(); } };
+			// la creu dels pop-ups que no tenen capçalera (el de triar el nom d'usuari no es pot tancar). Al final del pop-up,
+			// perquè en obrir-lo no s'emporti el focus
+			for (const id of ["gat-popup", "segur-repren", "tria-mode", "dibuixet-gran", "rangs", "envia-dibuixet", "info-grafica"]) {
+				const b = el("button", { type: "button", className: "tanca-popup", title: "tanca", ariaLabel: "tanca", innerHTML: NO });
+				b.onclick = () => $(id).close();
+				$(id).append(b);
+			}
 			$("tanca-preferits").innerHTML = NO;
 			$("tanca-preferits").onclick = () => $("preferits").close();
 			// tocar fora del pop-up (el fons és el mateix <dialog>) el tanca
@@ -4752,7 +4809,6 @@
 				g.showModal();
 				$("missatge-gran").scrollTop = 0;
 			}
-			$("dibuixet-gran").querySelector("button").onclick = () => $("dibuixet-gran").close();
 			$("dibuixet-gran").onclick = (e) => { if (e.target === $("dibuixet-gran")) $("dibuixet-gran").close(); };
 			$("dibuixet-gran").onclose = () => obreDibuixetsNous();
 			// si s'ha triat a la configuració, els que arriben s'obren sols, un cop a cada dispositiu i d'un en un, del més

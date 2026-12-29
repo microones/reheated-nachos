@@ -84,10 +84,11 @@ const HIDDEN_BY_DEFAULT = ["plats", "etiquetes"];
 if (!hasColumn("settings", "chosenCharts")) {
   db.exec("ALTER TABLE settings ADD COLUMN chosenCharts INTEGER NOT NULL DEFAULT 0; UPDATE settings SET chosenCharts = 1 WHERE hiddenCharts != ''");
 }
-// heatRanges: the three cuts of the year's calendar, in minutes ("15,30,60"); '' = the default ones, which the page
+// heatRanges: the cuts of the year's calendar, in minutes ("15,30,60"): 3 for the usual four colours, up to 7 for eight;
+// '' = the default ones, which the page
 // works out from the days of each person
 if (!hasColumn("settings", "heatRanges")) db.exec("ALTER TABLE settings ADD COLUMN heatRanges TEXT NOT NULL DEFAULT ''");
-const isHeatRanges = (v: unknown): v is number[] => Array.isArray(v) && v.length === 3 &&
+const isHeatRanges = (v: unknown): v is number[] => Array.isArray(v) && v.length >= 3 && v.length <= 7 &&
   v.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 1440 && (i === 0 || n > v[i - 1]));
 // hideName: can't be found by name nor suggested to friends of friends (off by default)
 if (!hasColumn("settings", "hideName")) db.exec("ALTER TABLE settings ADD COLUMN hideName INTEGER NOT NULL DEFAULT 0");
