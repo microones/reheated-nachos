@@ -1,6 +1,7 @@
 import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
 import { banIpByHand, check, clearMailConfig, ipOf, isBanned, logoFile, mailConfig, markSeen, modelMessage, overview, render, sendTest, setMailConfig, unbanIp, type Action } from "./correu";
-import { avatarApi, avatarImage, friendsApi, settingsApi } from "./social";
+import { avatarApi, avatarImage, avisaAmics, friendsApi, settingsApi } from "./social";
+import { canvia, eventsApi, tancaCanals, versio } from "./directe";
 import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries, stepsOf, takeBreak, tidySessions } from "./pomodoro";
 
 import { sincronitza, type Resposta } from "./sincro";
@@ -381,7 +382,10 @@ export const deleteAccount = db.transaction((id: string) => {
   db.query("DELETE FROM verification WHERE value = ?").run(id);
   db.query("DELETE FROM session WHERE userId = ?").run(id);
   db.query("DELETE FROM account WHERE userId = ?").run(id);
+  const friends = db.query<{ id: string }, [string]>("SELECT CASE userA WHEN ?1 THEN userB ELSE userA END AS id FROM friendship WHERE ?1 IN (userA, userB)").all(id);
   db.query("DELETE FROM user WHERE id = ?").run(id);
+  tancaCanals(id);
+  for (const f of friends) canvia(f.id, "amics");
 });
 
 // ---- favourite recipes: a dish with everything needed to start it again (label; blocks and break; minutes) ----
@@ -413,6 +417,7 @@ async function recipesApi(req: Request, path: string): Promise<Response> {
   const del = path.match(/^\/api\/recipes\/(\d+)\/delete$/);
   if (del) {
     db.query("DELETE FROM recipe WHERE id = ? AND userId = ?").run(Number(del[1]), userId);
+    canvia(userId, "compte");
     return json(recipesOf.all(userId));
   }
   if (path !== "/api/recipes") return json({ error: "No trobat" }, 404);
@@ -437,6 +442,7 @@ async function recipesApi(req: Request, path: string): Promise<Response> {
   if (list.length >= MAX_RECIPES) return json({ error: `Com a molt ${MAX_RECIPES} plats preferits` }, 400);
   db.query("INSERT INTO recipe (userId, food, label, blocks, minutes, breakMinutes, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .run(userId, food, label, blocks, minutes, breakMinutes, Date.now());
+  canvia(userId, "compte");
   return json(recipesOf.all(userId), 201);
 }
 
@@ -605,6 +611,13 @@ async function timersApi(req: Request, path: string): Promise<Response> {
   if ((session.user as { mustChangePassword?: boolean }).mustChangePassword) {
     return json({ error: "Abans has de canviar la contrasenya" }, 403);
   }
+  const r = await timersOf(req, path, userId);
+  // my other devices and my friends (what they can see of it), at once
+  if (req.method === "POST" && r.ok && session.user.email !== DEMO_EMAIL) { canvia(userId, "plats"); avisaAmics(userId); }
+  return r;
+}
+
+async function timersOf(req: Request, path: string, userId: string): Promise<Response> {
   // the app asks for its timers every time it opens: that's a visit (one a day per user, for the admin panel)
   if (req.method === "GET" && path === "/api/timers") markSeen(userId);
   // a pomodoro going on: the next block starts when the break has ended, before anything else
@@ -642,7 +655,7 @@ async function timersApi(req: Request, path: string): Promise<Response> {
     const sum = db.query<{ n: number; ms: number | null }, (string | number)[]>(
       `SELECT COUNT(*) AS n, SUM(ms) AS ms FROM ${ITEMS} ${where}`).get(...args);
     const last = q.last.get(userId);
-    return json({ running: q.running.get(userId), pomodoro: pomodoro(), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
+    return json({ versio: versio(userId, "plats"), running: q.running.get(userId), pomodoro: pomodoro(), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
       unlocked: unlockedOf.all(userId).map((u) => u.food) });
   }
   if (req.method === "POST" && path === "/api/timers/start") return send(startPlat(userId, await readBody(req), Date.now()));
@@ -779,7 +792,7 @@ const privacy = Bun.file(new URL("./public/privacitat.html", import.meta.url));
 Bun.serve({
   port: PORT,
   hostname: process.env.HOST ?? "127.0.0.1",
-  async fetch(req) {
+  async fetch(req, server) {
     const full = new URL(req.url).pathname;
     if (full === OLD_BASE || full.startsWith(`${OLD_BASE}/`)) return Response.redirect(`${BASE}/`, 301);
     if (full === BASE) return Response.redirect(`${BASE}/`, 301);
@@ -795,6 +808,8 @@ Bun.serve({
     if (path === "/privacitat") return new Response(privacy, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
     if (path === "/demo" || path === "/demo/") return demoSignIn(req);
     if (path.startsWith("/api/admin/")) return adminApi(req, path);
+    // (it stays open: without its usual limit of seconds without sending anything)
+    if (path === "/api/events" && req.method === "GET") { server.timeout(req, 0); return eventsApi(req); }
     if (path.startsWith("/api/timers") || path.startsWith("/api/sessions/")) return timersApi(req, path);
     if (path === "/api/account/password") return passwordApi(req);
     if (path === "/api/account/delete") return deleteAccountApi(req);

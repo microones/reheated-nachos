@@ -17,7 +17,7 @@ Una versió nova de la web ha de funcionar amb les apps ja instal·lades. Si mai
 - **Sense internet** (també a la web): `sw.js` desa la pàgina i `fora-linia.js` les dades. Cada canvi es desa amb un identificador i l'hora, i s'envia a `POST /app/api/timers/sync`, que el repeteix com si hagués arribat a la seva hora (`sincro.ts`). Un identificador que ja ha arribat no es torna a fer mai.
 - **Dos plats alhora** (un al mòbil sense connexió i un altre a l'ordinador): continua el del servidor i el del mòbil es desa com a acabat. No es perd temps de cap dels dos.
 - **Cal connexió** per a amics, configuració, plats preferits, filtres, entrar i sortir.
-- **Límit conegut**: si pauses a l'ordinador, la notificació del mòbil no se n'assabenta fins que obres l'app. Per arreglar-ho caldria Firebase (els avisos de Google).
+- **Canvis des d'un altre dispositiu**: amb l'app oberta, arriben de seguida (com a la web). Amb l'app tancada i un plat en marxa, Android la deixa mirar-ho com a molt cada 15 minuts (`Feina.revisa`), i més tard si el mòbil estalvia bateria: fins llavors la notificació pot ser vella. Perquè fos immediat caldria Firebase (els avisos de Google).
 
 ## Compilar i provar
 Cal l'SDK d'Android (`build-tools` 36.0.0 i `platforms/android-36`) i Java 17 o més nou. No cal Android Studio.

@@ -18,7 +18,8 @@
 //   in the history of whoever received them, until they delete them (then so is the message) or they stop being friends.
 // - The demo account has no friends section.
 import { auth, db, DEMO_EMAIL, USERNAME } from "./auth";
-import { activeSession, advance } from "./pomodoro";
+import { activeSession, advance, planOf } from "./pomodoro";
+import { canvia, versio } from "./directe";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS friend_request (
@@ -223,9 +224,12 @@ const q = {
     "SELECT label, food, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   since: db.query<{ ms: number | null }, [string, number]>(
     "SELECT SUM(endedAt - startedAt) AS ms FROM timer WHERE userId = ? AND endedAt IS NOT NULL AND startedAt >= ?"),
+  finished: db.query<{ n: number; ms: number | null; last: number | null }, [string]>(
+    "SELECT COUNT(*) AS n, SUM(endedAt - startedAt) AS ms, MAX(endedAt) AS last FROM timer WHERE userId = ? AND endedAt IS NOT NULL"),
   drawings: db.query<{ id: number; fromId: string; name: string; icon: string; message: string; sentAt: number }, [string, number]>(`
     SELECT d.id, d.fromId, u.name, d.icon, d.message, d.sentAt FROM drawing d JOIN user u ON u.id = d.fromId
     WHERE d.toId = ? AND d.seenAt IS NULL ORDER BY d.sentAt DESC, d.id DESC LIMIT ?`),
+  idByEmail: db.query<{ id: string }, [string]>("SELECT id FROM user WHERE email = ? COLLATE NOCASE"),
   drawingHistory: db.query<{ id: number; fromId: string; name: string; icon: string; message: string; sentAt: number }, [string, number, number]>(`
     SELECT d.id, d.fromId, u.name, d.icon, d.message, d.sentAt FROM drawing d JOIN user u ON u.id = d.fromId
     WHERE d.toId = ? AND d.deletedAt IS NULL ORDER BY d.sentAt DESC, d.id DESC LIMIT ? OFFSET ?`),
@@ -326,6 +330,29 @@ function liveOf(userId: string, s: Settings) {
   return { startedAt: r.startedAt, pausedAt: r.pausedAt, pausedMs: r.pausedMs, food: r.food, label: s.shareLabels ? r.label : null };
 }
 
+// ---- telling the friends' open pages (directe.ts) ----
+// Only when something that they can see has changed, so that nobody can tell when somebody who doesn't share it starts or stops
+const lastShown = new Map<string, string>();
+const breakEnds = new Map<string, ReturnType<typeof setTimeout>>();
+export function avisaAmics(userId: string, always = false) {
+  const s = settingsOf(userId);
+  const shown = JSON.stringify([liveOf(userId, s), s.shareStats ? q.finished.get(userId) : null, s.shareLive && dndOf(userId)]);
+  if (always || shown !== (lastShown.get(userId) ?? "[null,null,false]")) {
+    lastShown.set(userId, shown);
+    for (const f of q.friends.all(userId)) canvia(f.id, "amics");
+  }
+  // when the break of a pomodoro ends, the next block starts by itself
+  clearTimeout(breakEnds.get(userId));
+  breakEnds.delete(userId);
+  const ends = planOf(userId)?.breakEndsAt;
+  if (ends) {
+    const t = setTimeout(() => { breakEnds.delete(userId); avisaAmics(userId); }, Math.max(0, ends - Date.now()) + 50);
+    t.unref();
+    breakEnds.set(userId, t);
+  }
+}
+for (const { userId } of db.query<{ userId: string }, []>("SELECT userId FROM pomodoro WHERE breakEndsAt IS NOT NULL").all()) avisaAmics(userId);
+
 // how long until I can send them another drawing (0 = now)
 const drawingWait = (from: string, to: string) => Math.max(0, (q.lastDrawing.get(from, to)?.at ?? 0) + DRAWING_EVERY_MS - Date.now());
 
@@ -346,7 +373,7 @@ function imageType(b: Uint8Array): string | null {
 export async function avatarApi(req: Request): Promise<Response> {
   const u = await me(req);
   if (u instanceof Response) return u;
-  if (req.method === "DELETE") { q.deleteAvatar.run(u.id); return json({ avatar: null }); }
+  if (req.method === "DELETE") { q.deleteAvatar.run(u.id); canvia(u.id, "amics"); avisaAmics(u.id, true); return json({ avatar: null }); }
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
   if (Number(req.headers.get("content-length") || 0) > MAX_AVATAR_BYTES) return json({ error: "La foto és massa gran" }, 413);
   const bytes = new Uint8Array(await req.arrayBuffer());
@@ -355,6 +382,8 @@ export async function avatarApi(req: Request): Promise<Response> {
   if (!type) return json({ error: "La foto ha de ser JPEG, PNG o WebP" }, 400);
   const now = Date.now();
   q.saveAvatar.run(u.id, bytes, type, now);
+  canvia(u.id, "amics");
+  avisaAmics(u.id, true);
   return json({ avatar: now });
 }
 
@@ -418,6 +447,10 @@ export async function settingsApi(req: Request): Promise<Response> {
   const chosen = !!q.theme.get(u.id)?.chosenCharts || t.hiddenCharts.join() !== HIDDEN_BY_DEFAULT.join();
   q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","), +chosen);
   const now = q.userById.get(u.id);
+  // (dnd and drawingPopup come with the friends)
+  canvia(u.id, "compte");
+  canvia(u.id, "amics");
+  avisaAmics(u.id, true);
   return json({ name: now?.name ?? u.name, username: now?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...s, ...t, drawingPopup: drawingPopupOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
 }
 
@@ -431,9 +464,11 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
   // my nicknames for my friends (only mine: nickname = null if I gave them none)
   const nicks = new Map(q.nicknames.all(u.id).map((n) => [n.targetId, n.nickname]));
   const nick = (id: string) => nicks.get(id) ?? null;
+  // something between the two of us has changed
+  const both = (id: string | undefined) => { canvia(u.id, "amics"); if (id) canvia(id, "amics"); };
 
   if (req.method === "GET" && path === "/api/friends") {
-    const since = Number(new URL(req.url).searchParams.get("since"));
+    const version = versio(u.id, "amics"), since = Number(new URL(req.url).searchParams.get("since"));
     const friends = q.friends.all(u.id).map((f) => {
       const s = settingsOf(f.id);
       return {
@@ -457,6 +492,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
       if (suggested.length === MAX_SUGGESTED) break;
     }
     return json({
+      versio: version,
       avatar: avatarOf(u.id),
       dnd: dndOf(u.id),
       drawingPopup: drawingPopupOf(u.id),
@@ -518,12 +554,14 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
         q.befriend.run(...pair(u.id, other.id), Date.now());
         q.deleteBetween.run(other.id, u.email, u.id, to);
       })();
+      both(other.id);
       return json({ ok: true, friend: { id: other.id, name: other.name } });
     }
     if (!q.requestTo.get(u.id, to) && (q.sentToday.get(u.id, Date.now() - 86_400_000)?.n ?? 0) >= MAX_REQUESTS_PER_DAY) {
       return json({ error: "Has enviat massa sol·licituds avui. Torna-ho a provar demà." }, 429);
     }
     q.sendRequestVia.run(u.id, to, Date.now(), other.id);
+    both(other.id);
     return json({ ok: true });
   }
 
@@ -541,6 +579,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
         q.deleteBetween.run(r.fromId, u.email, u.id, from?.email.toLowerCase() ?? "");
       })();
     } else q.deleteRequest.run(r.id);
+    both(action === "cancel" ? q.idByEmail.get(r.toEmail)?.id : r.fromId);
     return json({ ok: true });
   }
 
@@ -594,6 +633,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     const n = nickname.trim().replace(/\s+/g, " ");
     if (n.length > MAX_NICKNAME) return json({ error: `El nom no pot passar de ${MAX_NICKNAME} caràcters` }, 400);
     if (n) q.setNickname.run(u.id, id, n, Date.now()); else q.clearNickname.run(u.id, id);
+    canvia(u.id, "amics");
     return json({ nickname: n || null });
   }
 
@@ -601,6 +641,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
   if (req.method === "POST" && m) {
     if (!q.unfriend.get(...pair(u.id, m[1]!))) return json({ error: "No és amic teu" }, 404);
     q.deleteDrawings.run(u.id, m[1]!);
+    both(m[1]!);
     return json({ ok: true });
   }
 
@@ -619,6 +660,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     if (drawingWait(u.id, id)) return json({ error: "Només es pot enviar un dibuixet per hora." }, 409);
     q.forgetDrawings.run(Date.now() - DRAWING_EVERY_MS);
     q.sendDrawing.run(u.id, id, icon, text, Date.now());
+    both(id);
     return json({ ok: true });
   }
 
@@ -626,6 +668,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
   m = path.match(/^\/api\/friends\/drawings\/(\d+)\/(seen|delete)$/);
   if (req.method === "POST" && m) {
     if (!(m[2] === "seen" ? q.seeDrawing : q.deleteDrawing).get(Date.now(), Number(m[1]), u.id)) return json({ error: "No trobat" }, 404);
+    canvia(u.id, "amics");
     return json({ ok: true });
   }
   return json({ error: "No trobat" }, 404);

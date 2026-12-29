@@ -81,6 +81,7 @@ class Pagina {
 			CookieManager.getInstance().flush();
 			int pendents = m.optInt("pendents");
 			if (pendents > 0) Feina.programa(context);
+			Feina.revisa(context, m.getJSONArray("fases").length() > 0);
 			escolta.llesta(pendents);
 		}
 	}
