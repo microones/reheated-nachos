@@ -35,7 +35,7 @@
 			}
 			html { background: var(--fons); color: var(--text); }
 			/* els dibuixos de línia negra (el microones, les icones dels plats per triar) es veuen en blanc; els de color, no */
-			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"], :root.fosc img[src^="raim.png"], :root.fosc img[src^="monster.png"], :root.fosc img[src^="gat-actually.png"], :root.fosc img[src^="gat-bracos.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+			:root.fosc #microones:not([src^="blob:"]), :root.fosc img[src^="natxos.png"], :root.fosc img[src^="tomaquet.png"], :root.fosc img[src^="crispetes.png"], :root.fosc img[src^="raim.png"], :root.fosc img[src^="raim-fosc.png"], :root.fosc img[src^="monster.png"], :root.fosc img[src^="gat-actually.png"], :root.fosc img[src^="gat-bracos.png"] { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
 			/* (screen: el negre que surt del fons blanc invertit pren el color del fons, i no fa requadre) */
 			/* pantalla sempre encesa: no es veu ni es pot tocar, però ha de fer tota la finestra (vegeu aplicaPantalla) */
 			#video-pantalla { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: fill; opacity: 0; pointer-events: none; }
@@ -105,10 +105,9 @@
 			#menjar:disabled { cursor: default; color: var(--gris); border-color: var(--gris-mig); }
 			#menjar .fletxa, .caixa .fletxa { margin-left: auto; }
 			#menjar img, #menjars img, .caixa svg { width: 24px; height: 24px; }
-			/* els plats de temporada, dins d'un rectangle fet a boli; mentre s'escalfa, no hi surt */
-			.marca-temporada { position: relative; margin-left: auto; margin-right: 0.7em; color: var(--tema); font-size: 0.85em; white-space: nowrap; }
+			/* els plats de temporada, amb "*aliment de temporada!"; mentre s'escalfa, no hi surt */
+			.marca-temporada { margin-left: auto; color: var(--tema); font-size: 0.85em; white-space: nowrap; }
 			.marca-temporada[hidden] { display: none; }
-			.marca-temporada svg { position: absolute; inset: -0.1em -0.8em; width: calc(100% + 1.6em); height: calc(100% + 0.2em); overflow: visible; pointer-events: none; }
 			#menjar .marca-temporada:not([hidden]) + .fletxa { margin-left: 0.2em; }
 			/* pomodoro: els tres números en caixetes petites, en una fila (al mòbil, si no hi cap, baixa) */
 			#crispetes-config { display: flex; justify-content: center; margin: 0.5em 0; }
@@ -1953,7 +1952,7 @@
 				const fosc = triat === "fosc" || (triat !== "clar" && (sistemaApp ?? sistemaFosc.matches));
 				document.documentElement.classList.toggle("fosc", fosc);
 				$("color-barra").content = fosc ? "#151515" : "#ffffff";
-				if (fosc !== temaActual.fosc) { canviaDibuixos(); aplicaTema(temaActual.tema, temaActual.mantenir); diuAspecte(); }
+				if (fosc !== temaActual.fosc) { canviaDibuixos(); aplicaTema(temaActual.tema, temaActual.mantenir); diuAspecte(); enviaGuio(); }
 			}
 			sistemaFosc.addEventListener("change", aplicaAparenca);
 			// (i en tornar a l'app, per si el sistema ha canviat mentre no hi era i no ha avisat)
@@ -2512,7 +2511,7 @@
 				{ id: "pomodoro", nom: "tomàquet", mode: "pomodoro", gat: "el tomàquet és un pomodoro: blocs de feina amb descansos entremig.", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
 				{ id: "crispetes", nom: "crispetes", mode: "temporitzador", gat: "les crispetes són un temporitzador: tria els minuts i el rellotge anirà enrere.", icona: "crispetes.png", color: "crispetes-color.png", colorFosc: "crispetes-color-fosc.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
 					etapes: ["microones-reheating-crispetes-1.webp?v=2", "microones-reheating-crispetes-2.webp?v=2", "microones-reheating-crispetes-3.webp?v=2"] },
-				{ id: "raim", nom: "raïm", temporada: true, gat: "el raïm només hi és per Cap d'Any. com el vols escalfar?", icona: "raim.png", color: "raim-color.png", colorFosc: "raim-color-fosc.png", escalfant: "microones-reheating-raim.webp", dins: "un raïm" },
+				{ id: "raim", nom: "raïm", temporada: true, gat: "el raïm només hi és per Cap d'Any. com el vols escalfar?", icona: "raim.png", color: "raim-color.png", colorFosc: "raim-color-fosc.png", escalfant: "microones-reheating-raim.webp", iconaFosc: "raim-fosc.png", escalfantFosc: "microones-reheating-raim-fosc.webp", dins: "un raïm" },
 				{ id: "monster", nom: "monster", temporada: true, gat: "el monster només hi és durant els exàmens finals. com el vols escalfar?", icona: "monster.png", color: "monster-color.png", colorFosc: "monster-color-fosc.png", escalfant: "microones-reheating-monster.webp", dins: "una llauna de monster" },
 			];
 			const MODES = [
@@ -2521,10 +2520,18 @@
 				{ id: "pomodoro", nom: "pomodoro", plat: "pomodoro" },
 			];
 			const modeDe = (id) => menjarDe(id).mode || (MODES.find((x) => x.id === localStorage.getItem("mode-" + id)) || MODES[0]).id;
-			// totes les imatges del microones escalfant (les del tema es pinten totes d'un cop)
 			// en mode fosc, els plats que tenen el paper transparent (l'interior es veuria negre) en fan servir una versió amb l'interior blanc
-			const PARELLS_FOSC = MENJARS.filter((m) => m.colorFosc).map((m) => [m.color, m.colorFosc]);
-			for (const m of MENJARS) { const clar = m.color, fosc = m.colorFosc || clar; Object.defineProperty(m, "color", { get: () => (esFosc() ? fosc : clar) }); }
+			// (el raïm, a més, té el dibuix diferent: buit en clar i ple en fosc; per això també en té dues icones i dos microones)
+			const PARELLS_FOSC = [], IMATGES_ESCALFANT = [];   // IMATGES_ESCALFANT: totes les del microones (el tema les pinta d'un cop)
+			for (const m of MENJARS) {
+				IMATGES_ESCALFANT.push(...new Set([m.escalfant, m.escalfantFosc, ...(m.etapes || [])].filter(Boolean)));
+				for (const camp of ["color", "icona", "escalfant"]) {
+					const clar = m[camp], fosc = m[camp + "Fosc"];
+					if (!fosc) continue;
+					PARELLS_FOSC.push([clar, fosc]);
+					Object.defineProperty(m, camp, { get: () => (esFosc() ? fosc : clar) });
+				}
+			}
 			// en canviar de mode, els dibuixos que ja hi ha a la pàgina
 			function canviaDibuixos() {
 				for (const img of document.images) {
@@ -2535,7 +2542,6 @@
 					}
 				}
 			}
-			const IMATGES_ESCALFANT = [...new Set(MENJARS.flatMap((m) => [m.escalfant, ...(m.etapes || [])]))];
 			// la imatge del microones ara mateix: amb les crispetes, la bossa segons com de fetes estan
 			function imatgeEscalfant() {
 				const plat = enMarxa || pomodoro ? menjarDe(enMarxa ? enMarxa.food : pomodoro.food) : null;
@@ -2548,9 +2554,8 @@
 				return plat.etapes[etapa];
 			}
 			const menjarDe = (id) => MENJARS.find((x) => x.id === id) || MENJARS[0];
-			const DE_TEMPORADA = 'aliment de temporada<svg viewBox="0 0 100 28" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true">'
-				+ '<path vector-effect="non-scaling-stroke" d="M2.4 3.6C34 2.2 68 3.6 98 2.4C97.2 10 98.6 18 97.6 25.2C66 24.4 34 26.4 2.8 25.4C3.4 18 1.8 10 2.2 1.6"/></svg>';
-			$("menjar").querySelector(".marca-temporada").innerHTML = DE_TEMPORADA;
+			const DE_TEMPORADA = "*aliment de temporada!";
+			$("menjar").querySelector(".marca-temporada").textContent = DE_TEMPORADA;
 			// ---- els plats de temporada que hi ha ara: { plats, expira } ----
 			// Ho diu sempre el servidor, amb el seu rellotge; aquí només es recorda fins que ell torna a contestar (sense
 			// connexió, fins passada la mitjanit). Encara que aquí en sortís un que no toca, el servidor no el deixa començar
@@ -2597,7 +2602,7 @@
 				$("menjar").querySelector(".marca-temporada").hidden = !m.temporada || !!(enMarxa || pomodoro);
 				$("menjars").replaceChildren(...MENJARS.filter(disponible).map((x) => {
 					const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom,
-						...(x.temporada ? [el("span", { className: "marca-temporada", innerHTML: DE_TEMPORADA })] : []));
+						...(x.temporada ? [el("span", { className: "marca-temporada" }, DE_TEMPORADA)] : []));
 					li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); gatMode(); };
 					return li;
 				}));
@@ -3644,9 +3649,10 @@
 			const dibuixosGuio = {};
 			async function dibuixGuio(food) {
 				if (!food) return "";
-				return dibuixosGuio[food] ??= await (async () => {
+				const m = menjarDe(food), src = m.iconaFosc ? m.color : m.colorFosc || m.color;   // (el raïm, el del mode d'ara)
+				return dibuixosGuio[src] ??= await (async () => {
 					const i = new Image();
-					i.src = menjarDe(food).colorFosc || menjarDe(food).color;
+					i.src = src;
 					await i.decode();
 					const c = el("canvas", { width: 144, height: 144 }), k = Math.min(144 / i.width, 144 / i.height);
 					c.getContext("2d").drawImage(i, (144 - i.width * k) / 2, (144 - i.height * k) / 2, i.width * k, i.height * k);

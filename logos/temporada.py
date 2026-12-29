@@ -11,7 +11,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageMath, ImageOps
 
 # retall: on és el dibuix a la foto (x0, y0, x1, y1), sense res més a dins; ample: què ocupa al microones, en píxels (els
 # natxos, 205); gruix: quant s'engreixa el traç del bolígraf, que és molt prim (color, icona i microones); ple: cada forma
-# tancada (els grans de raïm) s'omple amb un traç de boli tret del tomàquet, des d'aquella alçada (0-1) en avall
+# tancada (els grans de raïm) s'omple, només en mode fosc, amb un traç de boli tret del tomàquet, des d'aquella alçada (0-1) en avall
 PLATS = {
     "raim": dict(retall=(540, 145, 900, 525), ample=190, gruix=(3, 5, 3), ple=dict(des=0.33, clar=(238, 214, 246), tinta=(158, 78, 188), fosc=(140, 50, 160))),
     "monster": dict(retall=(296, 532, 562, 1050), ample=125, gruix=(9, 11, 7)),
@@ -190,28 +190,29 @@ for nom in sys.argv[1:] or PLATS:
 
     farcit = farciment(color, **p["ple"]) if "ple" in p else None
 
-    def traç(gruix):
+    def traç(gruix, ple):
         im = engreixa(color, gruix)
-        return Image.alpha_composite(farcit, im) if farcit else im
+        return Image.alpha_composite(farcit, im) if ple else im
 
-    fet = traç(gruix_color)
-    quadrat(fet, 192).save(f"public/{nom}-color.png", optimize=True)
-    quadrat(amb_dins_blanc(fet)[0], 192).save(f"public/{nom}-color-fosc.png", optimize=True)
+    quadrat(traç(gruix_color, False), 192).save(f"public/{nom}-color.png", optimize=True)
+    quadrat(amb_dins_blanc(traç(gruix_color, farcit))[0], 192).save(f"public/{nom}-color-fosc.png", optimize=True)
 
-    # la icona del selector es veu a 24 px: el traç, més gruixut
-    icona = en_grisos(traç(gruix_icona)).point(lambda v: min(255, int(v * 1.7)))
-    quadrat(Image.merge("LA", (Image.new("L", icona.size, 30), icona)), 128).save(f"public/{nom}.png", optimize=True)
+    # els que s'omplen (el raïm), plens només en mode fosc: la icona i el microones també en tenen una versió "-fosc"
+    for ple, cua in ((False, ""), (True, "-fosc"))[:2 if farcit else 1]:
+        # la icona del selector es veu a 24 px: el traç, més gruixut
+        icona = en_grisos(traç(gruix_icona, ple)).point(lambda v: min(255, int(v * 1.7)))
+        quadrat(Image.merge("LA", (Image.new("L", icona.size, 30), icona)), 128).save(f"public/{nom}{cua}.png", optimize=True)
 
-    # al microones: assegut al plat; el dibuix tapa el que té darrere
-    gros = traç(gruix_micro)
-    mida = (p["ample"], round(gros.height * p["ample"] / gros.width))
-    a = en_grisos(gros).point(lambda v: min(255, int(v * 1.7))).resize(mida, Image.LANCZOS)
-    dins = amb_dins_blanc(gros)[1].resize(mida, Image.LANCZOS)
-    x, y = 438 - mida[0] // 2, 664 - mida[1]
-    capa = Image.new("RGB", (W, H), (255, 255, 255))
-    capa.paste(Image.new("RGB", mida, VERMELL), (x, y), a)
-    fons = buit.copy()
-    fons.paste((255, 255, 255), (x, y, x + mida[0], y + mida[1]), dins)
-    zona = (438 - fum.width // 2, y - fum.height - 6)
-    capa.paste(ImageChops.multiply(capa.crop((*zona, zona[0] + fum.width, zona[1] + fum.height)), fum), zona)
-    ImageChops.multiply(fons, capa).save(f"public/microones-reheating-{nom}.webp", quality=80, method=6)
+        # al microones: assegut al plat; el dibuix tapa el que té darrere
+        gros = traç(gruix_micro, ple)
+        mida = (p["ample"], round(gros.height * p["ample"] / gros.width))
+        a = en_grisos(gros).point(lambda v: min(255, int(v * 1.7))).resize(mida, Image.LANCZOS)
+        dins = amb_dins_blanc(gros)[1].resize(mida, Image.LANCZOS)
+        x, y = 438 - mida[0] // 2, 664 - mida[1]
+        capa = Image.new("RGB", (W, H), (255, 255, 255))
+        capa.paste(Image.new("RGB", mida, VERMELL), (x, y), a)
+        fons = buit.copy()
+        fons.paste((255, 255, 255), (x, y, x + mida[0], y + mida[1]), dins)
+        zona = (438 - fum.width // 2, y - fum.height - 6)
+        capa.paste(ImageChops.multiply(capa.crop((*zona, zona[0] + fum.width, zona[1] + fum.height)), fum), zona)
+        ImageChops.multiply(fons, capa).save(f"public/microones-reheating-{nom}{cua}.webp", quality=80, method=6)

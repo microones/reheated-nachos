@@ -10,7 +10,7 @@ const FITXERS = ["./", "fora-linia.js", "manifest.webmanifest", "so-ding.mp3", "
 	"fum.svg", "natxo.svg", "icona.svg", "natxos.png", "natxos-color.png", "natxos-color-fosc.png", "tomaquet.png", "tomaquet-color.png",
 	"crispetes.png", "crispetes-color.png", "crispetes-color-fosc.png", "gat-actually.png", "microones-a-ma-bw-1.webp", "microones-reheating-nachos-a-ma-bw-1.webp",
 	"microones-reheating-pomodoro-a-ma-bw-1.webp", "microones-reheating-crispetes-1.webp", "microones-reheating-crispetes-2.webp", "microones-reheating-crispetes-3.webp",
-	"raim.png", "raim-color.png", "raim-color-fosc.png", "microones-reheating-raim.webp",
+	"raim.png", "raim-color.png", "raim-color-fosc.png", "microones-reheating-raim.webp", "raim-fosc.png", "microones-reheating-raim-fosc.webp",
 	"monster.png", "monster-color.png", "monster-color-fosc.png", "microones-reheating-monster.webp"];
 async function desaFitxers() {
 	const copia = await caches.open(COPIA);
