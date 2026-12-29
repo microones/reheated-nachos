@@ -147,6 +147,8 @@ const ForaLinia = (() => {
 	// següent, encara que estigui tancada. rellotge: "amunt" (des de `base`), "avall" (fins a `base`) o cap.
 	// Els botons tornen tal qual, amb l'hora en què s'han premut (`efecte` és el que l'app fa de seguida, mentre
 	// la pàgina no contesta: res, congela el rellotge o treu la notificació).
+	// barra: quant dura cada tros (els blocs i els descansos, o el temporitzador), quant n'hi ha de fet quan comença la
+	// fase i si corre. L'app la fa avançar; els natxos no en tenen, perquè no se sap quan s'acabaran.
 	const NOMS = { natxos: "natxos", pomodoro: "tomàquet", crispetes: "crispetes", raim: "raïm", monster: "monster" };
 	function guio(dades, ara) {
 		const e = estatDe(dades), fases = [];
@@ -155,35 +157,42 @@ const ForaLinia = (() => {
 		for (let i = 0, t = ara; i < 40; i++) {
 			const r = e.running, p = e.pomodoro, clau = clauDe(e);
 			const canvi = seguentCanvi(e);
-			const nom = (f) => NOMS[f] || f, ambEtiqueta = (text, etiqueta) => text + (etiqueta ? " | " + etiqueta : "");
-			const bloc = p ? "bloc " + (p.done + 1) + " de " + p.blocks : "";
+			const nom = (f) => NOMS[f] || f, trossos = p ? Array.from({ length: p.blocks }, (_, j) => j && p.breakMs > 0 ? [p.breakMs, p.blockMs] : [p.blockMs]).flat() : r && r.targetMs != null ? [r.targetMs] : null;
+			const abansDelBloc = p ? p.done * (p.blockMs + p.breakMs) : 0, barra = (fet, corre) => (trossos ? { trossos, fet: Math.round(fet), corre } : null);
+			const bloc = p ? "bloc " + (p.done + 1) + " de " + p.blocks : "", canviaSol = !!p || (r && r.targetMs != null);
 			const b = (accio, text, efecte, c = clau) => ({ id: accio + "|" + c, text, efecte });
 			const atura = b("stop", "atura", "treu");
 			const f = { des: t, so, viva: true, rellotge: null, base: 0, text: "", canal: so ? "final" : "marxa" };
 			if (r) {
 				const inici = r.startedAt + r.pausedMs;
 				f.clau = clau + (p ? "." + p.done : "") + (r.pausedAt ? "p" + r.pausedAt : "r" + inici) + (r.overMs != null ? "+" : "") + r.label;
+				// el títol és el que s'està fent (l'etiqueta); el plat, a sota i al dibuix
+				const titol = r.label || nom(r.food), sota = [r.label && nom(r.food), bloc].filter(Boolean).join(", ");
+				const quedat = (temps) => r.overMs != null ? temps + " de més" + (bloc && ", " + bloc) : canviaSol ? "queden " + temps + (bloc && " del " + bloc) : "porta " + temps;
 				if (r.pausedAt) {
 					const fet = r.pausedAt - inici, llargada = r.targetMs ?? (p ? p.blockMs : null);
 					const s = Math.max(0, Math.floor((r.overMs != null ? fet - r.overMs : llargada != null ? llargada - fet : fet) / 1000));
 					const dos = (n) => String(n).padStart(2, "0");
-					f.titol = ambEtiqueta("en pausa: " + nom(r.food), r.label);
-					f.text = (bloc ? bloc + " | " : "") + (r.overMs != null ? "+" : "") + (s >= 3600 ? Math.floor(s / 3600) + ":" + dos(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ":" + dos(s % 60);
+					f.titol = titol + ", en pausa";
+					f.barra = barra(abansDelBloc + Math.min(fet, llargada ?? fet), false);
+					f.text = quedat((s >= 3600 ? Math.floor(s / 3600) + ":" + dos(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ":" + dos(s % 60));
 					f.viva = false;
 					f.botons = [b("resume", "continua", "res"), atura];
 				} else {
-					f.titol = ambEtiqueta("escalfant " + nom(r.food), r.label);
-					f.text = [bloc, r.overMs != null ? "temps de més" : ""].filter(Boolean).join(" | ");
+					f.titol = titol;
+					f.text = [sota, r.overMs != null ? "temps de més" : ""].filter(Boolean).join(", ") || "escalfant";
+					f.barra = barra(canvi !== null ? abansDelBloc + (p ? p.blockMs : r.targetMs) - (canvi - t) : abansDelBloc + (p ? p.blockMs : r.targetMs ?? 0), canvi !== null);
 					f.rellotge = canvi === null ? "amunt" : "avall";
 					f.base = canvi ?? inici + (r.overMs ?? 0);
 					// en congelar-se, l'app mostra de seguida aquest títol i aquests botons
-					const congelat = { titol: ambEtiqueta("en pausa: " + nom(r.food), r.label), botons: [b("resume", "continua", "res"), atura] };
+					const congelat = { titol: titol + ", en pausa", text: quedat("{t}"), botons: [b("resume", "continua", "res"), atura] };
 					f.botons = [{ ...b("pause", "pausa", "congela"), congelat }, ...(p && r.overMs != null && p.done + 1 < p.blocks ? [b("break", p.breakMs > 0 ? "descans" : "bloc següent", "res")] : []), atura];
 				}
 			} else if (p) {
 				f.clau = clau + ".d" + p.breakEndsAt;
-				f.titol = ambEtiqueta("descans", p.label);
-				f.text = "després, " + bloc;
+				f.titol = "descans";
+				f.text = "després, " + bloc + (p.label ? " de " + p.label : "");
+				f.barra = barra(abansDelBloc - (p.breakEndsAt - t), true);
 				f.rellotge = "avall";
 				f.base = p.breakEndsAt;
 				f.botons = [atura];

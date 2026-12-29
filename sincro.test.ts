@@ -141,6 +141,21 @@ test("el guió de la notificació: el bloc arriba al seu temps, sona i segueix; 
   expect(fases([s, acc("break", T0 + 27 * MIN, { clau })], T0 + 27 * MIN)).toEqual([[27 * MIN, null, "avall", "atura"], [32 * MIN, "ding", "avall", "pausa atura"], [57 * MIN, "acabat", "amunt", "pausa atura"]]);
 });
 
+test("la notificació: el títol és l'etiqueta, i la barra té un tros per bloc i per descans", () => {
+  const s = acc("start", T0, { food: "pomodoro", label: "física", pomodoro: { blocks: 2, minutes: 25, breakMinutes: 5 } }), clau = "u" + s.uid;
+  const fases = (cua: any[], ara: number) => F.guio(F.repeteix({}, cua, ara), ara).map((f: any) => [f.titol, f.text, f.barra && f.barra.fet / MIN, f.barra?.corre]);
+  const T = [25 * MIN, 5 * MIN, 25 * MIN];
+  expect(F.guio(F.repeteix({}, [s], T0 + MIN), T0 + MIN)[0].barra.trossos).toEqual(T);
+  expect(fases([s], T0 + 10 * MIN)).toEqual([["física", "tomàquet, bloc 1 de 2", 10, true], ["física", "tomàquet, bloc 1 de 2, temps de més", 25, false]]);
+  expect(fases([s, acc("pause", T0 + 10 * MIN, { clau })], T0 + 12 * MIN)).toEqual([["física, en pausa", "queden 15:00 del bloc 1 de 2", 10, false]]);
+  expect(fases([s, acc("break", T0 + 27 * MIN, { clau })], T0 + 28 * MIN)).toEqual([["descans", "després, bloc 2 de 2 de física", 26, true], ["física", "tomàquet, bloc 2 de 2", 30, true], ["física", "tomàquet, bloc 2 de 2, temps de més", 55, false]]);
+  const n = acc("start", T0, { food: "natxos" });
+  expect(fases([n], T0 + MIN)).toEqual([["natxos", "escalfant", null, undefined]]);
+  expect(fases([n, acc("pause", T0 + 3 * MIN, { clau: "u" + n.uid })], T0 + 4 * MIN)).toEqual([["natxos, en pausa", "porta 3:00", null, undefined]]);
+  const c = F.guio(F.repeteix({}, [acc("start", T0, { food: "crispetes", minutes: 5 })], T0 + MIN), T0 + MIN)[0];
+  expect([c.barra, c.botons[0].congelat.text]).toEqual([{ trossos: [5 * MIN], fet: MIN, corre: true }, "queden {t}"]);
+});
+
 test("corregir sense connexió el temps d'un bloc: el dispositiu i el servidor el sumen igual", async () => {
   const id = await nouCompte(), s = acc("start", T0, { food: "pomodoro", pomodoro: { blocks: 1, minutes: 25, breakMinutes: 0 } });
   envia(id, [s, acc("stop", T0 + 30 * MIN, { clau: "u" + s.uid })], T0 + 30 * MIN);

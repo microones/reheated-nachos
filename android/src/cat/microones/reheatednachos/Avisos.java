@@ -28,13 +28,15 @@ class Avisos {
 		if (fases.length() > 60) throw new JSONException("massa fases");
 		for (int i = 0; i < fases.length(); i++) comprova(fases.getJSONObject(i));
 		mostra(c);
-		desat(c).edit().putString("guio", new JSONObject().put("fases", fases).put("so", nou.optBoolean("so", true)).put("color", nou.optString("color")).toString()).commit();
+		desat(c).edit().putString("guio", new JSONObject().put("fases", fases).put("so", nou.optBoolean("so", true)).put("color", nou.optString("color")).put("dibuix", nou.optString("dibuix")).toString()).commit();
 		mostra(c);
 	}
 	private static void comprova(JSONObject f) throws JSONException {
 		f.getLong("des");
 		if (f.getString("clau").length() > 300 || f.getString("titol").length() > 300 || f.optString("text").length() > 300) throw new JSONException("text massa llarg");
 		JSONArray b = f.getJSONArray("botons");
+		JSONObject barra = f.optJSONObject("barra");
+		if (barra != null && (barra.getJSONArray("trossos").length() > 40 || barra.getLong("fet") < 0)) throw new JSONException("barra incorrecta");
 		if (b.length() > 3) throw new JSONException("massa botons");
 		for (int i = 0; i < b.length(); i++) if (b.getJSONObject(i).getString("id").length() > 200 || b.getJSONObject(i).getString("text").length() > 50) throw new JSONException("botó massa llarg");
 	}
@@ -62,24 +64,26 @@ class Avisos {
 			long fins = f == null ? 0 : f.optLong("fins");
 			if (fins > 0 && fins <= ara) f = null;
 			programa(c, seguent != null ? seguent.getLong("des") : f != null ? fins : 0, seguent != null && !seguent.isNull("so"));
-			if (f == null) { gestor(c).cancel(ID); s.edit().remove("posada").remove("clau").commit(); return; }
+			if (f == null) { barra(c, null); gestor(c).cancel(ID); s.edit().remove("posada").remove("clau").commit(); return; }
 
+			// la barra no corre sola: es torna a pintar cada minut, però només amb el mòbil despert (RTC, sense WAKEUP)
+			barra(c, f);
 			String clau = f.getString("clau"), abans = s.getString("clau", "");
 			boolean nova = !clau.equals(abans);
 			// si qui la mirava l'ha tret, no torna fins que el plat canvia d'estat
 			if (clau.equals(s.getString("treta", ""))) return;
 			// el que es veu és igual: no es toca (tornar-la a posar tallaria el so que encara sona)
-			String posada = clau + f.optString("titol") + f.optString("text") + f.optString("rellotge") + f.optLong("base") + f.getJSONArray("botons") + g.optString("color");
+			String posada = clau + f.optString("titol") + f.optString("text") + f.optString("rellotge") + f.optLong("base") + f.getJSONArray("botons") + g.optString("color") + g.optString("dibuix").hashCode() + (f.has("barra") ? fet(f) / 60_000 : "");
 			if (posada.equals(s.getString("posada", ""))) return;
 			boolean sona = nova && !f.isNull("so") && ara - f.getLong("des") < TARD && g.optBoolean("so", true) && !Principal.esVeu;
 			boolean calla = nova && !f.isNull("so") && !sona;
-			gestor(c).notify(ID, construeix(c, f, g.optString("color"), sona ? "so-" + f.getString("so") : "marxa"));
+			gestor(c).notify(ID, construeix(c, f, g.optString("color"), g.optString("dibuix"), sona ? "so-" + f.getString("so") : "marxa"));
 			s.edit().putString("posada", posada).putString("clau", clau).remove("treta").commit();
 			if (BuildConfig.PROVES) Log.i("NACHOS", "fase " + clau + (sona ? " SONA " + f.getString("so") : calla ? " (callada)" : "") + " retard=" + (ara - f.getLong("des")) + "ms");
 		} catch (JSONException e) { Log.e("NACHOS", "guió", e); gestor(c).cancel(ID); }
 	}
 
-	private static Notification construeix(Context c, JSONObject f, String color, String canal) throws JSONException {
+	private static Notification construeix(Context c, JSONObject f, String color, String dibuix, String canal) throws JSONException {
 		canals(c);
 		boolean fixa = f.optBoolean("fixa", true);
 		String clau = f.getString("clau"), rellotge = f.isNull("rellotge") ? "" : f.optString("rellotge");
@@ -90,7 +94,15 @@ class Avisos {
 			.setVisibility(Notification.VISIBILITY_PRIVATE)
 			.setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, Principal.class), PendingIntent.FLAG_IMMUTABLE))
 			.setDeleteIntent(Receptor.intent(c, "treta", clau, null));
-		try { n.setColor(Color.parseColor(color)); } catch (IllegalArgumentException e) { /* sense color */ }
+		int tema = Notification.COLOR_DEFAULT;
+		try { tema = Color.parseColor(color); n.setColor(tema); } catch (IllegalArgumentException e) { /* sense color */ }
+		posaBarra(n, f, tema);
+		// el dibuix del plat, transparent: es veu sobre el fons que posi cada mòbil, clar o fosc
+		try {
+			byte[] png = android.util.Base64.decode(dibuix, android.util.Base64.DEFAULT);
+			android.graphics.Bitmap b = png.length == 0 ? null : android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+			if (b != null) n.setLargeIcon(b);
+		} catch (IllegalArgumentException e) { /* sense dibuix */ }
 		if (rellotge.isEmpty()) n.setShowWhen(false);
 		else n.setShowWhen(true).setWhen(f.getLong("base")).setUsesChronometer(true).setChronometerCountDown(rellotge.equals("avall"));
 		if (f.optLong("fins") > 0) n.setTimeoutAfter(Math.max(1, f.getLong("fins") - System.currentTimeMillis()));
@@ -102,6 +114,34 @@ class Avisos {
 		// notificació en directe (Android 16): a dalt de tot, a la pantalla de bloqueig i a la barra d'estat
 		if (f.optBoolean("viva")) n.getExtras().putBoolean("android.requestPromotedOngoing", true);
 		return n.build();
+	}
+
+	/** Quant hi ha fet de la barra ara mateix. */
+	private static long fet(JSONObject f) {
+		JSONObject b = f.optJSONObject("barra");
+		if (b == null) return 0;
+		return b.optLong("fet") + (b.optBoolean("corre") ? Math.max(0, System.currentTimeMillis() - f.optLong("des")) : 0);
+	}
+	private static void posaBarra(Notification.Builder n, JSONObject f, int color) throws JSONException {
+		JSONObject b = f.optJSONObject("barra");
+		if (b == null) return;
+		JSONArray trossos = b.getJSONArray("trossos");
+		int total = 0;
+		for (int i = 0; i < trossos.length(); i++) total += (int) (trossos.getLong(i) / 1000);
+		int fet = (int) Math.min(total, fet(f) / 1000);
+		if (total <= 0) return;
+		// un tros per bloc i per descans (Android 16); abans, una barra sencera
+		if (Build.VERSION.SDK_INT < 36) { n.setProgress(total, fet, false); return; }
+		Notification.ProgressStyle s = new Notification.ProgressStyle().setStyledByProgress(true).setProgress(fet);
+		for (int i = 0; i < trossos.length(); i++) s.addProgressSegment(new Notification.ProgressStyle.Segment(Math.max(1, (int) (trossos.getLong(i) / 1000))).setColor(color));
+		n.setStyle(s);
+	}
+	private static void barra(Context c, JSONObject f) {
+		AlarmManager a = c.getSystemService(AlarmManager.class);
+		PendingIntent p = Receptor.intent(c, "fase", "barra", null);
+		a.cancel(p);
+		JSONObject b = f == null ? null : f.optJSONObject("barra");
+		if (b != null && b.optBoolean("corre")) a.set(AlarmManager.RTC, System.currentTimeMillis() + 60_000, p);
 	}
 
 	// "marxa" no fa soroll; els altres sonen, un canal per so (Android no deixa canviar el so d'un canal)
@@ -149,8 +189,10 @@ class Avisos {
 			long t = Math.max(0, f.optString("rellotge").equals("avall") ? f.getLong("base") - ara : ara - f.getLong("base")) / 1000;
 			String temps = t >= 3600 ? String.format("%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String.format("%d:%02d", t / 60, t % 60);
 			String text = f.optString("text");
+			JSONObject barra = f.optJSONObject("barra");
+			if (barra != null) barra.put("fet", fet(f)).put("corre", false);
 			f.put("des", ara).put("clau", f.getString("clau") + "congelat").put("titol", congelat.getString("titol")).put("botons", congelat.getJSONArray("botons"))
-				.put("rellotge", JSONObject.NULL).put("text", (text.isEmpty() ? "" : text + " | ") + temps).put("viva", false).put("so", JSONObject.NULL).remove("fins");
+				.put("rellotge", JSONObject.NULL).put("text", congelat.has("text") ? congelat.getString("text").replace("{t}", temps) : (text.isEmpty() ? "" : text + " | ") + temps).put("viva", false).put("so", JSONObject.NULL).remove("fins");
 			noves.put(f);
 		}
 		desat(c).edit().putString("guio", g.put("fases", noves).toString()).commit();

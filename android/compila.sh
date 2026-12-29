@@ -5,12 +5,13 @@
 #   android/compila.sh play    nachos.aab: el fitxer per pujar a Google Play (demana la contrasenya de la clau de pujada)
 set -euo pipefail
 # s'apuja cada cop que es puja una versió a Google Play (el número, sempre més gran que l'anterior)
-VERSIO=2
-NOM_VERSIO=1.0.1
+VERSIO=3
+NOM_VERSIO=1.0.2
 
 MENA=${1:-}
 cd "$(dirname "$0")"
 SDK=${ANDROID_HOME:-$HOME/Library/Android/sdk}
+[ -d "$SDK" ] || SDK=$HOME/Android/Sdk   # Linux
 EINES=$SDK/build-tools/36.0.0
 PLATAFORMA=$SDK/platforms/android-36/android.jar
 for J in "${JAVA_HOME:-}" /opt/homebrew/opt/openjdk /opt/homebrew/opt/openjdk@27; do [ -n "$J" ] && [ -x "$J/bin/javac" ] && export JAVA_HOME=$J PATH=$J/bin:$PATH && break; done

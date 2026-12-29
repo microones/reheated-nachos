@@ -3623,10 +3623,25 @@
 			const APP_MINIMA = 1;
 			let canal = null, permisosApp = { notificacions: false, directe: false, bateria: false }, botoVist = 0;
 			const enviaApp = (m) => { if (canal) canal.postMessage(JSON.stringify({ vist: botoVist, ...m })); };
+			// el dibuix del plat per a la notificació: petit, transparent i amb l'interior blanc (es veu sobre qualsevol fons)
+			const dibuixosGuio = {};
+			async function dibuixGuio(food) {
+				if (!food) return "";
+				return dibuixosGuio[food] ??= await (async () => {
+					const i = new Image();
+					i.src = menjarDe(food).colorFosc || menjarDe(food).color;
+					await i.decode();
+					const c = el("canvas", { width: 144, height: 144 }), k = Math.min(144 / i.width, 144 / i.height);
+					c.getContext("2d").drawImage(i, (144 - i.width * k) / 2, (144 - i.height * k) / 2, i.width * k, i.height * k);
+					return c.toDataURL("image/png").split(",")[1];
+				})().catch(() => undefined) ?? "";
+			}
 			async function enviaGuio() {
 				if (!canal || !soc || provisional) return;
 				const pendents = (await ForaLinia.accions(soc.id)).length;   // si en queden, l'app obrirà la pàgina en segon pla quan hi hagi xarxa
-				enviaApp({ tipus: "guio", color: temaActual.tema, so: soActiu(), pendents,
+				const plat = (enMarxa || pomodoro)?.food, dibuix = await dibuixGuio(plat);
+				if (plat !== (enMarxa || pomodoro)?.food) return enviaGuio();   // ha canviat mentrestant
+				enviaApp({ tipus: "guio", dibuix, color: temaActual.tema, so: soActiu(), pendents,
 					fases: notificacionsActives() ? ForaLinia.guio({ running: enMarxa, pomodoro }, Date.now()) : [] });
 			}
 			// el primer cop que s'engega un plat, el permís de les notificacions
