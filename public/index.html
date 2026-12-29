@@ -26,11 +26,11 @@
 			/* colors de la pàgina: clars, o foscos amb la classe "fosc" a <html> (la posa el JS segons el sistema o el que triïs) */
 			:root {
 				--sobre-tema: #fff; --tema: #f0302a; --tema-clar: #fff0ef;
-				--perill-fons: #fff0ef; --fons: #fff; --text: #000; --gris: #888; --gris-fosc: #666; --gris-mig: #bbb; --gris-clar: #e6e6e6; --gris-fons: #f4f4f4;
+				--perill: #d3221c; --be: #1f7a4a; --perill-fons: #fff0ef; --fons: #fff; --text: #000; --gris: #888; --gris-fosc: #666; --gris-mig: #bbb; --gris-clar: #e6e6e6; --gris-fons: #f4f4f4;
 				color-scheme: light;
 			}
 			:root.fosc {
-				--perill-fons: #3a1513; --fons: #151515; --text: #ececec; --gris: #8c8c8c; --gris-fosc: #a6a6a6; --gris-mig: #555; --gris-clar: #2e2e2e; --gris-fons: #222;
+				--perill: #ff6a63; --be: #63cf95; --perill-fons: #3a1513; --fons: #151515; --text: #ececec; --gris: #b4b4b4; --gris-fosc: #c4c4c4; --gris-mig: #6e6e6e; --gris-clar: #2e2e2e; --gris-fons: #222;
 				color-scheme: dark;
 			}
 			html { background: var(--fons); color: var(--text); }
@@ -327,15 +327,6 @@
 			#buit, #estad-buit { margin-top: 0; }
 			/* període: quatre caixes enganxades, com un sol control; la triada, en negre */
 			.pestanyes { display: flex; margin: 0 0 0.6em; }
-			/* configuració: quines gràfiques es veuen (un botó per gràfica, negre = es veu) */
-			#tria-aparenca { display: flex; justify-content: center; margin: 0.6em 0 0.4em; }
-			#tria-aparenca[hidden] { display: none; }
-			#tria-aparenca button { padding: 0.3em 0.8em; color: var(--gris); border-color: var(--gris-mig); }
-			#tria-aparenca button + button { border-left: 0; }
-			#tria-aparenca button[aria-pressed="true"] { background: var(--text); color: var(--fons); border-color: var(--text); }
-			#tria-grafiques label { display: inline-flex; align-items: center; gap: 0.5em; }
-			#tria-grafiques label input { margin: 0; }
-			#tria-grafiques svg { width: 24px; height: 24px; flex: none; }
 			/* el gat tutorial: el que diu, en una caixa amb la punta cap avall, cap al que explica */
 			.diu-gat { position: relative; width: fit-content; max-width: 22em; margin: 0 auto 0.5em; padding: 0.5em 0.9em; border: 1px solid var(--text); text-align: center; }
 			/* el gat tutorial: la bafarada i, a sota, el dibuix */
@@ -347,6 +338,7 @@
 			#tria-usuari, #gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran { width: min(26em, calc(100vw - 2em)); box-sizing: border-box; padding: 0.6em 0.9em; border: 1px solid var(--text); background: var(--fons); color: var(--text); text-align: center; }
 			#gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran { padding: 1em 0.9em; }
 			:is(#tria-usuari, #gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran)::backdrop { background: rgb(0 0 0 / 0.5); }
+			#rangs .titol-popup, #envia-dibuixet .titol-popup, #info-grafica .titol-popup { margin: 0 0 0.6em; padding: 0 1.6em; font-weight: bold; }
 			:is(#tria-usuari, #gat-popup, #tria-mode) .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
 			/* continuar un plat: la pregunta i, a sota, el plat */
 			#segur-repren p { margin: 0 0 0.8em; }
@@ -472,8 +464,6 @@
 			#receptes button svg { width: 14px; height: 14px; }
 			#receptes button { border: 0; background: none; padding: 0.2em; cursor: pointer; color: var(--gris); display: inline-flex; }
 			#receptes button:hover { color: var(--text); }
-			#icona-so { display: inline-flex; vertical-align: -0.15em; margin-right: 0.35em; }
-			#icona-so svg { width: 1.05em; height: 1.05em; }
 			#rellotge.en-pausa { color: var(--gris); animation: parpelleja 1.6s ease-in-out infinite; }
 			@keyframes parpelleja { 50% { opacity: 0.3; } }
 			@media (prefers-reduced-motion: reduce) { #rellotge.en-pausa { animation: none; } }
@@ -670,29 +660,69 @@
 			button.icona.perill svg { stroke: #fb2d2e; }
 			#llista-amics-amic { margin: 0.4em 0 1em; text-align: left; border-top: 1px solid var(--gris-clar); border-bottom: 1px solid var(--gris-clar); }
 			#foto-meva .foto { margin-right: 0.4em; }
+			/* configuració: una caixa per grup, en dues columnes. L'amplada va en em: amb la lletra grossa (o al mòbil), una de sola */
+			@media (min-width: 60em) { #vista-configuracio { --ample: min(900px, 100vw - 4em); margin-inline: calc((100% - var(--ample)) / 2); } }
+			#grups-config { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22em), 1fr)); gap: 0 1em; align-items: start; text-align: left; }
+			#grups-config > div { min-width: 0; }
+			.grup-config { border: 1px solid var(--text); padding: 0.7em 1em 0.5em; margin: 0 0 1em; }
+			#vista-configuracio .grup-config h3 { margin: 0 0 0.4em; }
+			.nota-grup { margin: 0.5em 0 0; font-size: 0.85em; }
+			/* una opció: el text i, a la dreta, el control (si no hi cap, a sota) */
+			.op { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.7em; width: 100%; box-sizing: border-box; min-height: 2.6em; margin: 0; padding: 0.35em 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; }
+			.op[hidden] { display: none; }
+			.op ~ .op { border-top: 1px solid var(--gris-clar); }
+			.nota-grup + .op { border-top: 0; }
+			:is(label, a, button).op { cursor: pointer; }
+			:is(a, button).op:hover { background: var(--gris-fons); }
+			.op.perill { color: var(--perill); }
+			.text-op { flex: 1 1 7em; min-width: 0; line-height: 1.35; overflow-wrap: break-word; }
+			.text-op small { display: block; }
+			.text-op .enllac { font-size: 0.85em; }
+			.icona-op { flex: none; display: inline-flex; width: 1.35em; height: 1.35em; }
+			#icona-so svg { width: 100%; height: 100%; }
+			/* l'interruptor: un quadret que passa a la dreta i agafa el color del tema */
+			input[role="switch"] { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 2.6em; height: 1.45em; margin: 0; padding: 0; border: 1px solid var(--text); background: var(--fons); cursor: pointer; }
+			input[role="switch"]::before { content: ""; position: absolute; top: 0.17em; bottom: 0.17em; left: 0.17em; aspect-ratio: 1; background: var(--gris); transition: transform 0.15s; }
+			input[role="switch"]:checked::before { transform: translateX(1.15em); background: var(--tema); }
+			input[role="switch"]:disabled { opacity: 0.45; cursor: default; }
+			:is(input[role="switch"], .segments button):focus-visible, .segments label:focus-within:has(:focus-visible) { outline: 2px solid var(--tema); outline-offset: 2px; }
+			@media (prefers-reduced-motion: reduce) { input[role="switch"]::before { transition: none; } }
+			/* una opció entre dues o tres */
+			.segments { display: inline-flex; flex-wrap: wrap; max-width: 100%; }
+			.segments > * { padding: 0.25em 0.7em; margin: 0 0 0 -1px; border: 1px solid var(--gris-mig); background: none; color: var(--gris); cursor: pointer; line-height: 1.5; }
+			.segments > :first-child { margin-left: 0; }
+			.segments > :is([aria-pressed="true"], :has(:checked)) { background: var(--text); color: var(--fons); border-color: var(--text); }
+			.segments input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; border: 0; }
+			/* "desat", un moment, a la línia del que s'ha canviat */
+			.desat { flex: none; color: var(--be); font-size: 0.85em; animation: apareix 0.2s; }
+			.desat.falla { flex: 1 1 100%; order: 9; color: var(--perill); }
+			@keyframes apareix { from { opacity: 0; } }
+			#estat-perfil { margin: 0.4em 0 0.3em; font-size: 0.9em; color: var(--be); }
+			#estat-perfil:empty { display: none; }
+			#estat-perfil.falla { color: var(--perill); }
+			.op .icona.info { flex: none; padding: 0.4em; margin: -0.2em; }
+			.op .icona.info svg { width: 1.2em; height: 1.2em; }
+			#sense-notificacions, #ajustos-app { margin: 0 0 0.5em; font-size: 0.85em; }
+			#info-grafica p { margin: 0 0 0.6em; }
+			#mostra-grafica { margin: 0.4em 0 0.9em; }
+			#mostra-grafica svg { display: block; width: 100%; max-width: 19em; height: auto; margin: 0 auto; }
+			#mostra-grafica text { font: 11px Georgia, serif; fill: var(--gris-fosc); }
 			/* perfil: la foto i el nom junts */
-			#perfil-config { display: flex; align-items: center; gap: 1em; max-width: 26em; margin: 0 auto; text-align: left; }
-			.camps-perfil { flex: 1; min-width: 0; }
+			#perfil-config { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 1em; }
+			.camps-perfil { flex: 1 1 11em; min-width: 0; }
 			.camps-perfil input { width: 100%; box-sizing: border-box; margin: 0; }
 			.camps-perfil input + input { margin-top: 0.4em; }
 			#accions-foto { margin: 0.4em 0 0; }
 			#foto-config { flex: none; line-height: 0; }
 			#foto-config .foto { cursor: pointer; }
-			/* tema: un quadret de cada color; el triat, amb un marc */
-			/* tema: un quadrat del color triat (obre el selector del sistema) i el codi al costat */
-			#temes { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4em 1em; margin: 0.3em 0 0.5em; }
 			.tria-color { display: inline-flex; align-items: center; gap: 0.6em; cursor: pointer; font-variant-numeric: tabular-nums; }
 			.tria-color input { width: 2.6em; height: 2.1em; padding: 0; border: 1px solid var(--text); border-radius: 0; background: var(--fons); cursor: pointer; }
 			.tria-color input::-webkit-color-swatch-wrapper { padding: 3px; }
 			.tria-color input::-webkit-color-swatch { border: 0; border-radius: 0; }
 			.tria-color input::-moz-color-swatch { border: 0; border-radius: 0; }
-			/* desar: enganxat a dalt mentre hi ha canvis sense desar */
-			#barra-desa { position: sticky; top: 0; z-index: 5; background: var(--fons); margin: 0; padding: 0.5em 0; }
+			#barra-desa { margin: 0.7em 0 0.3em; }
 			button.principal { background: var(--text); color: var(--fons); border-color: var(--text); }
 			button.principal:hover { background: var(--tema); border-color: var(--tema); }
-			/* accions de baix: no gaire amples a l'ordinador */
-			.botons-config { max-width: 22em; margin: 2.5em auto 0; }
-			.botons-config .caixa { font: inherit; cursor: pointer; background: var(--fons); }
 			.caixa.perill, button.perill { border-color: #f0302a; color: #f0302a; }
 			.caixa.perill { margin-top: 1.5em; }
 			.caixa.perill:hover, button.perill:hover { background: var(--perill-fons); }
@@ -703,11 +733,6 @@
 			.viu.en-pausa { color: var(--gris); }
 			.hora-viu { display: inline-block; min-width: 4.4em; text-align: right; white-space: nowrap; }
 			.insignia { display: inline-block; min-width: 1.4em; line-height: 1.4em; border-radius: 0.7em; background: var(--tema); color: var(--fons); font-size: 0.8em; text-align: center; }
-			.opcions { text-align: left; width: fit-content; margin: 0 auto; }
-			.opcions label { cursor: pointer; }
-			.opcions.avisos { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.6em; margin-top: 1.4em; }
-			.opcions.avisos label > svg { width: 1.25em; height: 1.25em; vertical-align: -0.22em; margin-right: 0.35em; }
-			.opcions input { width: auto; margin: 0 0.4em 0 0; accent-color: var(--tema); }
 			#admin-estat { border: 1px solid var(--text); padding: 0.4em 0.6em; }
 			#admin-estat code { font-size: 1.1em; user-select: all; }
 			#usuaris td.accions { font-size: 0.9em; white-space: normal; min-width: 6.5em; }
@@ -983,6 +1008,13 @@
 			<p id="pregunta-repren">estàs segur que vols seguir escalfant aquest plat?</p>
 			<div id="plat-repren"></div>
 			<div class="botons-repren"><button type="button" id="si-repren" autofocus>sí, continua</button><button type="button" id="no-repren">no</button></div>
+		</dialog>
+
+		<!-- configuració: com és una gràfica (vegeu mostraGrafica) -->
+		<dialog id="info-grafica" aria-labelledby="titol-info">
+			<p class="titol-popup" id="titol-info"></p>
+			<div id="mostra-grafica" aria-hidden="true"></div>
+			<p id="text-info"></p>
 		</dialog>
 
 		<!-- un plat de temporada: com es vol escalfar (vegeu triaMode) -->
@@ -1437,77 +1469,73 @@
 		<section id="vista-configuracio" hidden>
 			<div class="capcalera-pagina"><a class="enrere" href="./" title="torna a l&#39;app" aria-label="torna a l&#39;app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>configuració</h2></div>
 			<p class="gris cal-xarxa">cal connexió per fer servir aquesta pàgina.</p>
-			<!-- tot es desa d'un cop amb aquest botó, que només surt si hi ha canvis sense desar -->
-			<p id="barra-desa" hidden><button type="button" id="desa-config" class="principal">desa els canvis</button></p>
-			<h3>perfil</h3>
-			<div id="perfil-config">
-				<div id="foto-config"></div>
-				<div class="camps-perfil">
-					<input id="nom-config" maxlength="100" placeholder="nom" aria-label="nom">
-					<span class="amb-arrova"><input id="usuari-config" maxlength="21" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span>
-					<input id="correu-config" type="email" maxlength="200" placeholder="correu" aria-label="correu" autocomplete="email">
-					<p id="accions-foto"></p>
+			<!-- cada opció es desa sola quan es canvia, i ho diu a la mateixa línia (vegeu desaOpcio); el perfil, amb el seu botó -->
+			<p class="nomes-lector" id="diu-desat" role="status"></p>
+			<div id="grups-config">
+				<div>
+				<section class="grup-config" aria-labelledby="titol-perfil">
+					<h3 id="titol-perfil">perfil</h3>
+					<div id="perfil-config">
+						<div id="foto-config"></div>
+						<div class="camps-perfil">
+							<input id="nom-config" maxlength="100" placeholder="nom" aria-label="nom">
+							<span class="amb-arrova"><input id="usuari-config" maxlength="21" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span>
+							<input id="correu-config" type="email" maxlength="200" placeholder="correu" aria-label="correu" autocomplete="email">
+							<p id="accions-foto"></p>
+						</div>
+					</div>
+					<input type="file" id="tria-foto" accept="image/*" hidden>
+					<p id="barra-desa" hidden><button type="button" id="desa-config" class="principal">desa el perfil</button></p>
+					<p id="estat-perfil" role="status"></p>
+				</section>
+				<section class="grup-config" aria-labelledby="titol-aspecte">
+					<h3 id="titol-aspecte">aspecte</h3>
+					<div class="op" id="fila-aparenca"><span class="text-op">mode<small>només en aquest dispositiu</small></span>
+						<span class="segments" id="tria-aparenca" role="group" aria-label="mode"><button type="button" data-aparenca="sistema">sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="fosc">fosc</button></span></div>
+					<div class="op" id="fila-tema"><span class="text-op"><label for="color-tema">color</label> <button type="button" class="enllac" id="tema-original" hidden>torna al vermell</button></span>
+						<label class="tria-color"><span id="codi-tema">#f0302a</span><input type="color" id="color-tema" value="#f0302a" aria-label="color del tema"></label></div>
+					<label class="op" id="fila-mantenir" hidden><span class="text-op">icona i menjar, vermells<small>encara que el color sigui un altre</small></span><input type="checkbox" role="switch" id="mantenir-icona"></label>
+					<label class="op"><span class="text-op">pantalla sempre encesa<small>per a telèfons amb massa estalvi d'energia. només en aquest dispositiu</small></span><input type="checkbox" role="switch" id="pantalla-encesa"></label>
+				</section>
+				<section class="grup-config" aria-labelledby="titol-avisos">
+					<h3 id="titol-avisos">avisos</h3>
+					<label class="op"><span class="icona-op" id="icona-so" aria-hidden="true"></span><span class="text-op">so en acabar o aturar<small>només en aquest dispositiu</small></span><input type="checkbox" role="switch" id="so"></label>
+					<label class="op"><svg class="icona-op" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 17v-6a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4"/></svg><span class="text-op">notificació del plat en marxa<small>només en aquest dispositiu</small></span><input type="checkbox" role="switch" id="notificacions"></label>
+					<p id="sense-notificacions" class="gris" hidden>aquest navegador no permet notificacions.</p>
+					<!-- a l'app d'Android, els permisos que falten -->
+					<p id="ajustos-app" hidden></p>
+					<div class="op" id="fila-dibuixets"><span class="text-op">dibuixets dels amics<small>a sobre del darrer plat escalfat, o obrint-se sols</small></span>
+						<span class="segments" role="group" aria-label="dibuixets dels amics"><label><input type="radio" name="dibuixets-config" id="dibuixets-linia">en una línia</label><label><input type="radio" name="dibuixets-config" id="dibuixets-popup">pop-up</label></span></div>
+				</section>
 				</div>
-			</div>
-			<input type="file" id="tria-foto" accept="image/*" hidden>
-			<h3 id="titol-grafiques">estadístiques</h3>
-			<div class="opcions" id="tria-grafiques"></div>
-			<h3>què veuen els teus amics</h3>
-			<div class="opcions">
-				<p><label><input type="checkbox" id="comparteix-estad">les teves estadístiques</label></p>
-				<p><label><input type="checkbox" id="comparteix-etiquetes">les etiquetes dels plats</label></p>
-				<p><label><input type="checkbox" id="comparteix-viu">el plat que escalfes ara mateix</label></p>
-			</div>
-			<h3>qui no és amic teu</h3>
-			<div class="opcions">
-				<p><label><input type="checkbox" id="es-pot-trobar">et pot trobar pel nom</label></p>
-			</div>
-			<h3>quan un amic t'envia un dibuixet</h3>
-			<div class="opcions">
-				<p><label><input type="radio" name="dibuixets-config" id="dibuixets-linia">mostra'l a sobre del darrer plat escalfat</label></p>
-				<p><label><input type="radio" name="dibuixets-config" id="dibuixets-popup">obre'l de seguida en un pop-up</label></p>
-			</div>
-			<h3 class="nomes-lector">so i notificacions</h3>
-			<div class="opcions avisos">
-				<p><label title="en acabar o aturar el plat"><input type="checkbox" id="so"><span id="icona-so" aria-hidden="true"></span>so</label></p>
-				<p><label title="el plat en marxa"><input type="checkbox" id="notificacions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 17v-6a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4"/></svg>notificacions</label></p>
-				<p id="sense-notificacions" class="gris" hidden>aquest navegador no en permet.</p>
-				<!-- a l'app d'Android, els permisos que falten -->
-				<p id="ajustos-app" hidden></p>
-			</div>
-			<h3>pantalla</h3>
-			<div class="opcions">
-				<p><label><input type="checkbox" id="pantalla-encesa">mantenir la pantalla sempre encesa (per a telèfons amb massa estalvi d'energia)</label></p>
-			</div>
-			<h3>tema</h3>
-			<div id="temes">
-				<label class="tria-color"><input type="color" id="color-tema" value="#f0302a" aria-label="color del tema"><span id="codi-tema">#f0302a</span></label>
-				<button type="button" class="enllac" id="tema-original" hidden>torna al vermell</button>
-			</div>
-			<div class="opcions" id="fila-mantenir" hidden>
-				<p><label><input type="checkbox" id="mantenir-icona">mantenir icona original</label></p>
-			</div>
-			<!-- clar o fosc: d'aquest dispositiu, i es veu i es desa de seguida -->
-			<p id="tria-aparenca" role="group" aria-label="aparença" hidden>
-				<button type="button" data-aparenca="sistema">com el sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="fosc">fosc</button>
-			</p>
-			<!-- les accions que no necessiten capçalera, a baix -->
-			<div class="botons-config">
-				<a class="caixa" id="exporta" href="api/timers/export" download>
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
-					<span>exporta les dades</span><span class="fletxa">›</span>
-				</a>
-				<a class="caixa" href="canvia-contrasenya">
-					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="2.5" y="8" width="8" height="8"/><path d="M10.5 12H21.5M18 12v4M21.5 12v3M6.5 11.5v1"/></svg>
-					<span>canviar contrasenya</span><span class="fletxa">›</span>
-				</a>
-				<button type="button" class="caixa perill" id="elimina-compte"><svg viewBox="0 0 24 24" fill="none" stroke="#f0302a" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span>eliminar compte permanentment</span></button>
+				<div>
+				<section class="grup-config" aria-labelledby="titol-privacitat">
+					<h3 id="titol-privacitat">amics i privacitat</h3>
+					<p class="gris nota-grup">què veuen els teus amics:</p>
+					<label class="op"><span class="text-op">les teves estadístiques</span><input type="checkbox" role="switch" id="comparteix-estad"></label>
+					<label class="op"><span class="text-op">les etiquetes dels plats</span><input type="checkbox" role="switch" id="comparteix-etiquetes"></label>
+					<label class="op"><span class="text-op">el plat que escalfes ara mateix</span><input type="checkbox" role="switch" id="comparteix-viu"></label>
+					<p class="gris nota-grup">qui no és amic teu:</p>
+					<label class="op"><span class="text-op">et pot trobar pel nom</span><input type="checkbox" role="switch" id="es-pot-trobar"></label>
+				</section>
+				<section class="grup-config" aria-labelledby="titol-grafiques">
+					<h3 id="titol-grafiques">estadístiques</h3>
+					<p class="gris nota-grup">quines gràfiques es veuen, també al teu perfil:</p>
+					<div id="tria-grafiques"></div>
+				</section>
+				<section class="grup-config" aria-labelledby="titol-compte">
+				<h3 id="titol-compte">compte</h3>
+				<a class="op" id="exporta" href="api/timers/export" download><svg class="icona-op" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span class="text-op">exporta les dades</span><span>›</span></a>
+				<a class="op" href="canvia-contrasenya"><svg class="icona-op" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="2.5" y="8" width="8" height="8"/><path d="M10.5 12H21.5M18 12v4M21.5 12v3M6.5 11.5v1"/></svg><span class="text-op">canvia la contrasenya</span><span>›</span></a>
+				<a class="op" href="privacitat"><svg class="icona-op" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7.5a4 4 0 0 1 8 0V11"/></svg><span class="text-op">política de privacitat</span><span>›</span></a>
+				<button type="button" class="op perill" id="elimina-compte"><svg class="icona-op" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span class="text-op">elimina el compte permanentment</span></button>
 				<form id="form-elimina" hidden>
 					<p>S'esborraran el compte i tots els plats. Escriu la contrasenya per confirmar-ho. No es pot desfer.</p>
 					<p><input name="contrasenya" type="password" placeholder="contrasenya" autocomplete="current-password" required aria-label="contrasenya"></p>
 					<p><button class="perill">elimina el compte</button> <button type="button" class="enllac" id="cancela-elimina">cancel·la</button></p>
 				</form>
-				<p class="gris"><small><a href="privacitat">privacitat</a></small></p>
+				</section>
+				</div>
 			</div>
 		</section>
 
@@ -1856,9 +1884,10 @@
 				if (b.dataset.aparenca === "sistema") localStorage.removeItem("aparenca"); else localStorage.setItem("aparenca", b.dataset.aparenca);
 				marcaAparenca();
 				aplicaAparenca();
+				diuDesat($("fila-aparenca"));
 			};
 			marcaAparenca();
-			$("tria-aparenca").hidden = !MODE_FOSC;
+			$("fila-aparenca").hidden = !MODE_FOSC;
 			async function aplicaTema(tema, mantenir) {
 				if (!esColor(tema)) tema = VERMELL;
 				temaActual = { tema, mantenir, fosc: esFosc() };
@@ -3533,7 +3562,7 @@
 					const abans = notificacionsActives();
 					permisosApp = m;
 					pintaAjustosApp();
-					if (desat && notificacionsActives() !== abans) { $("notificacions").checked = desat.estat.notificacions = notificacionsActives(); marcaCanvis(); }
+					if (desat && notificacionsActives() !== abans) { $("notificacions").checked = notificacionsActives(); }
 					await carregada;
 					if (soc) enviaGuio();
 				}
@@ -5044,37 +5073,61 @@
 			}
 
 			// la foto a la configuració: el quadret (buit si no n'hi ha) i els botons
-			// ---- configuració: tot es desa d'un cop amb "desa els canvis", que només surt si n'hi ha ----
+			// ---- configuració: cada opció es desa sola; el perfil (nom, usuari, correu i foto), amb "desa el perfil" ----
 			const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"], ["es-pot-trobar", "findable"]];
-			let desat = null;          // la configuració tal com és al servidor (i les notificacions d'aquest dispositiu)
+			let desat = null;          // el perfil tal com és al servidor
 			let fotoNova;              // undefined = sense canvis; null = treure-la; { blob, url } = la que s'ha triat
 
 			const estatConfig = () => ({
 				nom: $("nom-config").value.trim(),
 				usuari: $("usuari-config").value.trim().toLowerCase().replace(/^@/, ""),
 				correu: $("correu-config").value.trim().toLowerCase(),
-				...Object.fromEntries(COMPARTITS.map(([id, camp]) => [camp, $(id).checked])),
-				notificacions: $("notificacions").checked,
-				so: $("so").checked,
-				pantalla: $("pantalla-encesa").checked,
-				popup: $("dibuixets-popup").checked,
-				grafiques: [...document.querySelectorAll("#tria-grafiques input")].filter((b) => !b.checked).map((b) => b.dataset.grafica),
-				tema: temaTriat(),
-				mantenir: temaTriat() !== VERMELL && $("mantenir-icona").checked,
 			});
 			const temaTriat = () => $("color-tema").value.toLowerCase();
-			// en moure el selector es veu de seguida (es desa amb "desa els canvis")
+			// en moure el selector es veu de seguida; es desa quan es tanca
 			function canviTema() {
 				const t = temaTriat();
 				$("codi-tema").textContent = t;
 				// "mantenir icona original" i "torna al vermell" només tenen sentit si el color no és el vermell
 				$("fila-mantenir").hidden = $("tema-original").hidden = t === VERMELL;
 				aplicaTema(t, t !== VERMELL && $("mantenir-icona").checked);
-				marcaCanvis();
 			}
 			$("color-tema").oninput = canviTema;
-			$("tema-original").onclick = () => { $("color-tema").value = VERMELL; canviTema(); };
-			$("mantenir-icona").onchange = canviTema;
+			const desaTema = (fila) => desaOpcio(fila, { theme: temaTriat(), keepIcon: temaTriat() !== VERMELL && $("mantenir-icona").checked });
+			$("color-tema").onchange = () => { canviTema(); desaTema($("fila-tema")); };
+			$("tema-original").onclick = () => { $("color-tema").value = VERMELL; canviTema(); desaTema($("fila-tema")); };
+			$("mantenir-icona").onchange = () => { canviTema(); desaTema($("fila-mantenir")); };
+
+			// "desat" (o l'error) a la línia de l'opció
+			function diuDesat(fila, falla) {
+				fila.querySelector(".desat")?.remove();
+				const s = el("span", { className: "desat" + (falla ? " falla" : "") }, falla || "✓ desat");
+				const control = fila.querySelector('input[role="switch"], .segments, .tria-color');
+				if (falla) fila.append(s); else control.before(s);
+				$("diu-desat").textContent = "";
+				setTimeout(() => { $("diu-desat").textContent = falla || "desat"; }, 50);
+				setTimeout(() => s.remove(), falla ? 8000 : 2500);
+			}
+			// desa una opció al compte. D'una en una i en ordre, encara que se'n toquin unes quantes de pressa; si no es pot, es
+			// torna a posar com era
+			let opcionsPendents = 0, cuaOpcions = Promise.resolve();
+			function desaOpcio(fila, camps) {
+				opcionsPendents++;
+				return cuaOpcions = cuaOpcions.then(async () => {
+					let c = null, falla = "";
+					try { c = await api("api/account/settings", camps); }
+					catch (err) { falla = "no s'ha desat: " + err.message; }
+					opcionsPendents--;
+					if (c) {
+						if (amics) amics.drawingPopup = c.drawingPopup;
+						recordaTema(c.theme, c.keepIcon);
+						recordaGrafiques(c.hiddenCharts);
+						opcionsDesades = c;
+						await ForaLinia.desa("api/account/settings", { de: soc.id, dades: c });
+					} else if (!opcionsPendents && opcionsDesades) posaOpcions(opcionsDesades);
+					diuDesat(fila, falla);
+				}).catch(() => {});
+			}
 			const hiHaCanvis = () => !!desat && (fotoNova !== undefined || JSON.stringify(estatConfig()) !== JSON.stringify(desat.estat));
 			function marcaCanvis() { $("barra-desa").hidden = !hiHaCanvis(); }
 			addEventListener("beforeunload", (e) => { if (apartat === "configuracio" && hiHaCanvis()) e.preventDefault(); });
@@ -5115,43 +5168,105 @@
 				} catch (err) { error("No s'ha pogut llegir aquesta imatge."); }
 			};
 
+			const INFO = svg('<circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v4M8 4.6v.6"/>');
 			$("tria-grafiques").replaceChildren(...GRAFIQUES.map(([id, nom, dibuix]) => {
-				const b = el("input", { type: "checkbox", onchange: marcaCanvis });
+				const b = el("input", { type: "checkbox", id: "grafica-" + id });
+				b.setAttribute("role", "switch");
 				b.dataset.grafica = id;
-				const l = el("label", { innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' + dibuix + "</svg>" });
-				l.prepend(b);
-				l.append(nom);
-				return el("p", {}, l);
+				const text = el("label", { className: "text-op", htmlFor: b.id }, nom);
+				const fila = el("div", { className: "op", innerHTML: '<svg class="icona-op" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' + dibuix + "</svg>" });
+				const info = icona(INFO, "com és: " + nom, () => mostraGrafica(id));
+				info.classList.add("info");
+				fila.append(text, info, b);
+				b.onchange = () => desaOpcio(fila, { hiddenCharts: [...document.querySelectorAll("#tria-grafiques input")].filter((x) => !x.checked).map((x) => x.dataset.grafica) });
+				return fila;
 			}));
+			// com és cada gràfica: un exemple inventat, amb els colors del tema d'ara, i què diu
+			const EXEMPLES = {
+				temps: ["cada barra és un dia (o una hora, o un mes) i fa el temps que has escalfat, repartit per etiquetes. la ratlleta marca fins on vas arribar el període anterior.", (T) => {
+					const d = [[30, 14, 0], [18, 0, 12], [42, 16, 8], [0, 0, 0], [24, 22, 0], [12, 0, 0], [20, 10, 14]], abans = [30, 40, 38, 16, 34, 0, 26];
+					return ["dl", "dt", "dc", "dj", "dv", "ds", "dg"].map((n, i) => {
+						const x = 14 + i * 34; let y = 90;
+						return d[i].map((h, k) => h ? `<rect x="${x}" y="${y -= h}" width="22" height="${h}" fill="${T[k]}"/>` : "").join("") + (abans[i] ? `<path d="M${x - 3} ${90 - abans[i]}h28" stroke="${COLOR_ANTERIOR}" stroke-width="2"/>` : "") + `<text x="${x + 11}" y="104" text-anchor="middle">${n}</text>`;
+					}).join("") + `<path d="M8 90.5h238" stroke="${COLOR_GRAELLA}"/>`;
+				}],
+				plats: ["quin plat has escalfat més estona: natxos, tomàquet, crispetes o els de temporada.", (T) => formatgetExemple(T, [["natxos", 0.5], ["tomàquet", 0.3], ["crispetes", 0.2]])],
+				etiquetes: ["en què se te'n va el temps: una porció per etiqueta.", (T) => formatgetExemple(T, [["estudiar", 0.45], ["llegir", 0.35], ["projecte", 0.2]])],
+				calendari: ["un quadret per dia de l'any: com més intens, més estona has escalfat aquell dia. així es veu si hi ets constant.", () => {
+					let r = "";
+					for (let s = 0; s < 19; s++) for (let d = 0; d < 7; d++) { const n = (s * 37 + d * 61 + s * d * 13) % 11; r += `<rect x="${6 + s * 13}" y="${8 + d * 13}" width="11" height="11" fill="${CALOR[n < 5 ? 0 : 1 + n % 4]}"/>`; }
+					return r;
+				}],
+			};
+			function formatgetExemple(T, parts) {
+				let a = -Math.PI / 2, r = "";
+				const p = (x) => (58 + 46 * Math.cos(x)).toFixed(1) + " " + (55 + 46 * Math.sin(x)).toFixed(1);
+				parts.forEach(([nom, f], i) => {
+					const b = a + f * 2 * Math.PI;
+					r += `<path d="M58 55L${p(a)}A46 46 0 ${f > 0.5 ? 1 : 0} 1 ${p(b)}z" fill="${T[i]}" stroke="${COLOR_FONS}" stroke-width="1.5"/><rect x="128" y="${30 + i * 20}" width="10" height="10" fill="${T[i]}"/><text x="145" y="${39 + i * 20}">${nom}, ${Math.round(f * 100)} %</text>`;
+					a = b;
+				});
+				return r;
+			}
+			function mostraGrafica(id) {
+				const [text, dibuixa] = EXEMPLES[id];
+				$("titol-info").textContent = GRAFIQUES.find((g) => g[0] === id)[1];
+				$("text-info").textContent = text;
+				$("mostra-grafica").innerHTML = '<svg viewBox="0 0 254 110">' + dibuixa([COLOR_ACTUAL, barreja(COLOR_ACTUAL, COLOR_FONS, 0.45), barreja(COLOR_ACTUAL, COLOR_FONS, 0.75)]) + "</svg>";
+				$("info-grafica").showModal();
+			}
+			$("info-grafica").onclick = (e) => { if (e.target === $("info-grafica")) $("info-grafica").close(); };
+
 			$("nom-config").oninput = marcaCanvis;
 			$("usuari-config").addEventListener("input", marcaCanvis);
 			$("correu-config").oninput = marcaCanvis;
-			for (const [id] of COMPARTITS) $(id).onchange = marcaCanvis;
-			$("notificacions").onchange = marcaCanvis;
-			$("pantalla-encesa").onchange = marcaCanvis;
-			$("dibuixets-linia").onchange = $("dibuixets-popup").onchange = marcaCanvis;
+			for (const [id, camp] of COMPARTITS) $(id).onchange = () => desaOpcio($(id).closest(".op"), { [camp]: $(id).checked });
+			$("dibuixets-linia").onchange = $("dibuixets-popup").onchange = () => desaOpcio($("fila-dibuixets"), { drawingPopup: $("dibuixets-popup").checked });
+			// les d'aquest dispositiu
+			$("pantalla-encesa").onchange = () => {
+				if ($("pantalla-encesa").checked) localStorage.setItem("pantalla-encesa", "1"); else localStorage.removeItem("pantalla-encesa");
+				aplicaPantalla();
+				diuDesat($("pantalla-encesa").closest(".op"));
+			};
 			// en encendre'l, se sent el ding (i la icona canvia de seguida)
 			$("so").onchange = () => {
-				$("icona-so").innerHTML = $("so").checked ? SO_ENCES : SO_APAGAT;
-				if ($("so").checked) { SONS.ding.currentTime = 0; SONS.ding.play().catch(() => {}); }
-				marcaCanvis();
+				const si = $("so").checked;
+				$("icona-so").innerHTML = si ? SO_ENCES : SO_APAGAT;
+				if (si) { localStorage.removeItem("so"); SONS.ding.currentTime = 0; SONS.ding.play().catch(() => {}); } else localStorage.setItem("so", "0");
+				if (APP) enviaGuio();
+				diuDesat($("so").closest(".op"));
+			};
+			// les notificacions: cal el permís del navegador (o del mòbil)
+			$("notificacions").onchange = async () => {
+				const si = $("notificacions").checked, fila = $("notificacions").closest(".op");
+				let falla = "";
+				if (APP) {
+					if (si) localStorage.removeItem("notificacions"); else localStorage.setItem("notificacions", "0");
+					if (si && !permisosApp.notificacions) { enviaApp({ tipus: "demana", que: "notificacions" }); falla = "cal permetre les notificacions al mòbil."; }
+				} else if (!si) localStorage.removeItem("notificacions");
+				else {
+					const permis = await Notification.requestPermission();
+					if (permis === "granted") localStorage.setItem("notificacions", "1");
+					else falla = permis === "denied" ? "el navegador té les notificacions bloquejades per a aquesta web. les pots permetre a la configuració del navegador." : "cal permetre les notificacions.";
+				}
+				$("notificacions").checked = notificacionsActives();
+				diuDesat(fila, falla);
+				pintaAjustosApp();
+				// sense esperar: el service worker pot trigar a estar a punt
+				enviaNotificacio(false).catch(() => {});
 			};
 
 			$("desa-config").onclick = async () => {
-				error();
+				const diu = (text, falla) => { $("estat-perfil").textContent = text; $("estat-perfil").classList.toggle("falla", !!falla); };
+				diu("");
 				const ara = estatConfig();
-				if (!ara.nom) return error("Cal un nom.");
+				if (!ara.nom) return diu("cal un nom.", true);
 				const correuNou = ara.correu !== desat.estat.correu ? ara.correu : null;
-				if (correuNou !== null && !$("correu-config").checkValidity()) return error("El correu no és vàlid.");
+				if (correuNou !== null && !$("correu-config").checkValidity()) return diu("el correu no és vàlid.", true);
 				const botoDesa = $("desa-config");
 				botoDesa.disabled = true;
 				try {
-					// nom i què es comparteix
-					const c = await api("api/account/settings", { name: ara.nom, ...(ara.usuari !== desat.estat.usuari ? { username: ara.usuari } : {}), ...Object.fromEntries(COMPARTITS.map(([, camp]) => [camp, ara[camp]])),
-						theme: ara.tema, keepIcon: ara.tema !== VERMELL && ara.mantenir, hiddenCharts: ara.grafiques, drawingPopup: ara.popup });
-					if (amics) amics.drawingPopup = c.drawingPopup;
-					recordaTema(c.theme, c.keepIcon);
-					recordaGrafiques(c.hiddenCharts);
+					const c = await api("api/account/settings", { name: ara.nom, ...(ara.usuari !== desat.estat.usuari ? { username: ara.usuari } : {}) });
 					// la foto
 					if (fotoNova === null) {
 						const r = await fetch("api/account/avatar", { method: "DELETE", credentials: "same-origin" });
@@ -5166,42 +5281,28 @@
 					}
 					fotoNova = undefined;
 					mostraFotoMeva(c.avatar);
-					// les notificacions (d'aquest dispositiu): cal el permís del navegador
-					let errNotif = null;
-					if (APP) {
-						if (ara.notificacions) localStorage.removeItem("notificacions"); else localStorage.setItem("notificacions", "0");
-						if (ara.notificacions && !permisosApp.notificacions) enviaApp({ tipus: "demana", que: "notificacions" });
-					}
-					else if (ara.notificacions && !notificacionsActives()) {
-						const permis = await Notification.requestPermission();
-						if (permis === "granted") localStorage.setItem("notificacions", "1");
-						else {
-							$("notificacions").checked = false;
-							errNotif = permis === "denied" ? "El navegador té les notificacions bloquejades per a aquesta web. Les pots permetre a la configuració del navegador." : "Cal permetre les notificacions.";
-						}
-					} else if (!ara.notificacions) localStorage.removeItem("notificacions");
-					// el so (d'aquest dispositiu)
-					if (ara.so) localStorage.removeItem("so"); else localStorage.setItem("so", "0");
-					// la pantalla sempre encesa (d'aquest dispositiu)
-					if (ara.pantalla) localStorage.setItem("pantalla-encesa", "1"); else localStorage.removeItem("pantalla-encesa");
-					aplicaPantalla();
-					// sense esperar: si el service worker no arriba a estar a punt, no ha d'aturar el desar
-					enviaNotificacio(false).catch(() => {});
 					// el correu nou: l'enllaç hi va, i no canvia fins que s'hi clica (fins llavors, es queda el d'ara)
 					if (correuNou) await api("api/auth/change-email", { newEmail: correuNou, callbackURL: location.pathname + "?correu=canviat" });
-					posaDesat(c);
+					posaPerfil(c);
 					await ForaLinia.desa("api/account/settings", { de: soc.id, dades: c });
-					if (errNotif) error(errNotif);
-					else avis(correuNou ? "T'hem enviat un enllaç a " + correuNou + " per confirmar-lo. Fins llavors, el correu és el d'ara." : "desat.");
-				} catch (err) { error(err.message); }
+					diu(correuNou ? "✓ desat. t'hem enviat un enllaç a " + correuNou + " per confirmar-lo; fins llavors, el correu és el d'ara." : "✓ desat");
+					if (!correuNou) setTimeout(() => { if ($("estat-perfil").textContent === "✓ desat") diu(""); }, 4000);
+				} catch (err) { diu(err.message, true); }
 				finally { botoDesa.disabled = false; marcaCanvis(); }
 			};
 
-			// el que hi ha al servidor passa a ser l'estat desat i es mostra
-			function posaDesat(c) {
+			// el que hi ha al servidor passa a ser el que es mostra
+			function posaPerfil(c) {
 				$("nom-config").value = c.name;
 				$("usuari-config").value = c.username || "";
 				$("correu-config").value = c.email;
+				desat = { avatar: c.avatar, estat: estatConfig() };
+				pintaFotoConfig();
+				marcaCanvis();
+			}
+			let opcionsDesades = null;
+			function posaOpcions(c) {
+				opcionsDesades = c;
 				for (const [id, camp] of COMPARTITS) $(id).checked = c[camp];
 				$("color-tema").value = c.theme;
 				$("codi-tema").textContent = c.theme;
@@ -5217,9 +5318,11 @@
 				for (const b of document.querySelectorAll("#tria-grafiques input")) b.checked = !c.hiddenCharts.includes(b.dataset.grafica);
 				recordaRangs(c.heatRanges);
 				recordaGrafiques(c.hiddenCharts);
-				desat = { avatar: c.avatar, estat: estatConfig() };
-				pintaFotoConfig();
-				marcaCanvis();
+			}
+			// (sense trepitjar el que s'està escrivint ni el que s'està desant)
+			function posaDesat(c) {
+				if (!hiHaCanvis()) posaPerfil(c);
+				if (!opcionsPendents && document.activeElement !== $("color-tema")) posaOpcions(c);
 			}
 
 			async function carregaConfiguracio() {
@@ -5234,7 +5337,7 @@
 				if (!desat) { const c = await ForaLinia.llegeix("api/account/settings"); if (c && c.de === soc.id && !desat) posaDesat(c.dades); }
 				alGat();
 				const abans = JSON.stringify(desat), c = await api("api/account/settings");
-				if (!hiHaCanvis()) posaDesat(c);
+				posaDesat(c);
 				if (JSON.stringify(desat) !== abans) alGat();
 			}
 
