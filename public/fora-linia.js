@@ -57,8 +57,9 @@ const ForaLinia = (() => {
 			const clau = clauDe(e);
 			if (p) for (const d of e.fets) if (d.descans && d.clau === clau && d.endedAt > ara) d.endedAt = ara;
 			if (r) {
-				const fi = (r.pausedAt ?? ara) - r.pausedMs;
-				if (fi - r.startedAt >= MIN_MS) e.fets.push({ clau, id: r.id, label: a.label === undefined ? r.label : net(a.label), food: r.food, startedAt: r.startedAt, endedAt: fi, sessio: !!p });
+				// (un plat que s'havia aturat i continua: el temps que ja tenia és a la seva sessió)
+				const fi = (r.pausedAt ?? ara) - r.pausedMs - (r.previMs || 0), solta = !p && r.sessioId;
+				if (fi - r.startedAt >= MIN_MS) e.fets.push({ clau: solta ? "s" + r.sessioId : clau, solta: !!solta, segueix: r.previMs ? 1 : 0, id: r.id, label: a.label === undefined ? r.label : net(a.label), food: r.food, startedAt: r.startedAt, endedAt: fi, sessio: !!p || !!solta });
 			}
 			e.running = e.pomodoro = null;
 		}
@@ -66,7 +67,7 @@ const ForaLinia = (() => {
 		else if (a.tipus === "resume") { if (r && r.pausedAt) { r.pausedMs += Math.max(0, ara - r.pausedAt); r.pausedAt = null; } }
 		else if (a.tipus === "label") { if (r) r.label = net(a.label); if (p) p.label = net(a.label); }
 		else if (a.tipus === "break" && p && r && r.overMs != null && p.done + 1 < p.blocks) {
-			e.fets.push({ clau: clauDe(e), id: r.id, label: r.label, food: r.food, startedAt: r.startedAt, endedAt: (r.pausedAt ?? ara) - r.pausedMs, sessio: true });
+			e.fets.push({ clau: clauDe(e), id: r.id, label: r.label, food: r.food, startedAt: r.startedAt, endedAt: (r.pausedAt ?? ara) - r.pausedMs - (r.previMs || 0), segueix: r.previMs ? 1 : 0, sessio: true });
 			e.running = null;
 			p.done++;
 			p.label = r.label;
@@ -94,10 +95,11 @@ const ForaLinia = (() => {
 			if (!f.descans) llista.push({ id: f.id, sessioId: !f.sessio ? null : f.clau[0] === "s" ? Number(f.clau.slice(1)) : f.clau, label: f.label, food: f.food, startedAt: f.startedAt, endedAt: f.endedAt });
 			if (!f.descans && !f.sessio) { recent.push({ id: f.id, sessio: 0, label: f.label, food: f.food, startedAt: f.startedAt, endedAt: f.endedAt, ms: f.endedAt - f.startedAt, comment: "", rating: null, pendent: true }); total++; totalMs += f.endedAt - f.startedAt; continue; }
 			let s = sessions.get(f.clau) || recent.find((t) => t.sessio && "s" + t.id === f.clau);
-			if (!s) { if (f.descans) continue; s = { id: f.clau, sessio: 1, label: f.label, food: f.food, startedAt: f.startedAt, endedAt: f.endedAt, ms: 0, comment: "", rating: null, fil: [], blocks: null }; recent.push(s); total++; }
+			if (!s) { if (f.descans) continue; s = { id: f.clau, sessio: 1, label: f.label, food: f.food, startedAt: f.startedAt, endedAt: f.endedAt, ms: 0, comment: "", rating: null, fil: [], blocks: f.solta ? 0 : null }; recent.push(s); total++; }
 			sessions.set(f.clau, s);
 			s.pendent = true;
-			s.fil.push({ id: f.id, tipus: f.descans ? "descans" : "bloc", startedAt: f.startedAt, endedAt: Math.min(f.endedAt, Math.max(ara, f.startedAt)) });
+			s.fil.push({ id: f.id, tipus: f.descans ? "descans" : "bloc", startedAt: f.startedAt, endedAt: Math.min(f.endedAt, Math.max(ara, f.startedAt)), segueix: f.segueix || 0 });
+			if (f.solta) s.startedAt = f.startedAt;
 			if (!f.descans) { s.endedAt = f.endedAt; s.label = f.label; s.ms += f.endedAt - f.startedAt; totalMs += f.endedAt - f.startedAt; }
 		}
 		for (const t of recent) if (!last || t.startedAt >= last.startedAt) last = t;
@@ -116,15 +118,19 @@ const ForaLinia = (() => {
 				if (es(last)) last = recent.reduce((x, t) => !x || t.startedAt > x.startedAt ? t : x, null);
 				continue;
 			}
-			// (d'una sessió, l'etiqueta i el temps dels blocs que s'han tocat)
-			const { blocks = [], ...cos } = a.cos;
-			const fiDe = (x) => { const b = blocks.find((y) => y.id === x.id); if (b) x.endedAt = x.startedAt + b.ms; };
+			// (d'una sessió, l'etiqueta i l'inici i el temps dels blocs i descansos que s'han tocat)
+			const { blocks = [], descansos = [], ...cos } = a.cos;
+			const fiDe = (x) => {
+				const b = (x.tipus === "descans" ? descansos : blocks).find((y) => y.id === x.id);
+				if (b) { const ms = b.ms ?? x.endedAt - x.startedAt; x.startedAt = b.startedAt ?? x.startedAt; x.endedAt = x.startedAt + ms; }
+			};
 			for (const t of new Set([...recent, last])) if (es(t)) {
 				const abans = tempsDe(t);
 				Object.assign(t, cos);
 				if (m[3] !== "edit") continue;
 				const blocs = t.sessio ? t.fil.filter((f) => f.tipus === "bloc") : [];
-				blocs.forEach(fiDe);
+				if (t.sessio) t.fil.forEach(fiDe);
+				if (blocs.length) { t.startedAt = Math[t.blocks === 0 ? "max" : "min"](...blocs.map((f) => f.startedAt)); t.endedAt = Math.max(...blocs.map((f) => f.endedAt)); }
 				t.ms = t.sessio ? blocs.reduce((s, f) => s + f.endedAt - f.startedAt, 0) : t.endedAt - t.startedAt;
 				totalMs += t.ms - abans;
 			}

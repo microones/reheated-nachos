@@ -17,7 +17,7 @@
 //   llavors sí que ho era. Es desa com el plat de sempre que compta igual (i es diu: `canviat`), i no es perd el temps.
 import { db } from "./auth";
 import { disponible, platSubstitut, FOODS } from "./menjars";
-import { advance, activeSession, planOf, takeBreak, tidySessions } from "./pomodoro";
+import { advance, planOf, takeBreak, tidySessions } from "./pomodoro";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS accio (
@@ -36,7 +36,7 @@ export type Operacions = {
   stop: (userId: string, label: string | undefined, now: number) => Resposta;
   pause: (userId: string, resume: boolean, now: number) => Resposta;
   label: (userId: string, label: unknown) => Resposta;
-  item: (userId: string, path: string, body: Cos) => Resposta | null;
+  item: (userId: string, path: string, body: Cos, now?: number) => Resposta | null;
 };
 
 const MAX_ACTIONS = 1000;
@@ -50,7 +50,7 @@ type Fila = Record<string, string | number | null>;
 const q = {
   seen: db.query<{ clau: string | null }, [string, string]>("SELECT clau FROM accio WHERE userId = ? AND uid = ?"),
   save: db.query<null, [string, string, string | null, number]>("INSERT INTO accio (userId, uid, clau, at) VALUES (?, ?, ?, ?)"),
-  running: db.query<{ id: number; startedAt: number; pausedAt: number | null; pausedMs: number; targetMs: number | null; overMs: number | null }, [string]>("SELECT id, startedAt, pausedAt, pausedMs, targetMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+  running: db.query<{ id: number; startedAt: number; pausedAt: number | null; pausedMs: number; previMs: number; targetMs: number | null; overMs: number | null }, [string]>("SELECT id, startedAt, pausedAt, pausedMs, previMs, targetMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   breakUntil: db.query<{ id: number }, [number, number]>("SELECT id FROM descans WHERE sessioId = ? AND endedAt = ?"),
   remove: db.query<null, [number]>("DELETE FROM timer WHERE id = ?"),
   backToBreak: db.query<null, [number, string]>("UPDATE pomodoro SET breakEndsAt = ? WHERE userId = ?"),
@@ -59,8 +59,8 @@ const q = {
 
 // el plat que hi ha en marxa (o al descans), o null
 export function clauActiva(userId: string): string | null {
-  const s = activeSession(userId);
-  if (s !== null) return "s" + s;
+  const s = planOf(userId)?.sessioId;
+  if (s) return "s" + s;
   const r = q.running.get(userId);
   return r ? "t" + r.id : null;
 }
@@ -79,7 +79,7 @@ function rewind(userId: string, clau: string, at: number) {
     q.backToBreak.run(r.startedAt, userId);
   }
   // el bloc o les crispetes encara no havien arribat al seu temps
-  else if (r.overMs !== null && llargada !== null && at < r.startedAt + r.pausedMs + llargada) q.notOver.run(r.id);
+  else if (r.overMs !== null && llargada !== null && at < r.startedAt + r.pausedMs - r.previMs + llargada) q.notOver.run(r.id);
 }
 
 // ---- un plat en marxa d'un altre dispositiu s'aparta mentre es repeteixen les accions, i després torna on era ----
@@ -91,7 +91,8 @@ function park(userId: string): () => void {
   const one = (sql: string, v: string | number) => db.query<Fila, [string | number]>(sql).get(v);
   const plan = one("SELECT * FROM pomodoro WHERE userId = ?", userId);
   const timer = one("SELECT * FROM timer WHERE userId = ? AND endedAt IS NULL", userId);
-  const session = plan ? one("SELECT * FROM sessio WHERE id = ?", plan.sessioId!) : null;
+  const sessioId = plan?.sessioId ?? timer?.sessioId;
+  const session = sessioId ? one("SELECT * FROM sessio WHERE id = ?", sessioId) : null;
   db.query("DELETE FROM pomodoro WHERE userId = ?").run(userId);
   db.query("DELETE FROM timer WHERE userId = ? AND endedAt IS NULL").run(userId);
   return () => {
@@ -140,7 +141,7 @@ export function sincronitza(userId: string, body: Cos, ops: Operacions, now = Da
           const c = q.seen.get(userId, uid)?.clau;
           return c ? `/api/${c[0] === "s" ? "sessions" : "timers"}/${c.slice(1)}/` : "/";
         });
-        r = ops.item(userId, own, (a.cos && typeof a.cos === "object" ? a.cos : {}) as Cos) ?? { status: 404, data: { error: "No trobat" } };
+        r = ops.item(userId, own, (a.cos && typeof a.cos === "object" ? a.cos : {}) as Cos, now) ?? { status: 404, data: { error: "No trobat" } };
       } else if (real < now - MAX_AGE) {
         r = { status: 400, data: { error: "Fa massa temps d'aquest canvi" } };
       } else {

@@ -62,6 +62,14 @@ for (const [id, menjars] of [[anna.id, ["raim"]], [carla.id, ["raim", "monster"]
   for (const m of [120, 150]) db.query("INSERT INTO timer (userId, label, startedAt, endedAt, food, sessioId) VALUES (?, 'llegir', ?, ?, ?, ?)").run(id, inici + m * MINUT, inici + (m + 25) * MINUT, menjar, sessio);
   db.query("INSERT INTO descans (sessioId, startedAt, endedAt) VALUES (?, ?, ?)").run(sessio, inici + 145 * MINUT, inici + 150 * MINUT);
 }
+// un plat que l'anna va aturar i va continuar l'endemà: dues sessions
+if (!db.query("SELECT 1 FROM sessio WHERE userId = ? AND blocks = 0").get(anna.id)) {
+  const { id: sessio } = db.query<{ id: number }, [string]>("INSERT INTO sessio (userId, food, label, blocks, blockMs, breakMs) VALUES (?, 'natxos', 'projecte', 0, 0, 0) RETURNING id").get(anna.id)!;
+  for (const [hores, minuts, previ] of [[25, 20, 0], [2, 35, 20]] as const) {
+    const inici = Date.now() - hores * 60 * MINUT;
+    db.query("INSERT INTO timer (userId, label, startedAt, endedAt, food, sessioId, previMs) VALUES (?, 'projecte', ?, ?, 'natxos', ?, ?)").run(anna.id, inici, inici + minuts * MINUT, sessio, previ * MINUT);
+  }
+}
 // comentaris als darrers plats: llarg, de diverses línies, curt, amb markdown i cap
 const COMENTARIS = ["He acabat el capítol de termodinàmica i he fet tots els exercicis del final, menys els dos darrers, que els deixo per demà al matí amb més calma.",
   "Primera línia curta\n\nI aquí continua el comentari.", "Molt bé!", "## **Resum** del [projecte](https://exemple.cat)\n- [x] disseny\n- [ ] proves"];

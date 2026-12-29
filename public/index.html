@@ -136,10 +136,11 @@
 			.tira-blocs img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.35; }
 			.tira-blocs img + img { opacity: 1; clip-path: inset(calc((1 - var(--ple)) * 100%) 0 0 0); }
 			/* sota el rellotge: continuar les crispetes que s'acaben d'acabar, o passar al descans quan el bloc ja ha passat del seu temps */
-			#accio-bloc { margin: 0 0 0.8em; }
-			#accio-bloc[hidden] { display: none; }
-			#accio-bloc button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; font-variant-numeric: tabular-nums; }
-			#accio-bloc svg { width: 14px; height: 14px; flex: none; }
+			:is(#accio-bloc, #accio-repren) { margin: 0 0 0.8em; }
+			:is(#accio-bloc, #accio-repren)[hidden] { display: none; }
+			:is(#accio-bloc, #accio-repren) button { display: inline-flex; align-items: center; justify-content: center; gap: 0.5em; font-variant-numeric: tabular-nums; }
+			:is(#accio-bloc, #accio-repren) svg { width: 14px; height: 14px; flex: none; }
+			#accio-repren svg { width: 18px; height: 18px; }
 			#accio-bloc #boto-descans svg { width: 18px; height: 18px; }
 			/* les caixetes dels apartats: com el botó del selector de plats, però són enllaços */
 			.caixa { border: 1px solid var(--text); color: inherit; text-decoration: none; text-align: left; margin: 0.5em 0; }
@@ -159,18 +160,27 @@
 			#recents, #recents tbody { display: block; }
 			#recents[hidden] { display: none; }
 			#recents { margin: 0; text-align: left; }
-			#recents tr.plat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "plat etiqueta temps" "plat extracte extracte" "plat data accions"; align-items: center; column-gap: 0.6em; padding: 0.3em 0.2em; cursor: pointer; }
+			#recents tr.plat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "plat etiqueta temps" "plat data accions" "plat extracte extracte"; align-items: center; column-gap: 0.6em; padding: 0.3em 0.2em; cursor: pointer; }
 			#recents tr.plat:hover { background: var(--gris-fons); }
 			#recents tr + tr { border-top: 1px solid var(--gris-clar); }
 			#recents tr.fila-comentari { border-top: 0; }
 			#recents td { padding: 0; border: 0; }
 			#recents td.plat { grid-area: plat; width: auto; }
-			#recents td.etiqueta { grid-area: etiqueta; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+			#recents td.etiqueta { grid-area: etiqueta; min-width: 0; }
+			/* (una etiqueta llarga es talla, però quantes sessions té, no) */
+			#recents tr.plat td.etiqueta { display: flex; align-items: baseline; gap: 0.4em; white-space: nowrap; }
+			#recents tr.plat:not(.oberta) .nom-etiqueta { overflow: hidden; text-overflow: ellipsis; }
 			#recents td.temps { grid-area: temps; }
-			#recents td.data { grid-area: data; color: var(--gris); }
+			#recents td.data { grid-area: data; color: var(--gris); font-size: 0.85em; }
+			/* quan es va escalfar: plegat, "ahir 17:20"; obert, la data sencera */
+			td.data .quan, #recents tr.plat:not(.oberta) td.data :is(.llarg, .curt) { display: none; }
+			#recents tr.plat:not(.oberta) td.data .quan { display: inline; }
+			/* plegat, tot en una línia */
+			#recents tr.plat:not(.oberta, .a-esborrar) { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "plat etiqueta data temps" "plat extracte extracte extracte"; }
+			#recents td.data { white-space: nowrap; }
 			#recents td.accions { grid-area: accions; width: auto; }
-			#recents tr.plat:not(.oberta, .a-esborrar) :is(td.data, td.accions) { display: none; }
-			#recents tr.oberta td.etiqueta { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+			#recents tr.plat:not(.oberta, .a-esborrar) td.accions { display: none; }
+			#recents tr.plat.oberta .nom-etiqueta { white-space: normal; overflow-wrap: anywhere; }
 			button.obre-plat { display: none; }
 			#recents button.obre-plat { display: inline-block; border: 0; background: none; padding: 0 0.2em 0 0.5em; color: var(--gris); }
 			#recents button.obre-plat span { display: inline-block; transition: transform 0.15s; }
@@ -239,25 +249,34 @@
 			/* el dibuix del plat a la llista; a la caixa del darrer plat ja hi és en gran */
 			td.plat { width: 1%; padding-right: 0.2em; line-height: 0; }
 			td.plat img { width: 28px; height: 28px; display: block; }
-			#darrer-plat td.plat, #recents tr.edicio td.plat, :is(#darrer-plat, #recents) .fil-boto { display: none; }
+			#darrer-plat td.plat, #recents tr.edicio td.plat { display: none; }
 			/* el fil d'una sessió de pomodoro: el botó per desplegar-lo i, a sota, els blocs i els descansos */
 			button.fil-boto { background: none; border: 0; padding: 0 0.2em; font: inherit; font-size: 0.85em; color: var(--gris); cursor: pointer; white-space: nowrap; }
+			#darrer-plat .fil-boto { font-size: 0.75em; font-weight: normal; }
 			button.fil-boto:hover { color: var(--text); }
 			button.fil-boto .gir { display: inline-block; transition: transform 0.15s; }
 			button.fil-boto[aria-expanded="true"] .gir { transform: rotate(90deg); }
 			#taula tr.pas td { border-top: 0; color: var(--gris-fosc); font-size: 0.9em; padding-top: 0.15em; padding-bottom: 0.15em; }
 			#taula tr.pas.descans td { color: var(--gris); }
-			/* en editar una sessió, el temps de cada bloc */
-			.temps-bloc { display: flex; align-items: center; justify-content: flex-end; gap: 0.5em; font-size: 0.9em; font-weight: normal; color: var(--gris); white-space: nowrap; }
-			.temps-bloc + .temps-bloc { margin-top: 0.3em; }
-			:is(#darrer-plat, #recents) .temps-bloc { justify-content: flex-start; }
-			:is(#darrer-plat, #recents) tr.edicio .temps-bloc input { width: 5.5em; }
+			/* en editar una sessió, una fila per bloc i descans: el nom, l'inici i el temps */
+			.edita-pas { display: grid; grid-template-columns: minmax(6em, 1fr) auto 5.5em; align-items: center; gap: 0.2em 0.5em; margin-top: 0.4em; font-size: 0.9em; font-weight: normal; }
+			.edita-pas.descans { color: var(--gris); }
+			tr.edicio.de-sessio .edita-pas input { width: 100%; min-width: 0; box-sizing: border-box; }
 			/* una línia que baixa des del dibuix del plat i lliga els blocs, com un fil */
 			#taula td.fil-linia, #taula tr.fil-obert td.plat { position: relative; }
 			#taula tr.fil-obert td.plat::after { content: ""; position: absolute; left: 14px; top: calc(50% + 14px); bottom: 0; border-left: 1px solid var(--gris-mig); }
 			#taula td.fil-linia::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; border-left: 1px solid var(--gris-mig); }
 			#taula tr.darrer-pas td.fil-linia::before { bottom: 50%; }
 			#taula td.fil-linia::after { content: ""; position: absolute; left: 14px; top: 50%; width: 8px; border-top: 1px solid var(--gris-mig); }
+			tr.pas[hidden] { display: none !important; }
+			/* el fil, a la pàgina principal: una línia per sessió, sota el plat */
+			:is(#darrer-plat, #recents) tr.pas { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "data etiqueta temps"; align-items: baseline; column-gap: 0.8em; padding: 0.1em 0 0.1em 0.7em; border: 0; }
+			:is(#darrer-plat, #recents) tr.pas td { border: 0; font-size: 0.85em; font-weight: normal; color: var(--gris-fosc); }
+			:is(#darrer-plat, #recents) tr.pas.descans td { color: var(--gris); }
+			:is(#darrer-plat, #recents) tr.pas :is(td.plat, td.accions) { display: none; }
+			#recents tr.pas { margin-left: calc(28px + 0.3em); padding-right: 1.6em; }
+			#recents tr.pas.darrer-pas { padding-bottom: 0.4em; }
+			:is(#darrer-plat, #recents) tr.pas { border-left: 1px solid var(--gris-mig); }
 			.darrer-cos { display: flex; gap: 0.9em; align-items: center; }
 			.darrer-cos > img { width: 64px; height: 64px; flex: none; }
 			.darrer-cos > table { flex: 1; min-width: 0; }
@@ -278,6 +297,7 @@
 			:is(#darrer-plat, #recents) td.extracte { grid-area: extracte; display: block; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--gris); font-size: 0.85em; }
 			/* en editar, cada camp a la seva fila: dins la caixa no hi caben de costat */
 			:is(#darrer-plat, #recents) tr.edicio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "etiqueta" "data" "temps" "accions"; row-gap: 0.4em; }
+			:is(#darrer-plat, #recents) tr.edicio.de-sessio { grid-template-areas: "etiqueta" "accions"; }
 			:is(#darrer-plat, #recents) tr.edicio input { width: 100%; box-sizing: border-box; }
 			:is(#darrer-plat, #recents) tr.edicio td.temps, :is(#darrer-plat, #recents) tr.edicio td.accions { text-align: left; font-size: 1em; }
 			:is(#darrer-plat, #recents) tr.fila-comentari, :is(#darrer-plat, #recents) tr.fila-comentari td { display: block; }
@@ -328,6 +348,14 @@
 			#gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran { padding: 1em 0.9em; }
 			:is(#tria-usuari, #gat-popup, #tria-mode, #segur-repren, #info-grafica, #rangs, #dibuixet-gran)::backdrop { background: rgb(0 0 0 / 0.5); }
 			:is(#tria-usuari, #gat-popup, #tria-mode) .gat-tutorial { margin-bottom: 0.4em; padding: 0; }
+			/* continuar un plat: la pregunta i, a sota, el plat */
+			#segur-repren p { margin: 0 0 0.8em; }
+			#plat-repren { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 0.7em; margin: 0 0 1em; padding: 0.5em 0.7em; border: 1px solid var(--text); text-align: left; }
+			#plat-repren > img { width: 40px; height: 40px; grid-row: 1 / 3; }
+			#plat-repren .nom { font-weight: bold; overflow-wrap: anywhere; }
+			#plat-repren .detall { grid-column: 2 / 4; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.6em; color: var(--gris); font-size: 0.85em; }
+			#plat-repren svg { width: 13px; height: 13px; vertical-align: -0.1em; }
+			.botons-repren { display: flex; justify-content: center; gap: 0.6em; }
 			/* els plats de temporada: com es vol comptar el temps */
 			#modes { display: grid; gap: 0.5em; }
 			#modes button { display: flex; align-items: center; gap: 0.7em; width: 100%; padding: 0.5em 0.7em; text-align: left; }
@@ -922,9 +950,11 @@
 				#taula td.accions button.icona { padding: 0.3em 0.35em; }
 				#taula tr.edicio td.data input { width: 100%; }
 				/* una sessió: l'etiqueta i els temps dels blocs, cadascun a la seva fila */
-				#taula tr.edicio.de-sessio { grid-template-areas: "plat data accions" "plat etiqueta etiqueta" "plat temps temps"; row-gap: 0.4em; }
-				#taula tr.edicio.de-sessio td.etiqueta input { width: 100%; box-sizing: border-box; }
-				#taula tr.edicio.de-sessio td.temps { justify-self: start; }
+				#taula tr.edicio.de-sessio { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "plat etiqueta" "plat accions"; row-gap: 0.4em; }
+				#taula tr.edicio.de-sessio td.etiqueta > input { width: 100%; box-sizing: border-box; }
+				/* al mòbil, el nom i el temps a sobre, i l'inici a tot l'ample */
+				.edita-pas { grid-template-columns: minmax(0, 1fr) 5.5em; }
+				.edita-pas input[type="datetime-local"] { grid-area: 2 / 1 / 3 / 3; }
 				#taula tr.fila-comentari, #taula tr.fila-comentari td { display: block; }
 				#taula tr.fila-comentari td { padding: 0 0 0.8em; }
 			}
@@ -946,6 +976,13 @@
 				<img src="gat-actually.png" alt="" width="96" height="96">
 			</div>
 			<button type="button" autofocus>entesos</button>
+		</dialog>
+
+		<!-- abans de continuar un plat que ja s'havia aturat (vegeu reprenPlat) -->
+		<dialog id="segur-repren" aria-labelledby="pregunta-repren">
+			<p id="pregunta-repren">estàs segur que vols seguir escalfant aquest plat?</p>
+			<div id="plat-repren"></div>
+			<div class="botons-repren"><button type="button" id="si-repren" autofocus>sí, continua</button><button type="button" id="no-repren">no</button></div>
 		</dialog>
 
 		<!-- un plat de temporada: com es vol escalfar (vegeu triaMode) -->
@@ -1087,6 +1124,8 @@
 			<p id="accio-bloc" hidden>
 				<button type="button" id="boto-descans"></button>
 			</p>
+			<!-- acabat d'aturar, per si ha estat sense voler -->
+			<p id="accio-repren" hidden><button type="button" id="boto-repren"></button></p>
 			<form id="form-crono">
 				<div class="controls">
 					<!-- al mòbil, play/stop i pausa baixen a una fila pròpia -->
@@ -1641,6 +1680,8 @@
 				return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, "0")).join(":");
 			};
 			const dataLlarga = (ms) => new Date(ms).toLocaleString("ca", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+			// "avui 10:34", "ahir 10:34", "dj. 10:34" (els darrers dies) o "12/12 10:34"
+			const quanEs = (ms) => { const h = horaDibuixet(ms); return h.includes("/") ? data(ms) : h.includes(" ") ? h : "avui " + h; };
 			// temps curt: "45s", "23m", "1h 05m"
 			const curta = (ms) => {
 				const sec = Math.round(ms / 1000);
@@ -1692,6 +1733,7 @@
 				if ($("preferits").open) $("preferits").close();
 				if ($("envia-dibuixet").open) $("envia-dibuixet").close();
 				if ($("gat-popup").open) $("gat-popup").close();
+				if ($("segur-repren").open) $("segur-repren").close();
 				if ($("tria-mode").open) $("tria-mode").close();
 				if ($("rangs").open) $("rangs").close();
 				if ($("dibuixet-gran").open) $("dibuixet-gran").close();
@@ -2688,6 +2730,8 @@
 			const ESTRELLA_PLENA = svg(ESTRELLA_D.replace("<path", '<path fill="currentColor"'));
 			const LLAPIS = svg('<path d="M11 2.5l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.5 4l2.5 2.5"/>');
 			const PLAY = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg>';
+			// un play dins d'un rellotge que torna enrere
+			const REPREN = svg('<path d="M3 5.2A5.8 5.8 0 1 1 2.2 8.6"/><path d="M2.6 1.9v3.5h3.5"/><path d="M6.7 5.9v4.6l3.8-2.3z" fill="currentColor" stroke="none"/>');
 			const PAUSA = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="2" width="3.2" height="10" fill="currentColor"/><rect x="8.3" y="2" width="3.2" height="10" fill="currentColor"/></svg>';
 			const STOP = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" fill="currentColor"/></svg>';
 			const SI = svg('<path d="M2.5 8.5l3.5 3.5 7.5-8"/>');
@@ -2954,10 +2998,55 @@
 			const tdTemps = (ms) => td("temps", el("span", { className: "llarg" }, duracio(ms)), el("span", { className: "curt" }, curta(ms)));
 			const filsOberts = new Set();   // les sessions desplegades (es mantenen en tornar a carregar la llista)
 
+			// ---- continuar un plat que ja s'havia aturat ----
+			// Hi afegeix una sessió més (el plat passa a tenir-ne diverses, com els blocs d'un pomodoro), i el rellotge segueix
+			// on era. Cal connexió, i que no hi hagi res al microones
+			const clauDePlat = (t) => (t.sessio ? "s" : "t") + t.id;
+			const potContinuar = (t) => connexio && !enMarxa && !pomodoro && typeof t.id === "number" && !t.pendent;
+			function preguntaRepren(t) {
+				const m = menjarDe(t.food), d = $("segur-repren");
+				$("plat-repren").replaceChildren(el("img", { src: m.color, alt: m.nom }),
+					el("span", { className: "nom" }, t.label || m.nom), el("strong", {}, duracio(tempsDe(t))),
+					el("span", { className: "detall" }, el("span", {}, dataLlarga(t.startedAt)), ...(t.sessio ? [el("span", {}, quantesSessions(t))] : []),
+						...(t.rating ? [el("span", { innerHTML: t.rating + ESTRELLA_PLENA })] : [])),
+					...extracteRepren(t));
+				$("si-repren").onclick = () => { d.close(); reprenPlat(clauDePlat(t)); };
+				error();
+				d.showModal();
+			}
+			// (la primera línia del comentari, si en té)
+			const extracteRepren = (t) => { const l = primeraLinia(t.comment); return l && l.text ? [el("span", { className: "detall" }, l.text)] : []; };
+			$("no-repren").onclick = () => $("segur-repren").close();
+			$("segur-repren").onclick = (e) => { if (e.target === $("segur-repren")) $("segur-repren").close(); };
+			async function reprenPlat(clau) {
+				error();
+				if (!(await alDia())) return;
+				try { await sincronitza(); await api("api/timers/reopen", { clau }); }
+				catch (err) { error(err.message); }
+				acabatAra = null;
+				await carrega().catch((err) => error(err.message));
+				if (enMarxa || pomodoro) { if (apartat) ves("./"); else $("microones").scrollIntoView({ block: "nearest" }); demanaPermisApp(); }
+			}
+			// just després d'aturar-ne un, a sota del rellotge, per si ha estat sense voler (dos minuts)
+			let acabatAra = null, amagaRepren = null;
+			function ofereixRepren(clau) {
+				acabatAra = clau;
+				clearTimeout(amagaRepren);
+				amagaRepren = setTimeout(() => { acabatAra = null; pintaRepren(); }, 120_000);
+			}
+			// (si era un plat continuat, a la llista hi surt la sessió)
+			let platsVistos = [];
+			const platAcabatAra = () => platsVistos.find((t) => clauDePlat(t) === acabatAra || (t.fil || []).some((p) => "t" + p.id === acabatAra));
+			function pintaRepren() { $("accio-repren").hidden = !acabatAra || !connexio || !!(enMarxa || pomodoro) || !platAcabatAra(); }
+			$("boto-repren").innerHTML = REPREN + "<span>continua escalfant</span>";
+			$("boto-repren").onclick = () => preguntaRepren(platAcabatAra());
+
+			// la fila i, si és una sessió desplegada, els seus passos
+			const filesPlat = (t) => [filaNormal(t), ...(t.sessio && filsOberts.has(t.id) ? filesFil(t) : [])];
 			function filaNormal(t) {
 				const tr = el("tr", { className: "plat" + (t.sessio && filsOberts.has(t.id) ? " fil-obert" : "") });
 				tr.dataset.id = clauPlat(t);
-				const etiqueta = td(t.label ? "etiqueta" : "etiqueta gris", t.label || "—");
+				const etiqueta = td(t.label ? "etiqueta" : "etiqueta gris", el("span", { className: "nom-etiqueta" }, t.label || "—"));
 				if (t.sessio) etiqueta.append(" ", botoFil(t));
 				if (t.pendent && !connexio) etiqueta.append(" ", el("small", {}, "pendent"));
 				// als recents de la principal, la fletxa que l'obre (a la resta de llocs no es veu)
@@ -2967,11 +3056,12 @@
 				temps.append(el("button", { type: "button", className: "obre-plat", title: "detall", ariaLabel: "detall", ariaExpanded: String(obert) }, el("span", {}, "▾")));
 				tr.append(
 					tdPlat(t),
-					td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
+					td("data", el("span", { className: "quan" }, quanEs(t.startedAt)), el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
 					etiqueta,
 					...tdExtracte(t),
 					temps,
 					td("accions",
+						...(potContinuar(t) ? [icona(REPREN, "continua escalfant", () => preguntaRepren(t))] : []),
 						botoValoracio(tr, t),
 						icona(t.comment ? COMENTARI_PLE : COMENTARI, t.comment ? "comentari" : "afegeix un comentari", () => commutaComentari(tr, t)),
 						icona(LLAPIS, "edita", () => tr.replaceWith(filaEdicio(t))),
@@ -2981,29 +3071,42 @@
 			}
 
 			// "▸ 3 blocs": desplega (o plega) els blocs i els descansos de la sessió, sota la seva fila
+			// (un plat que s'ha continuat té sessions; el pomodoro, blocs)
+			function quantesSessions(t) {
+				const solta = t.blocks === 0, n = t.fil.filter((p) => p.tipus === "bloc" && (solta || !p.segueix)).length;
+				return n + (solta ? (n === 1 ? " sessió" : " sessions") : n === 1 ? " bloc" : " blocs");
+			}
 			function botoFil(t) {
-				const blocs = t.fil.filter((p) => p.tipus === "bloc").length;
 				const b = el("button", { type: "button", className: "fil-boto", ariaExpanded: String(filsOberts.has(t.id)) },
-					el("span", { className: "gir" }, "▸"), " " + blocs + (blocs === 1 ? " bloc" : " blocs"));
+					el("span", { className: "gir" }, "▸"), " " + quantesSessions(t));
 				b.onclick = () => {
 					const obert = !filsOberts.has(t.id);
 					if (obert) filsOberts.add(t.id); else filsOberts.delete(t.id);
-					b.ariaExpanded = String(obert);
-					b.closest("tr").classList.toggle("fil-obert", obert);
-					for (const r of document.querySelectorAll(`#llista tr.pas[data-sessio="${t.id}"]`)) r.remove();
-					if (obert) b.closest("tr").after(...filesFil(t));
+					// (el plat pot sortir a la pàgina principal i a la llista)
+					for (const r of document.querySelectorAll(`tr.pas[data-sessio="${t.id}"]`)) r.remove();
+					for (const tr of document.querySelectorAll(`tr.plat[data-id="${clauPlat(t)}"]`)) {
+						tr.classList.toggle("fil-obert", obert);
+						tr.querySelector(".fil-boto").ariaExpanded = String(obert);
+						if (obert) tr.after(...filesFil(t));
+					}
 				};
 				return b;
 			}
 			const hora = (ms) => new Date(ms).toLocaleTimeString("ca", { hour: "2-digit", minute: "2-digit" });
+			// "sessió 2", o "bloc 2 de 4", "bloc 2 (continuació)", "descans"
+			function nomsPassos(t, numeraDescansos) {
+				let n = 0, d = 0;
+				return t.fil.map((p) => p.tipus === "descans" ? "descans" + (numeraDescansos ? " " + ++d : "") : t.blocks === 0 ? "sessió " + ++n
+					: p.segueix && n ? "bloc " + n + " (continuació)" : "bloc " + ++n + (t.blocks && !numeraDescansos ? " de " + t.blocks : ""));
+			}
 			function filesFil(t) {
-				let n = 0;
+				const noms = nomsPassos(t);
 				return t.fil.map((p, i) => {
 					const bloc = p.tipus === "bloc";
 					const tr = el("tr", { className: "pas" + (bloc ? "" : " descans") + (i === t.fil.length - 1 ? " darrer-pas" : "") });
 					tr.dataset.sessio = t.id;
-					tr.append(td("plat fil-linia"), td("data", hora(p.startedAt)),
-						td("etiqueta", bloc ? "bloc " + ++n + (t.blocks ? " de " + t.blocks : "") : "descans"),
+					tr.append(td("plat fil-linia"), td("data", data(p.startedAt)),
+						td("etiqueta", noms[i]),
 						tdTemps(p.endedAt - p.startedAt), td("accions"));
 					return tr;
 				});
@@ -3040,26 +3143,67 @@
 				return tr;
 			}
 
-			// d'una sessió es pot canviar l'etiqueta (també la dels seus blocs) i el temps de cada bloc
+			// d'una sessió es pot canviar l'etiqueta (també la dels seus blocs) i l'hora d'inici i el temps de cada bloc i de cada
+			// descans. Han de seguir en ordre i sense trepitjar-se (ho comprova també el servidor): si un s'allarga o es fa
+			// més tard, els de després es mouen el que calgui, i es veu abans de desar
 			function filaEdicioSessio(t) {
-				const etiqueta = el("input", { value: t.label, maxLength: 100, placeholder: "etiqueta" });
-				const blocs = t.fil.filter((p) => p.tipus === "bloc").map((p, i) => ({ id: p.id, ms: p.endedAt - p.startedAt,
-					camp: el("input", { className: "durada", value: duracio(p.endedAt - p.startedAt), title: "h:mm:ss", ariaLabel: "temps del bloc " + (i + 1),
-						disabled: typeof p.id !== "number" }) }));   // (un bloc que encara és només en aquest dispositiu)
+				const etiqueta = el("input", { value: t.label, maxLength: 100, placeholder: "etiqueta", ariaLabel: "etiqueta" });
+				const noms = nomsPassos(t, true);
+				const passos = t.fil.map((p, i) => {
+					const fix = typeof p.id !== "number";   // (encara és només en aquest dispositiu)
+					return { p, nom: noms[i], startedAt: p.startedAt, ms: p.endedAt - p.startedAt,
+						inici: el("input", { type: "datetime-local", value: perInput(p.startedAt), ariaLabel: noms[i] + ": inici", disabled: fix }),
+						durada: el("input", { className: "durada", value: duracio(p.endedAt - p.startedAt), title: "h:mm:ss", ariaLabel: noms[i] + ": temps", disabled: fix }) };
+				});
+				const fiDe = (x) => x.startedAt + x.ms;
+				// llegeix els camps (el que no s'ha tocat conserva els segons). Retorna si ha hagut de moure algun dels de després
+				function llegeix() {
+					let mogut = false, empeny = false;
+					passos.forEach((x, i) => {
+						const abans = passos[i - 1];
+						let tocat = false;
+						if (x.inici.value !== perInput(x.startedAt)) {
+							x.startedAt = new Date(x.inici.value).getTime();
+							// (els camps no tenen segons: si és el mateix minut en què acaba l'anterior, comença just llavors)
+							if (abans && x.startedAt < fiDe(abans) && x.inici.value === perInput(fiDe(abans))) x.startedAt = fiDe(abans);
+							tocat = true;
+						}
+						if (x.durada.value.trim() !== duracio(x.ms)) { x.ms = llegeixDurada(x.durada.value) ?? NaN; tocat = true; }
+						if (!tocat && empeny && x.startedAt < fiDe(abans)) { x.startedAt = fiDe(abans); x.inici.value = perInput(x.startedAt); mogut = true; }
+						empeny ||= tocat;
+					});
+					return mogut;
+				}
+				function incoherencia() {
+					for (const [i, x] of passos.entries()) {
+						if (!Number.isFinite(x.startedAt)) return x.nom + ": l'hora d'inici no és vàlida.";
+						if (!Number.isFinite(x.ms) || (x.p.tipus === "bloc" && x.ms < 1000)) return x.nom + ": el temps no és vàlid (h:mm:ss).";
+						if (i && x.startedAt < fiDe(passos[i - 1])) return "hores incoherents: " + x.nom + " comença abans que acabi " + passos[i - 1].nom + ".";
+						if (fiDe(x) > Date.now() + 60_000) return "hores incoherents: " + x.nom + " acaba en el futur.";
+					}
+					return null;
+				}
 				const tr = el("tr", { className: "edicio de-sessio" });
-				const cancel = () => tr.replaceWith(filaNormal(t));
+				// (mentre s'edita, els passos desplegats no surten dos cops)
+				const amagaPassos = (si) => { for (const r of document.querySelectorAll(`tr.pas[data-sessio="${t.id}"]`)) r.hidden = si; };
+				const cancel = () => { amagaPassos(false); tr.replaceWith(filaNormal(t)); };
+				amagaPassos(true);
 				const desa = async () => {
 					error();
-					// només els blocs que s'han tocat (els altres conserven el temps exacte)
-					const canviats = blocs.filter((b) => b.camp.value.trim() !== duracio(b.ms)).map((b) => ({ id: b.id, ms: llegeixDurada(b.camp.value) }));
-					if (canviats.some((b) => b.ms === null)) return error("El temps no és vàlid (h:mm:ss).");
-					try { await canvia(t, "edit", { label: etiqueta.value, blocks: canviats }); await carrega(); }
+					if (llegeix()) return avis("s'han mogut les hores dels de després perquè no es trepitgin: revisa-ho i torna a desar.");
+					// només els que s'han tocat
+					const canviats = passos.filter((x) => x.startedAt !== x.p.startedAt || x.ms !== x.p.endedAt - x.p.startedAt);
+					const malament = canviats.length ? incoherencia() : null;
+					if (malament) return error(malament);
+					const de = (tipus) => canviats.filter((x) => x.p.tipus === tipus).map((x) => ({ id: x.p.id, startedAt: x.startedAt, ms: x.ms }));
+					try { await canvia(t, "edit", { label: etiqueta.value, blocks: de("bloc"), descansos: de("descans") }); tr.replaceWith(filaNormal(t)); await carrega(); }
 					catch (err) { error(err.message); }
 				};
-				for (const i of [etiqueta, ...blocs.map((b) => b.camp)]) i.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
-				tr.append(tdPlat(t), td("data", el("span", { className: "llarg" }, dataLlarga(t.startedAt)), el("span", { className: "curt" }, data(t.startedAt))),
-					td("etiqueta", etiqueta), td("temps", ...blocs.map((b, i) => blocs.length > 1 ? el("label", { className: "temps-bloc" }, "bloc " + (i + 1), b.camp) : b.camp)),
-					td("accions", icona(SI, "desa", desa), icona(NO, "cancel·la", cancel)));
+				for (const x of passos) x.inici.onchange = x.durada.onchange = llegeix;
+				for (const i of [etiqueta, ...passos.flatMap((x) => [x.inici, x.durada])]) i.onkeydown = (e) => { if (e.key === "Enter") desa(); if (e.key === "Escape") cancel(); };
+				const camps = td("etiqueta", etiqueta, ...passos.map((x) => el("div", { className: "edita-pas" + (x.p.tipus === "descans" ? " descans" : "") }, el("span", {}, x.nom), x.inici, x.durada)));
+				camps.colSpan = 3;
+				tr.append(tdPlat(t), camps, td("accions", icona(SI, "desa", desa), icona(NO, "cancel·la", cancel)));
 				setTimeout(() => etiqueta.focus());
 				return tr;
 			}
@@ -3118,7 +3262,7 @@
 			function mostraDarrer(t) {
 				$("darrer").hidden = !t;
 				if (t) $("darrer-icona").src = menjarDe(t.food).color;   // ja escalfat: amb els seus colors
-				$("darrer-plat").replaceChildren(...(t ? [filaNormal(t)] : []));
+				$("darrer-plat").replaceChildren(...(t ? filesPlat(t) : []));
 			}
 
 			// els 4 d'abans del darrer; se'n pot obrir un, que ensenya la data i les icones
@@ -3128,11 +3272,11 @@
 				const files = timers.filter((t) => !darrer || clauPlat(t) !== clauPlat(darrer)).slice(0, RECENTS);
 				$("recents").hidden = files.length === 0;
 				$("cap-a-tots").hidden = total === 0;
-				$("llista-recents").replaceChildren(...files.map(filaNormal));
+				$("llista-recents").replaceChildren(...files.flatMap(filesPlat));
 			}
 			$("llista-recents").onclick = (e) => {
 				const tr = e.target.closest("tr.plat");
-				if (!tr || tr.classList.contains("a-esborrar") || e.target.closest("td.accions")) return;
+				if (!tr || tr.classList.contains("a-esborrar") || e.target.closest("td.accions, .fil-boto")) return;
 				// un comentari a mig escriure no es tanca
 				const comentari = $("llista-recents").querySelector("tr.fila-comentari");
 				if (comentari) { if (comentari.canvis()) return comentari.enfoca(); comentari.remove(); }
@@ -3145,7 +3289,7 @@
 			};
 
 			function mostraLlista(timers, total, totalMs) {
-				$("llista").replaceChildren(...timers.flatMap((t) => [filaNormal(t), ...(t.sessio && filsOberts.has(t.id) ? filesFil(t) : [])]));
+				$("llista").replaceChildren(...timers.flatMap(filesPlat));
 				const n = filtresActius();
 				$("taula").hidden = timers.length === 0;
 				$("buit").hidden = timers.length > 0;
@@ -3337,9 +3481,11 @@
 				// (el que s'ha escrit per al plat següent no s'esborra)
 				if (!running && !serie && (abans || descansAbans)) $("etiqueta").value = "";
 				totsElsCronos = tots;
+				platsVistos = [last, ...nous.recent].filter(Boolean);
 				mostraEstat();
+				pintaRepren();
 				if (eraCopia) jaAlDia();
-				const nova = JSON.stringify([recent, last, total, totalMs, nous.recent.slice(0, RECENTS + 1), nous.total, tots, filtrats, connexio, ordre, clauDia(new Date())]);
+				const nova = JSON.stringify([recent, last, total, totalMs, nous.recent.slice(0, RECENTS + 1), nous.total, tots, filtrats, connexio, ordre, clauDia(new Date()), !!(running || serie)]);
 				// (un refresc que no ha demanat ningú no trepitja el que s'està editant a les llistes: es pintarà després)
 				llistesPendents = suau && nova !== signatura && editantLlistes();
 				if (llistesPendents) { if (!deCopia) actualitzaNotificacio(); return; }
@@ -4159,10 +4305,12 @@
 					if (actiu) {
 						// un comentari a mig escriure es desa abans d'aturar
 						if (editorActiu() && editorActiu().canvis()) await editorActiu().desa();
-						const curt = enMarxa && (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs < 10_000;
-						const r = await accio("stop", { label, clau: clauPlatActual() });
+						const curt = enMarxa && (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs - (enMarxa.previMs || 0) < 10_000, segueix = enMarxa && enMarxa.previMs;
+						const clau = clauPlatActual();
+						const r = await accio("stop", { label, clau });
+						if (r && !r.discarded) ofereixRepren(clau);
 						sona("ding");
-						if (r ? r.discarded : curt) avis("menys de 10 segons: aquest plat no s'ha desat.");
+						if (r ? r.discarded : curt) avis(segueix ? "menys de 10 segons: el plat es queda com era." : "menys de 10 segons: aquest plat no s'ha desat.");
 					}
 					else if (modeDe(menjar) === "pomodoro") {
 						// els números han de ser enters dins dels límits (els mateixos que comprova el servidor)

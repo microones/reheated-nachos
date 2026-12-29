@@ -63,6 +63,9 @@ if (!hasColumn("timer", "targetMs")) db.exec("ALTER TABLE timer ADD COLUMN targe
 if (!hasColumn("pomodoro", "sessioId")) db.exec("ALTER TABLE pomodoro ADD COLUMN sessioId INTEGER");
 
 if (!hasColumn("timer", "overMs")) db.exec("ALTER TABLE timer ADD COLUMN overMs INTEGER");
+// previMs: a dish that was stopped and goes on (reopen) is a new timer of the same session; this is the time it already
+// had, so that the clock and the countdown go on from there. 0 in all the others
+if (!hasColumn("timer", "previMs")) db.exec("ALTER TABLE timer ADD COLUMN previMs INTEGER NOT NULL DEFAULT 0");
 // once: the popcorn used to end by itself, and `acabat` remembered the last one. Those that had already reached
 // their length by then (nobody had looked since) end as they would have, without days of extra time
 if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'acabat'").get()) db.transaction(() => {
@@ -79,7 +82,7 @@ export const POPCORN_MINUTES = [1, 240] as const;
 export const LIMITS = { blocks: [1, 12], minutes: [1, 240], breakMinutes: [0, 60] } as const;
 
 export type Plan = { blocks: number; blockMs: number; breakMs: number; done: number; label: string; food: string; breakEndsAt: number | null; sessioId: number };
-type Row = { id: number; label: string; startedAt: number; pausedAt: number | null; pausedMs: number; targetMs: number | null; overMs: number | null };
+type Row = { id: number; label: string; startedAt: number; pausedAt: number | null; pausedMs: number; previMs: number; targetMs: number | null; overMs: number | null; sessioId: number | null };
 
 const q = {
   plan: db.query<Plan, [string]>("SELECT blocks, blockMs, breakMs, done, label, food, breakEndsAt, sessioId FROM pomodoro WHERE userId = ?"),
@@ -98,14 +101,14 @@ const q = {
   remove: db.query<null, [string]>("DELETE FROM pomodoro WHERE userId = ?"),
   progress: db.query<null, [number, number | null, string, string]>("UPDATE pomodoro SET done = ?, breakEndsAt = ?, label = ? WHERE userId = ?"),
   relabel: db.query<null, [string, string]>("UPDATE pomodoro SET label = ? WHERE userId = ?"),
-  running: db.query<Row, [string]>("SELECT id, label, startedAt, pausedAt, pausedMs, targetMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+  running: db.query<Row, [string]>("SELECT id, label, startedAt, pausedAt, pausedMs, previMs, targetMs, overMs, sessioId FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   start: db.query<{ id: number; label: string; startedAt: number; endedAt: number | null }, [string, string, string, number, number]>(
     "INSERT INTO timer (userId, label, food, startedAt, sessioId) VALUES (?, ?, ?, ?, ?) RETURNING id, label, startedAt, endedAt"),
   everyone: db.query<{ userId: string }, []>("SELECT userId FROM pomodoro"),
   // what has reached its length goes on
   extend: db.query<null, [number, number]>("UPDATE timer SET overMs = ? WHERE id = ?"),
   // an extended block ends when the break is asked for (or when it was paused)
-  closeExtended: db.query<null, [number, number]>("UPDATE timer SET endedAt = COALESCE(pausedAt, ?) - pausedMs, pausedAt = NULL, pausedMs = 0 WHERE id = ?"),
+  closeExtended: db.query<null, [number, number]>("UPDATE timer SET endedAt = COALESCE(pausedAt, ?1) - pausedMs, pausedAt = NULL, pausedMs = 0 WHERE id = ?2"),
   startTimed: db.query<{ id: number; label: string; startedAt: number; endedAt: number | null; targetMs: number }, [string, string, string, number, number]>(
     "INSERT INTO timer (userId, label, food, startedAt, targetMs) VALUES (?, ?, ?, ?, ?) RETURNING id, label, startedAt, endedAt, targetMs"),
 };
@@ -161,6 +164,60 @@ export function relabelSeries(userId: string, label: string) {
   if (p?.sessioId) q.relabelSession.run(label, p.sessioId);
 }
 
+// ---- going on with a dish that was stopped (by mistake, for example) ----
+// It becomes a session, like the ones of the pomodoro, with a new timer for each time it goes on: each one has its own
+// start and its own time. In a session that isn't a pomodoro, sessio.blocks is 0. A pomodoro goes on with the block it
+// was in (another timer of the same block), or with its break
+type Part = { id: number; sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number; targetMs: number | null; overMs: number | null; previMs: number };
+const PART = "SELECT id, sessioId, label, food, startedAt, endedAt, targetMs, overMs, previMs FROM timer WHERE endedAt IS NOT NULL";
+const ro = {
+  dish: db.query<Part, [number, string]>(`${PART} AND id = ? AND userId = ?`),
+  parts: db.query<Part, [number, string]>(`${PART} AND sessioId = ? AND userId = ? ORDER BY startedAt DESC, id DESC`),
+  // the dish becomes the first part of a session, which takes its comment and its rating
+  wrap: db.query<{ id: number }, [number]>(`INSERT INTO sessio (userId, food, label, blocks, blockMs, breakMs, comment, rating)
+    SELECT userId, food, label, 0, 0, 0, COALESCE(comment, ''), rating FROM timer WHERE id = ? RETURNING id`),
+  wrapped: db.query<null, [number, number]>("UPDATE timer SET sessioId = ?, comment = '', rating = NULL WHERE id = ?"),
+  // and back: when only one part is left
+  unwrap: db.query<null, [number]>(`UPDATE timer SET (comment, rating) = (SELECT comment, rating FROM sessio WHERE id = ?1), sessioId = NULL
+    WHERE sessioId = ?1 AND (SELECT blocks FROM sessio WHERE id = ?1) = 0 AND (SELECT COUNT(*) FROM timer WHERE sessioId = ?1) = 1`),
+  session: db.query<{ food: string; label: string; blocks: number; blockMs: number; breakMs: number }, [number]>("SELECT food, label, blocks, blockMs, breakMs FROM sessio WHERE id = ?"),
+  lastBreak: db.query<{ id: number; startedAt: number }, [number]>("SELECT id, startedAt FROM descans WHERE sessioId = ? ORDER BY startedAt DESC LIMIT 1"),
+  breakUntil: db.query<null, [number, number]>("UPDATE descans SET endedAt = ? WHERE id = ?"),
+  goOn: db.query<null, [string, string, string, number, number, number | null, number | null, number]>(
+    "INSERT INTO timer (userId, label, food, startedAt, sessioId, targetMs, overMs, previMs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
+};
+export function unwrapSession(userId: string, id: number) { ro.unwrap.run(id); q.tidy.run(userId); }
+// clau: "t<id>" a dish (or any timer of a session), "s<id>" a session. Returns what is wrong, if anything
+export const reopen = db.transaction((userId: string, clau: unknown, now = Date.now()): string | null => {
+  if (q.running.get(userId) || q.plan.get(userId)) return "Ja hi ha un plat al microones";
+  const m = typeof clau === "string" ? /^([ts])(\d{1,15})$/.exec(clau) : null;
+  const dish = m?.[1] === "t" ? ro.dish.get(Number(m[2]), userId) : null;
+  let id = m?.[1] === "s" ? Number(m[2]) : dish?.sessioId ?? null;
+  const parts = id !== null ? ro.parts.all(id, userId) : dish ? [dish] : [], last = parts[0];
+  if (!last) return "No s'ha trobat el plat";
+  if (last.endedAt > now) return "Aquest plat acaba en el futur: no es pot continuar";
+  if (id === null) { id = ro.wrap.get(last.id)!.id; ro.wrapped.run(id, last.id); }
+  const s = ro.session.get(id)!;
+  if (s.blocks > 0) {
+    const done = Math.min(parts.filter((p) => !p.previMs).length, s.blocks), b = ro.lastBreak.get(id);
+    q.create.run(userId, s.blocks, s.blockMs, s.breakMs, s.label, s.food, id);
+    // stopped during a break (or a block thrown away for being too short): what is left of the break, or the next block
+    if (b && b.startedAt > last.startedAt && done < s.blocks) {
+      const end = b.startedAt + s.breakMs;
+      q.progress.run(done, end > now ? end : null, s.label, userId);
+      if (end > now) ro.breakUntil.run(end, b.id);
+      else q.start.run(userId, s.label, s.food, now, id);
+      return null;
+    }
+    q.progress.run(Math.max(done, 1) - 1, null, s.label, userId);
+  }
+  // the time it already had: of all the parts or, in a pomodoro, of the ones of this block
+  let before = 0;
+  for (const p of parts) { before += p.endedAt - p.startedAt; if (!p.previMs) break; }
+  ro.goOn.run(userId, s.label, s.food, now, id, last.targetMs, last.overMs, Math.max(before, 1));
+  return null;
+});
+
 // brings everything up to `now`: lets the block or the popcorn that has reached its length go on, and starts
 // the next block when the break has ended
 export const advance = db.transaction((userId: string, now = Date.now()) => {
@@ -170,7 +227,7 @@ export const advance = db.transaction((userId: string, now = Date.now()) => {
     if (r) {
       const length = p ? p.blockMs : r.targetMs;
       // paused or already extended: nothing to do until something is asked
-      if (length !== null && r.pausedAt === null && r.overMs === null && now >= r.startedAt + r.pausedMs + length) q.extend.run(length, r.id);
+      if (length !== null && r.pausedAt === null && r.overMs === null && now >= r.startedAt + r.pausedMs - r.previMs + length) q.extend.run(length, r.id);
       return;
     }
     if (!p) return;
@@ -194,16 +251,17 @@ export function advanceEveryone(now = Date.now()) {
 
 // ---- the sessions, as the "parent" dishes of the list ----
 // (id: of the block's timer, or of the break)
-export type Step = { id: number; tipus: "bloc" | "descans"; startedAt: number; endedAt: number };
+// segueix: it goes on with the block before it, which had been stopped
+export type Step = { id: number; tipus: "bloc" | "descans"; startedAt: number; endedAt: number; segueix: 0 | 1 };
 const steps = db.query<Step, [number, number, number, number]>(`
-  SELECT id, 'bloc' AS tipus, startedAt, endedAt FROM timer WHERE sessioId = ?1 AND endedAt IS NOT NULL
+  SELECT id, 'bloc' AS tipus, startedAt, endedAt, previMs > 0 AS segueix FROM timer WHERE sessioId = ?1 AND endedAt IS NOT NULL
   UNION ALL
-  SELECT id, 'descans', startedAt, MIN(endedAt, ?2) FROM descans WHERE sessioId = ?3 AND startedAt < ?4
-  ORDER BY startedAt`);
+  SELECT id, 'descans', startedAt, MIN(endedAt, ?2), 0 FROM descans WHERE sessioId = ?3 AND startedAt < ?4
+  ORDER BY startedAt, endedAt`);
 // its blocks and breaks, in order (a break going on, up to now)
 export const stepsOf = (sessioId: number, now = Date.now()) => steps.all(sessioId, now, sessioId, now);
 // the session that is going on, if any (it can't be deleted or edited from the list meanwhile)
-export const activeSession = (userId: string) => q.plan.get(userId)?.sessioId ?? null;
+export const activeSession = (userId: string) => q.plan.get(userId)?.sessioId ?? q.running.get(userId)?.sessioId ?? null;
 
 // ---- once: the blocks saved before sessions existed are grouped into sessions ----
 // Consecutive pomodoro blocks with the same label and less than an hour between them are taken as

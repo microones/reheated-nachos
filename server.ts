@@ -2,7 +2,7 @@ import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPass
 import { banIpByHand, check, clearMailConfig, ipOf, isBanned, logoFile, mailConfig, markSeen, modelMessage, overview, render, sendTest, setMailConfig, unbanIp, type Action } from "./correu";
 import { avatarApi, avatarImage, avisaAmics, friendsApi, settingsApi } from "./social";
 import { canvia, eventsApi, tancaCanals, versio } from "./directe";
-import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, startSeries, stepsOf, takeBreak, tidySessions } from "./pomodoro";
+import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, reopen, startSeries, stepsOf, takeBreak, tidySessions, unwrapSession } from "./pomodoro";
 
 import { sincronitza, type Resposta } from "./sincro";
 import { deTemporada, disponible, FOODS, temporada } from "./menjars";
@@ -46,7 +46,7 @@ type Timer = { id: number; label: string; startedAt: number; endedAt: number | n
 type Finished = Timer & { food: string; comment: string; rating: number | null };
 const MAX_COMMENT = 20_000;
 // the running timer also carries its pause state
-type Running = Timer & { food?: string; pausedAt: number | null; pausedMs: number; comment?: string; targetMs?: number | null; overMs?: number | null };
+type Running = Timer & { food?: string; pausedAt: number | null; pausedMs: number; previMs?: number; sessioId?: number | null; comment?: string; targetMs?: number | null; overMs?: number | null };
 
 // ---- the list of finished timers ("tots els plats"): sortable by column and filterable ----
 // The SQL is always put together from the fixed fragments below; every value the user sends is
@@ -64,12 +64,14 @@ const MAX_MINUTES = 1_000_000;
 
 // The list is made of items: each dish heated on its own, and each pomodoro session as one item (its
 // "parent" dish: it starts when its first block starts, and its time is the time of its blocks, breaks
-// not counted). The filters and the order apply to the items. ?1 is the user's id.
+// not counted). A dish that was stopped and went on (blocks = 0) is a session too, but it has the date of the last time it
+// went on; primer: when it first started. The filters and the order apply to the items. ?1 is the user's id.
 const ITEMS = `(
-  SELECT id, 0 AS sessio, label, food, startedAt, endedAt, comment, rating, endedAt - startedAt AS ms
+  SELECT id, 0 AS sessio, label, food, startedAt, endedAt, comment, rating, endedAt - startedAt AS ms, startedAt AS primer
     FROM timer WHERE userId = ?1 AND endedAt IS NOT NULL AND sessioId IS NULL
   UNION ALL
-  SELECT s.id, 1, s.label, s.food, MIN(t.startedAt), MAX(t.endedAt), s.comment, s.rating, SUM(t.endedAt - t.startedAt)
+  SELECT s.id, 1, s.label, s.food, CASE s.blocks WHEN 0 THEN MAX(t.startedAt) ELSE MIN(t.startedAt) END, MAX(t.endedAt), s.comment, s.rating,
+         SUM(t.endedAt - t.startedAt), MIN(t.startedAt)
     FROM sessio s JOIN timer t ON t.sessioId = s.id AND t.endedAt IS NOT NULL
     WHERE s.userId = ?1 GROUP BY s.id
 )`;
@@ -120,7 +122,7 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
     if (!r) return "Període no vàlid";
     const [a, b] = r, part: string[] = [];
     if (a !== null) { part.push("startedAt >= ?"); args.push(a); }
-    if (b !== null) { part.push("startedAt < ?"); args.push(b); }
+    if (b !== null) { part.push("primer < ?"); args.push(b); }
     periods.push("(" + part.join(" AND ") + ")");
   }
   anyOf(periods);
@@ -168,7 +170,11 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
 
 const q = {
   running: db.query<Running, [string]>(
-    "SELECT id, label, food, startedAt, endedAt, pausedAt, pausedMs, comment, targetMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+    // (pausedMs without the time it already had when it was stopped, so that whoever shows the clock counts it too;
+    // the comment is the one of its session, if it has one)
+    `SELECT t.id, t.label, t.food, t.startedAt, t.endedAt, t.pausedAt, t.pausedMs - t.previMs AS pausedMs, t.previMs, t.sessioId,
+       COALESCE(s.comment, t.comment) AS comment, t.targetMs, t.overMs
+     FROM timer t LEFT JOIN sessio s ON s.id = t.sessioId WHERE t.userId = ? AND t.endedAt IS NULL LIMIT 1`),
   // (id and sessioId: the page applies to them the changes made offline that haven't been sent yet)
   all: db.query<{ id: number; sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number }, [string]>(
     "SELECT id, sessioId, label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
@@ -178,7 +184,7 @@ const q = {
     "INSERT INTO timer (userId, label, food, startedAt) VALUES (?, ?, ?, ?) RETURNING id, label, startedAt, endedAt"),
   // a paused timer ends when it was paused; time spent paused never counts
   stop: db.query<Timer, [number, string, string]>(
-    "UPDATE timer SET endedAt = COALESCE(pausedAt, ?) - pausedMs, pausedAt = NULL, pausedMs = 0, label = ? WHERE userId = ? AND endedAt IS NULL RETURNING id, label, startedAt, endedAt"),
+    "UPDATE timer SET endedAt = COALESCE(pausedAt, ?1) - pausedMs, pausedAt = NULL, pausedMs = 0, label = ?2 WHERE userId = ?3 AND endedAt IS NULL RETURNING id, label, startedAt, endedAt"),
   discard: db.query<{ id: number }, [number, string]>(
     "DELETE FROM timer WHERE id = ? AND userId = ? AND endedAt IS NULL RETURNING id"),
   pause: db.query<Running, [number, string]>(
@@ -514,14 +520,18 @@ function stopPlat(userId: string, label: string | undefined, now: number): Respo
   // under MIN_MS of time worked (pauses don't count), the timer isn't kept
   const r = q.running.get(userId);
   if (!r && series) { tidySessions(userId); return res({ seriesEnded: true }); }
-  if (r && (r.pausedAt ?? now) - r.pausedMs - r.startedAt < MIN_MS) {
+  if (r && (r.pausedAt ?? now) - r.pausedMs - (r.previMs ?? 0) - r.startedAt < MIN_MS) {
     q.discard.get(r.id, userId);
+    if (r.sessioId) unwrapSession(userId, r.sessioId);   // it had only gone on for a moment: the dish is as it was
     tidySessions(userId);   // a session whose only block is this one goes too
     return res({ discarded: true });
   }
   const t = q.stop.get(now, label === undefined ? r?.label ?? "" : cleanLabel(label), userId);
+  if (t && label !== undefined && r?.sessioId && !series) relabelAll(r.sessioId, cleanLabel(label));
   return t ? res(t) : res({ error: "No hi ha cap cronòmetre en marxa" }, 409);
 }
+// the label of a dish that went on is the same in all its parts
+function relabelAll(sessioId: number, label: string) { sq.relabel.run(label, sessioId); sq.relabelBlocks.run(label, sessioId); }
 
 function pausePlat(userId: string, resume: boolean, now: number): Resposta {
   const t = (resume ? q.resume : q.pause).get(now, userId);
@@ -537,12 +547,46 @@ function labelPlat(userId: string, label: unknown): Resposta {
   const series = planOf(userId);
   if (series) relabelSeries(userId, cleanLabel(label));
   const t = q.relabel.get(cleanLabel(label), userId);
+  const session = series ? null : activeSession(userId);
+  if (session !== null) relabelAll(session, cleanLabel(label));
   if (!t && series) return res({ label: cleanLabel(label) });
   return t ? res(t) : res({ error: "No hi ha cap cronòmetre en marxa" }, 409);
 }
 
+// the clocks of the devices are never exact
+const CLOCK_SLACK = 60_000;
+// a session with the changes sent ({ blocks?, descansos? }: [{ id, startedAt?, ms? }]) to the start and the time of its
+// blocks and breaks. Returns the ones that change, or what is wrong: they must stay in the same order, without one
+// starting before the previous one has ended, and nothing can end in the future
+function editSteps(id: number, body: Record<string, unknown>, now: number): ReturnType<typeof stepsOf> | string {
+  const steps = stepsOf(id, now), changed = new Set<(typeof steps)[number]>();
+  for (const [tipus, list] of [["bloc", body.blocks ?? []], ["descans", body.descansos ?? []]] as const) {
+    if (!Array.isArray(list) || list.length > 1000) return "Sessions no vàlides";
+    for (const c of list) {
+      if (!c || typeof c !== "object") return "Sessions no vàlides";
+      const s = steps.find((x) => x.tipus === tipus && x.id === c.id);
+      if (!s || changed.has(s)) return "No s'ha trobat la sessió o el descans";
+      const { startedAt = s.startedAt, ms = s.endedAt - s.startedAt } = c;
+      if (!Number.isSafeInteger(startedAt) || startedAt <= 0 || startedAt > MAX_MS) return "L'hora d'inici no és vàlida";
+      if (!Number.isSafeInteger(ms) || ms < (tipus === "bloc" ? 1000 : 0) || ms > MAX_MINUTES * 60_000) return "El temps no és vàlid";
+      s.startedAt = startedAt; s.endedAt = startedAt + ms;
+      changed.add(s);
+    }
+  }
+  // (if only the label changes, the times are left as they are)
+  if (!changed.size) return [];
+  const free = planned.get(id)?.blocks === 0;
+  let block = 0, rest = 0;
+  const names = steps.map((s) => s.tipus === "descans" ? `descans ${++rest}` : free ? `sessió ${++block}` : s.segueix && block ? `bloc ${block} (continuació)` : `bloc ${++block}`);
+  for (const [i, s] of steps.entries()) {
+    if (i && s.startedAt < steps[i - 1]!.endedAt) return `Hores incoherents: "${names[i]}" comença abans que acabi "${names[i - 1]}"`;
+    if (s.endedAt > now + CLOCK_SLACK) return `Hores incoherents: "${names[i]}" acaba en el futur`;
+  }
+  return [...changed];
+}
+
 // finished dishes and sessions, one by one; null if the path is not one of these
-function itemApi(userId: string, path: string, body: Record<string, unknown>): Resposta | null {
+function itemApi(userId: string, path: string, body: Record<string, unknown>, now = Date.now()): Resposta | null {
   // edit, comment, rate or delete a finished timer: /api/timers/<id>/edit, .../comment, .../rating, .../delete
   const m = path.match(/^\/api\/timers\/(\d+)\/(edit|comment|rating|delete)$/);
   if (m) {
@@ -560,6 +604,9 @@ function itemApi(userId: string, path: string, body: Record<string, unknown>): R
       const { comment } = body;
       if (typeof comment !== "string") return res({ error: "Falta el comentari" }, 400);
       if (comment.length > MAX_COMMENT) return res({ error: `El comentari no pot passar de ${MAX_COMMENT} caràcters` }, 400);
+      // the one of a session (written while it is heating) belongs to the whole session
+      const session = sq.sessionOf.get(id, userId)?.sessioId;
+      if (session) { sq.comment.run(comment.replace(/\s+$/, ""), session); return res({ id, comment: comment.replace(/\s+$/, "") }); }
       const t = q.comment.get(comment.replace(/\s+$/, ""), id, userId);
       return t ? res(t) : res({ error: "No s'ha trobat el cronòmetre" }, 404);
     }
@@ -572,12 +619,15 @@ function itemApi(userId: string, path: string, body: Record<string, unknown>): R
     const ok = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
     if (!ok(startedAt) || !ok(endedAt)) return res({ error: "La data o el temps no són vàlids" }, 400);
     if (endedAt < startedAt) return res({ error: "El temps no pot ser negatiu" }, 400);
+    const old = sq.sessionOf.get(id, userId);
+    if (old?.sessioId) return res({ error: "Aquest plat és part d'una sessió" }, 409);
+    if (old && (old.startedAt !== startedAt || old.endedAt !== endedAt) && endedAt > now + CLOCK_SLACK) return res({ error: "El plat no pot acabar en el futur" }, 400);
     const t = q.edit.get(cleanLabel(label), startedAt, endedAt, id, userId);
     return t ? res(t) : res({ error: "No s'ha trobat el cronòmetre" }, 404);
   }
 
   // a pomodoro session (the parent dish): /api/sessions/<id>/edit (the label, also of its blocks, and
-  // the time of the blocks sent: { label, blocks?: [{ id, ms }] }; each one keeps its start),
+  // the start and the time of the blocks and breaks sent: { label, blocks?, descansos?: [{ id, startedAt?, ms? }] }),
   // .../comment, .../rating, .../delete (with its blocks and breaks). The one going on can't be edited or deleted
   const ms = path.match(/^\/api\/sessions\/(\d+)\/(edit|comment|rating|delete)$/);
   if (ms) {
@@ -601,16 +651,12 @@ function itemApi(userId: string, path: string, body: Record<string, unknown>): R
     }
     if (activeSession(userId) === id) return res({ error: "Aquesta sessió encara no ha acabat" }, 409);
     if (ms[2] === "delete") { sq.remove.run(id); return res({ ok: true }); }
-    const { label, blocks = [] } = body;
-    if (!Array.isArray(blocks) || blocks.length > 100) return res({ error: "Blocs no vàlids" }, 400);
-    for (const b of blocks) {
-      if (!b || !Number.isSafeInteger(b.id) || !Number.isSafeInteger(b.ms) || b.ms < 0 || b.ms > MAX_MINUTES * 60_000) return res({ error: "El temps no és vàlid" }, 400);
-      if (!sq.hasBlock.get(b.id, id)) return res({ error: "No s'ha trobat el bloc" }, 404);
-    }
+    const { label } = body;
+    const steps = editSteps(id, body, now);
+    if (typeof steps === "string") return res({ error: steps }, 400);
     db.transaction(() => {
-      sq.relabel.run(cleanLabel(label), id);
-      sq.relabelBlocks.run(cleanLabel(label), id);
-      for (const b of blocks) sq.blockTime.run(b.ms, b.id, id);
+      relabelAll(id, cleanLabel(label));
+      for (const s of steps) (s.tipus === "bloc" ? sq.blockTime : sq.breakTime).run(s.startedAt, s.endedAt, s.id, id);
     })();
     return item();
   }
@@ -678,6 +724,11 @@ async function timersOf(req: Request, path: string, userId: string): Promise<Res
   if (req.method === "POST" && path === "/api/timers/sync") {
     return send(sincronitza(userId, await readBody(req), OPERACIONS));
   }
+  // go on with a dish that was stopped, as another part of it: { clau: "t<id>" | "s<id>" }
+  if (req.method === "POST" && path === "/api/timers/reopen") {
+    const no = reopen(userId, (await readBody(req)).clau);
+    return no ? json({ error: no }, 409) : json({ ok: true });
+  }
   // from an extended block to its break (or to the next block, without breaks)
   if (req.method === "POST" && path === "/api/timers/break") {
     return takeBreak(userId) ? json({ pomodoro: pomodoro() }) : json({ error: "Ara no toca cap descans" }, 409);
@@ -721,8 +772,9 @@ const sq = {
   comment: db.query<null, [string, number]>("UPDATE sessio SET comment = ? WHERE id = ?"),
   relabel: db.query<null, [string, number]>("UPDATE sessio SET label = ? WHERE id = ?"),
   relabelBlocks: db.query<null, [string, number]>("UPDATE timer SET label = ? WHERE sessioId = ?"),
-  hasBlock: db.query<{ id: number }, [number, number]>("SELECT id FROM timer WHERE id = ? AND sessioId = ? AND endedAt IS NOT NULL"),
-  blockTime: db.query<null, [number, number, number]>("UPDATE timer SET endedAt = startedAt + ? WHERE id = ? AND sessioId = ? AND endedAt IS NOT NULL"),
+  sessionOf: db.query<{ sessioId: number | null; startedAt: number; endedAt: number | null }, [number, string]>("SELECT sessioId, startedAt, endedAt FROM timer WHERE id = ? AND userId = ?"),
+  blockTime: db.query<null, [number, number, number, number]>("UPDATE timer SET startedAt = ?, endedAt = ? WHERE id = ? AND sessioId = ? AND endedAt IS NOT NULL"),
+  breakTime: db.query<null, [number, number, number, number]>("UPDATE descans SET startedAt = ?, endedAt = ? WHERE id = ? AND sessioId = ?"),
   // its blocks and breaks go with it (ON DELETE CASCADE)
   remove: db.query<null, [number]>("DELETE FROM sessio WHERE id = ?"),
 };

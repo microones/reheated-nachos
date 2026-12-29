@@ -221,7 +221,7 @@ const q = {
   timers: db.query<{ sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number }, [string]>(
     "SELECT sessioId, label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
   running: db.query<{ label: string; food: string; startedAt: number; pausedAt: number | null; pausedMs: number }, [string]>(
-    "SELECT label, food, startedAt, pausedAt, pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
+    "SELECT label, food, startedAt, pausedAt, pausedMs - previMs AS pausedMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   since: db.query<{ ms: number | null }, [string, number]>(
     "SELECT SUM(endedAt - startedAt) AS ms FROM timer WHERE userId = ? AND endedAt IS NOT NULL AND startedAt >= ?"),
   finished: db.query<{ n: number; ms: number | null; last: number | null }, [string]>(
