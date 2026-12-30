@@ -18,6 +18,8 @@ let provisional = false, jaAlDia, jaSessio = () => {};
 const dadesFresques = new Promise((r) => { jaAlDia = r; });
 async function pintaCopia() {
 	if (apartat === "admin" || tokenContrasenya) return;
+	// si el dispositiu ja sap que no té xarxa, els amics no es pinten ni un moment
+	if (!navigator.onLine) { posaConnexio(false); if (apartat === "amics") { history.replaceState(null, "", aqui()); llegeixAdreca(); } }
 	const [s, estat, tots, seus, preferits, config] = await Promise.all(["api/auth/get-session", "api/timers", "api/timers/all", AMICS_DESATS, "api/recipes", "api/account/settings"].map((c) => ForaLinia.llegeix(c)));
 	const u = s && s.dades.user, meva = (c) => c && c.de === u.id;
 	if (!u || u.mustChangePassword || !meva(estat) || !meva(tots)) return;
@@ -77,16 +79,16 @@ function benvinguda() {
 	benvingudaAra = cal;
 	$("error-benvinguda").textContent = "";
 	$("form-benvinguda").reset();
-	const genere = "quin gènere vols que fem servir quan parlem de tu?";
-	$("text-benvinguda").textContent = cal.usuari
-		? "Per seguretat, cal que triïs un nom d'usuari pel teu perfil. Els teus amics podran afegir-te amb aquest nom i serà visible en el teu perfil." + (cal.genere ? " Tria també el gènere que vols que fem servir quan parlem de tu." : "")
-		: cal.genere ? genere + (cal.nou ? " tria també com vols l'app. ho podràs canviar tot a la configuració." : cal.fosc ? " i, com que el dispositiu és en mode fosc, vols l'app grisa o negra?" : "")
-		: cal.nou ? "abans de començar, tria com vols l'app. ho podràs canviar quan vulguis a la configuració."
-		: "el dispositiu és en mode fosc. com vols l'app: grisa o negra? ho podràs canviar a la configuració.";
+	const diu = [];
+	if (cal.usuari) diu.push("et falta un nom d'usuari! els teus amics et podran afegir amb aquest nom, i sortirà al teu perfil.");
+	if (cal.genere) diu.push("com vols que parlem de tu?");
+	if (cal.nou) diu.push(diu.length ? "tria també com vols l'app." : "abans de començar, tria com vols l'app.");
+	else if (cal.fosc) diu.push(diu.length ? "i, com que el dispositiu és en mode fosc, vols l'app grisa o negra?" : "el dispositiu és en mode fosc. com vols l'app: grisa o negra?");
+	diu.push(diu.length > 1 ? "ho podràs canviar tot a la configuració." : "ho podràs canviar quan vulguis a la configuració.");
+	$("text-benvinguda").textContent = diu.join(" ");
 	$("gat-correus").hidden = !cal.usuari || new Date(soc.createdAt) >= SENSE_CORREUS;
 	$("usuari-benvinguda").hidden = !cal.usuari;
 	$("genere-benvinguda").hidden = !cal.genere;
-	$("surt-usuari").hidden = !obligatori(cal);
 	$("form-benvinguda").usuari.required = cal.usuari;
 	$("form-benvinguda").genere.required = cal.genere;
 	$("mode-benvinguda").hidden = $("trobar-benvinguda").hidden = !cal.nou;
@@ -129,7 +131,7 @@ async function desaBenvinguda() {
 }
 // (la @ ja hi és: si també s'escriu o s'enganxa, es treu)
 for (const i of document.querySelectorAll(".amb-arrova input")) i.addEventListener("input", () => { if (i.value.includes("@")) i.value = i.value.replace(/^\s*@+/, ""); });
-// (sense nom d'usuari o gènere, Esc no el tanca; si el navegador el tanca igualment, torna a sortir)
+// (sense nom d'usuari o tractament, Esc no el tanca; si el navegador el tanca igualment, torna a sortir)
 $("benvinguda").oncancel = (e) => { if (benvingudaAra && obligatori(benvingudaAra)) e.preventDefault(); };
 // tancar-lo sense prémer el botó és quedar-se amb el que hi ha triat
 let benvingudaDesada = false;
@@ -140,8 +142,11 @@ $("benvinguda").onclose = async () => {
 };
 $("form-benvinguda").onsubmit = async (e) => {
 	e.preventDefault();
-	const b = $("desa-benvinguda"), eraUsuari = benvingudaAra.usuari;
-	$("error-benvinguda").textContent = "";
+	const b = $("desa-benvinguda"), eraUsuari = benvingudaAra.usuari, f = e.target;
+	// (ho diu el pop-up, i no el navegador, que ho diria en el seu idioma)
+	const falta = [...(eraUsuari && !f.usuari.value.trim() ? [[f.usuari, "posa't un nom d'usuari"]] : []), ...(benvingudaAra.genere && !f.genere.value ? [[f.genere, "tria com vols que parlem de tu"]] : [])];
+	$("error-benvinguda").textContent = falta.length ? falta.map((x) => x[1]).join(" i ") + "." : "";
+	if (falta.length) return falta[0][0].focus();
 	b.disabled = true;
 	try {
 		const c = await desaBenvinguda();
@@ -150,11 +155,6 @@ $("form-benvinguda").onsubmit = async (e) => {
 		if (eraUsuari) avis("ja tens nom d'usuari: @" + c.username);
 	} catch (err) { $("error-benvinguda").textContent = err.message; }
 	finally { b.disabled = false; }
-};
-$("surt-usuari").onclick = async () => {
-	$("error-benvinguda").textContent = "";
-	await $("sortir").onclick();
-	$("error-benvinguda").textContent = $("error").textContent;
 };
 
 async function inicia() {
@@ -244,6 +244,13 @@ async function apiParany(path, body, parany) {
 	return data;
 }
 const aqui = () => location.pathname.replace(/[^/]*$/, "");   // /app/
+// si no es tria com parlar-ne, ho diu l'app i no el navegador (en el seu idioma)
+{
+	const s = $("form-registre").genere, mira = () => s.setCustomValidity(s.value ? "" : "tria com vols que parlem de tu.");
+	s.onchange = mira;
+	$("form-registre").addEventListener("reset", () => setTimeout(mira));
+	mira();
+}
 $("form-registre").onsubmit = async (e) => {
 	e.preventDefault();
 	const f = e.target;

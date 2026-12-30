@@ -112,13 +112,13 @@ function nomsPassos(t, numeraDescansos) {
 		: p.segueix && n ? "bloc " + n + " (continuació)" : "bloc " + ++n + (t.blocks && !numeraDescansos ? " de " + t.blocks : ""));
 }
 function filesFil(t) {
-	const noms = nomsPassos(t);
+	const noms = nomsPassos(t), llargs = noms.some((x) => x.includes("("));   // ("bloc 2 (continuació)")
 	return t.fil.map((p, i) => {
 		const bloc = p.tipus === "bloc";
-		const tr = el("tr", { className: "pas" + (bloc ? "" : " descans") + (i === t.fil.length - 1 ? " darrer-pas" : "") });
+		const tr = el("tr", { className: "pas" + (llargs ? " noms-llargs" : "") + (bloc ? "" : " descans") + (i === t.fil.length - 1 ? " darrer-pas" : "") });
 		tr.dataset.sessio = t.id;
 		tr.append(td("plat fil-linia"), td("data", data(p.startedAt)),
-			td("etiqueta", noms[i]),
+			td("etiqueta", noms[i].replace(" ", "\u00a0")),
 			tdTemps(p.endedAt - p.startedAt), td("accions"));
 		return tr;
 	});
@@ -329,11 +329,13 @@ async function carrega(suau = false) {
 	// els recents de la principal són sempre els més nous: amb filtres o amb un altre ordre a "tots els plats", es
 	// demanen a part (i són els que es desen al dispositiu)
 	const demanaLlista = (o, f) => api("api/timers?limit=" + (quants && Math.max(quants, 50)) + "&sort=" + o.col + "&dir=" + o.dir + "&" + f);
+	const sense = (...noms) => new URLSearchParams([...filtre].filter(([k]) => !noms.includes(k)));
 	const demana = () => Promise.all([demanaLlista(ordre, filtre), api("api/timers/all"),
-		filtre.size ? api("api/timers/all?" + filtre) : null,
+		// (sense el filtre d'etiqueta: a la taula i a les barres també hi surten les que no s'han triat, en gris)
+		sense("etiqueta").size ? api("api/timers/all?" + sense("etiqueta")) : null,
 		connexio && (filtre.size || ordre.col !== PER_DATA.col || ordre.dir !== PER_DATA.dir) ? demanaLlista(PER_DATA, "") : null,
 		// (amb el filtre d'estrelles, "quantes de cada" es fa amb els altres filtres)
-		filtre.has("estrelles") ? api("api/timers/all?" + new URLSearchParams([...filtre].filter(([k]) => k !== "estrelles"))) : null]);
+		filtre.has("estrelles") ? api("api/timers/all?" + sense("etiqueta", "estrelles")) : null]);
 	let rebut;
 	try { rebut = await demana(); }
 	catch (err) { if (!(err instanceof SenseXarxa) || !filtre.size) throw err; filtre = parametresFiltres(); rebut = await demana(); }
@@ -341,6 +343,8 @@ async function carrega(suau = false) {
 	if (!connexio) ({ dades: estat, tots } = ForaLinia.aplica(estat, tots, await ForaLinia.accions(soc.id), Date.now()));
 	// (una resposta que arriba tard no trepitja una de més nova)
 	if (torn < carregaPintada || !soc) return;
+	// (ni una d'uns filtres que ja s'han tornat a canviar: la dels d'ara està a punt d'arribar)
+	if (torn < nCarrega && String(filtre) !== String(parametresFiltres())) return;
 	carregaPintada = torn;
 	if (connexio) versions.plats = estat.versio;
 	pintaDades({ estat, tots, filtrats, perData, senseEstrelles }, suau);
@@ -382,7 +386,7 @@ function pintaDades({ estat, tots, filtrats, perData, senseEstrelles }, suau) {
 	mostraEstat();
 	pintaRepren();
 	if (eraCopia) jaAlDia();
-	const nova = JSON.stringify([recent, last, total, totalMs, nous.recent.slice(0, RECENTS + 1), nous.total, tots, filtrats, connexio, ordre, clauDia(new Date()), !!(running || serie)]);
+	const nova = JSON.stringify([recent, last, total, totalMs, nous.recent.slice(0, RECENTS + 1), nous.total, tots, filtrats, String(parametresFiltres()), connexio, ordre, clauDia(new Date()), !!(running || serie)]);
 	// (un refresc que no ha demanat ningú no trepitja el que s'està editant a les llistes: es pintarà després)
 	llistesPendents = suau && nova !== signatura && editantLlistes();
 	if (llistesPendents) { if (!deCopia) actualitzaNotificacio(); return; }

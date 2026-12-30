@@ -50,7 +50,7 @@ function obrePagina() {
 	for (const d of ["tria-plat", "tria-nevera"]) if ($(d).open) $(d).close();
 	if ($("claus-api").open) $("claus-api").close();
 	// les gràfiques tornen del perfil d'un amic
-	if (mirant) { mirant = null; triada = null; despl = 0; vistaTriada = false; $("lloc-estad").append($("bloc-estad")); }
+	if (mirant) { mirant = null; triadesAmic.clear(); despl = 0; vistaTriada = false; $("lloc-estad").append($("bloc-estad")); }
 	obert = confirmantDeixar = editantNickname = null;
 	$("lloc-estad-amic").hidden = true;
 	mostraVista(apartat || "app");

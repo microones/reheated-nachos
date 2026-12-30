@@ -64,6 +64,8 @@ function pintaNoMolestar() {
 	// només mentre hi ha un plat al microones (també en pausa o al descans) i si hi ha amics que en puguin enviar
 	b.hidden = !amics || !amics.friends.length || !hiHaPlat || esDemo();
 	b.ariaPressed = String(si);
+	b.disabled = !connexio;
+	b.title = connexio ? "no molestar" : "no molestar (cal connexió)";
 	// (a la fila del plat, al lloc de l'estrella dels preferits, que mentre s'escalfa no es pot fer servir)
 	$("boto-preferit").hidden = esDemo() || !b.hidden;
 }
@@ -219,8 +221,8 @@ $("cerca-amic").oninput = pintaAmics;
 // les estadístiques són les mateixes que les teves: el bloc es mou aquí i dibuixa els plats de l'amic
 // el nom amb què veus un amic: el teu nickname per a ell (privat: només el veus tu) o, si no, el seu
 const nomDe = (f) => f.nickname || f.name;
-// "amic" o "amiga", segons el teu gènere (buit si no se sap o és "altres")
-const socAmic = () => ({ m: "amic", f: "amiga" })[aspecteCompte?.gender] || "";
+// "amic", "amiga", "amigui" o "amigue", segons com vols que parlem de tu (buit si no se sap o només vols el nom)
+const socAmic = () => ({ m: "amic", f: "amiga", i: "amigui", e: "amigue" })[aspecteCompte?.gender] || "";
 // al perfil: el nom (o el nickname, amb el nom de debò a sota) i un llapis per posar-li o canviar-li el nickname
 function pintaNomAmic(f) {
 	// el nom, centrat; el llapis, just a la dreta (fora del centrat)
@@ -275,12 +277,13 @@ async function obrePerfil(id) {
 		$("lloc-estad-amic").hidden = $("rebost-amic").hidden = true;
 		let rebut;
 		try { rebut = await api("api/friends/" + encodeURIComponent(id)); }
-		catch (err) { return error(err.message); }
+		// (sense connexió no s'hi pot entrar: obrePagina el porta a la principal)
+		catch (err) { if (err instanceof SenseXarxa && amicObert === id) return ves("amics", true); return error(err.message); }
 		if (amicObert !== id) return;   // ja s'ha anat a una altra pàgina
 		obert = rebut;
 		if (obert.shareStats) {
 			mirant = { timers: obert.timers, shareLabels: obert.shareLabels, amagades: new Set(obert.hiddenCharts || []), rangs: obert.heatRanges, buit: Noms.amb(nomDe(f), obert.gender) + " encara no ha escalfat cap plat." };
-			despl = 0; triada = null; vistaTriada = false;
+			despl = 0; triadesAmic.clear(); vistaTriada = false;
 			$("lloc-estad-amic").append($("bloc-estad"));
 			$("lloc-estad-amic").hidden = false;
 			mostraEstadistiques();

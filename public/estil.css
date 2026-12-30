@@ -32,7 +32,7 @@ small, .gris { color: var(--gris); }
 /* sense connexió: el que necessita el servidor s'amaga i diu per què */
 .cal-xarxa { display: none; }
 body.sense-xarxa .cal-xarxa { display: block; }
-body.sense-xarxa :is(#llistat-amics, #filtres-desats, details:has(> #form-filtres), #mes-plats) { display: none; }
+body.sense-xarxa :is(#llistat-amics, #dibuixets, #filtres-desats, details:has(> #form-filtres), #mes-plats) { display: none; }
 body.sense-xarxa :is(#vista-configuracio, #vista-canvia-contrasenya, #vista-admin) > :not(.capcalera-pagina, .cal-xarxa),
 body.sense-xarxa #perfil-amic > :not(:first-child, .cal-xarxa) { display: none !important; }
 /* títols que no es veuen, però que els lectors de pantalla diuen */
@@ -56,9 +56,9 @@ input {
 	max-width: 100%;
 	box-sizing: border-box;
 }
-/* el gènere: com els camps de text, amb la fletxa de les llistes */
+/* com vols que parlem de tu: com els camps de text, amb la fletxa de les llistes */
 .tria-genere {
-	font: inherit; padding: 0.3em 1.8em 0.3em 0.5em; border: 1px solid var(--text); border-radius: 0; width: 16em; max-width: 100%; box-sizing: border-box; cursor: pointer;
+	font: inherit; padding: 0.3em 1.6em 0.3em 0.5em; border: 1px solid var(--text); border-radius: 0; width: 17.5em; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box; cursor: pointer;
 	-webkit-appearance: none; appearance: none; background: var(--fons) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z'/%3E%3C/svg%3E") no-repeat right 0.6em center / 0.6em;
 }
 :root.fosc :is(.tria-genere, #form-filtres select) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='%23ececec' d='M0 0h10L5 6z'/%3E%3C/svg%3E"); }
@@ -159,7 +159,7 @@ button.quadrat { justify-content: center; }
 #franja-temps { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--tema); }
 #franja.quiet #franja-temps { color: var(--gris); }
 /* els plats d'abans del darrer: una línia; l'obert ensenya també la data i les icones */
-#recents, #recents tbody { display: block; }
+#recents { display: block; }
 #recents[hidden] { display: none; }
 /* una etiqueta sense espais no eixampla la taula (ni la pàgina): es parteix */
 :is(#taula td.etiqueta, #estad-taula td:first-child) { overflow-wrap: anywhere; }
@@ -276,7 +276,11 @@ tr.edicio.de-sessio .edita-pas input { width: 100%; min-width: 0; box-sizing: bo
 #taula td.fil-linia::after { content: ""; position: absolute; left: 14px; top: 50%; width: 8px; border-top: 1px solid var(--gris-mig); }
 tr.pas[hidden] { display: none !important; }
 /* el fil, a la pàgina principal: una línia per sessió, sota el plat */
-:is(#darrer-plat, #recents) tr.pas { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "data etiqueta temps"; align-items: baseline; column-gap: 0.8em; padding: 0.1em 0 0.1em 0.7em; border: 0; }
+/* (les columnes són les mateixes per a totes les files, amb subgrid, i cap text no es parteix per dins) */
+#darrer-plat, #recents tbody { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 0.8em; }
+:is(#darrer-plat, #recents tbody) > tr { grid-column: 1 / -1; min-width: 0; }
+:is(#darrer-plat, #recents) tr.pas { display: grid; grid-template-columns: subgrid; grid-template-areas: "data etiqueta temps"; align-items: baseline; padding: 0.1em 0 0.1em 0.7em; border: 0; }
+:is(#darrer-plat, #recents, #taula) tr.pas td { white-space: nowrap; overflow-wrap: normal; }
 :is(#darrer-plat, #recents) tr.pas td { border: 0; font-size: 0.85em; font-weight: normal; color: var(--gris-fosc); }
 :is(#darrer-plat, #recents) tr.pas.descans td { color: var(--gris); }
 :is(#darrer-plat, #recents) tr.pas :is(td.plat, td.accions) { display: none; }
@@ -408,7 +412,8 @@ button.quadrat svg { width: 14px; height: 14px; display: block; }
 #benvinguda .diu-gat { box-sizing: border-box; max-width: min(22em, 100% - 3.2em); }
 #form-benvinguda > p, #usuari-benvinguda p { margin: 0.7em 0 0; }
 #usuari-benvinguda { margin-bottom: 0.7em; }
-#form-registre .amb-arrova { width: 16em; max-width: 100%; margin: 0 auto; }
+#form-registre p > input { width: 17.5em; }
+#form-registre .amb-arrova { width: 17.5em; max-width: 100%; margin: 0 auto; }
 #usuari-benvinguda .amb-arrova { max-width: 20em; margin: 0 auto; }
 .pestanyes button { flex: 1; padding: 0.5em 0.4em; }
 .pestanyes button + button { border-left: 0; }
@@ -1176,6 +1181,11 @@ tr.triable:focus { outline: none; }
 tr.triable:focus-visible td { outline: 1px solid var(--text); outline-offset: -1px; }
 tr.triable[aria-pressed="true"] td { background: var(--gris-fons); }
 tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(--tema); }
+/* amb alguna de triada, les altres en gris */
+#estad-taula.amb-tria tr[aria-pressed="false"] td { color: var(--gris); }
+#estad-taula tr[aria-pressed="true"] td.gris:not(.temps) { color: var(--text); }
+#avis-tria { text-align: left; margin: 0.3em 0 0; }
+#avis-tria:empty { display: none; }
 #resum-periode { margin: 0.4em 0 0; text-align: left; }
 .dades-grafica { text-align: left; font-size: 0.9em; margin-top: 0.3em; }
 .dades-grafica summary { cursor: pointer; }
@@ -1327,6 +1337,17 @@ tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(-
 	/* al mòbil, el nom i el temps a sobre, i l'inici a tot l'ample */
 	.edita-pas { grid-template-columns: minmax(0, 1fr) 5.5em; }
 	.edita-pas input[type="datetime-local"] { grid-area: 2 / 1 / 3 / 3; }
+	/* totes les files del fil, amb les mateixes columnes */
+	#taula tbody { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; column-gap: 0.5em; }
+	#taula tbody > tr { grid-column: 1 / -1; min-width: 0; }
+	#taula tr.pas { grid-template-columns: subgrid; }
+	#taula tr.pas td.plat { width: 20px; padding: 0; }
+	#taula tr.pas td { padding: 0.1em 0; font-size: 0.85em; }
+	/* a la pàgina principal, el fil surt de sota el dibuix: aprofita tot l'ample */
+	.darrer-cos { align-items: flex-start; }
+	#darrer-plat tr.fil-obert { min-height: 68px; }
+	#darrer-plat tr.pas { margin-left: calc(-64px - 0.9em); }
+	#recents tr.pas { margin-left: 0.4em; padding-right: 0; }
 	#taula tr.fila-comentari, #taula tr.fila-comentari td { display: block; }
 	#taula tr.fila-comentari td { padding: 0 0 0.8em; }
 }
@@ -1416,6 +1437,7 @@ tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(-
 .molt-estret #estad-taula tr { display: flex; flex-wrap: wrap; justify-content: space-between; }
 .molt-estret #estad-taula td { min-width: 0; flex: 1 1 auto; }
 .molt-estret #caixa-rebost { gap: 0.3em; padding-right: 0.3em; }
+.fil-estret .tria-genere { padding-right: 1.15em; background-size: 0.5em; background-position: right 0.35em center; }
 .molt-estret .tria-genere { padding-right: 1.1em; background-position: right 0.3em center; }
 .molt-estret #benvinguda .tria-genere { padding-left: 0.2em; }
 .molt-estret #crispetes-config :is(.grup, .hores-minuts) { max-width: 100%; flex-wrap: wrap; justify-content: center; }
@@ -1430,11 +1452,21 @@ tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(-
 .molt-estret #darrer-plat tr.plat td.temps { text-align: left; }
 /* el títol, a dins de la caixa en lloc de sobre la vora: pot fer dues línies */
 .molt-estret #darrer .titol-darrer { position: static; padding: 0; margin-bottom: 0.4em; }
-.molt-estret :is(#darrer-plat, #recents) tr.pas { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "etiqueta temps" "data data"; }
+/* si no hi cap, la data a sota */
+:is(.fil-estret tr.pas, .estret tr.pas.noms-llargs):is(#darrer-plat *, #recents *) { grid-template-areas: "etiqueta etiqueta temps" "data data data"; padding-bottom: 0.4em; }
+:is(.fil-estret tr.pas, .estret tr.pas.noms-llargs):is(#taula *) { grid-template-areas: "plat etiqueta etiqueta temps" "plat data data data"; }
+:is(.fil-estret tr.pas, .estret tr.pas.noms-llargs):is(#taula *) td.data { padding-bottom: 0.5em; }
+/* amb la lletra molt grossa, si tampoc no hi caben el nom i el temps, el temps també baixa */
+.molt-estret :is(#darrer-plat, #recents) tr.pas { display: flex; flex-wrap: wrap; column-gap: 0.5em; }
+.molt-estret :is(#darrer-plat, #recents, #taula) tr.pas :is(td.etiqueta, td.data) { white-space: normal; }
+.molt-estret :is(#darrer-plat, #recents) tr.pas td.etiqueta { flex: 1 1 auto; }
+.molt-estret :is(#darrer-plat, #recents) tr.pas td.data { order: 1; flex-basis: 100%; }
+:is(.molt-estret tr.pas, .fil-estret tr.pas.noms-llargs):is(#taula *) { grid-template-areas: "plat etiqueta etiqueta etiqueta" "plat data data data" "plat temps temps temps"; }
+:is(.molt-estret tr.pas, .fil-estret tr.pas.noms-llargs):is(#taula *) td.temps { text-align: left; }
+/* un plat amb sessions: la data a sota, i el nom es llegeix sencer */
+.poc-ample #recents tr.plat:has(.fil-boto):not(.oberta, .a-esborrar) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "plat etiqueta temps" "plat data data" "plat extracte extracte"; }
 .molt-estret #recents tr.plat:has(.fil-boto):not(.oberta, .a-esborrar) { grid-template-areas: "plat etiqueta etiqueta" "plat data temps" "plat extracte extracte"; }
 .molt-estret.tactil #recents tr.plat.oberta:has(.fil-boto) { grid-template-areas: "plat etiqueta etiqueta" "plat data temps" "plat extracte extracte" "accions accions accions"; }
-.molt-estret #recents tr.pas { margin-left: 0.4em; padding-right: 0; }
-.molt-estret #taula tr.pas { grid-template-areas: "plat etiqueta temps" "plat data data"; grid-template-columns: auto minmax(0, 1fr) auto; }
 .molt-estret :is(#recents, #darrer-plat) :is(td.data) { white-space: normal; }
 .molt-estret .botons-repren { flex-wrap: wrap; }
 .molt-estret #files-rangs input { width: 3em; padding-inline: 0; }

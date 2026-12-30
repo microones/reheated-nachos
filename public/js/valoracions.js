@@ -63,10 +63,10 @@ function filtraEstrelles(n) {
 const MIN_VALORATS = 3, MAX_MITJANES = 12;
 let mitjanesDe = "etiquetes";
 function pintaMitjanes(ini, fi, nomTriada) {
-	// (amb una etiqueta triada, només els plats: les etiquetes en serien una de sola)
-	const que = nomTriada ? "plats" : mitjanesDe, lloc = $("mitjanes"), per = new Map();
+	// (amb una sola etiqueta triada, només els plats)
+	const que = triades.size === 1 ? "plats" : mitjanesDe, lloc = $("mitjanes"), per = new Map();
 	document.querySelector("#bloc-mitjanes .titol-formatget").textContent = "valoració mitjana" + (nomTriada ? " | " + nomTriada : "");
-	$("tria-mitjanes").hidden = !!nomTriada;
+	$("tria-mitjanes").hidden = triades.size === 1;
 	for (const b of $("tria-mitjanes").children) b.ariaPressed = String(b.dataset.de === que);
 	const v = platsUnics(cronos(), ini, fi).filter((t) => t.rating);
 	for (const t of v) {

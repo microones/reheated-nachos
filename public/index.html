@@ -31,6 +31,8 @@
 					arrel.style.setProperty("--ample-em", em.toFixed(2));
 					arrel.classList.toggle("estret", em < 21.5);
 					arrel.classList.toggle("molt-estret", em < 16);
+					arrel.classList.toggle("fil-estret", em < 19);
+					arrel.classList.toggle("poc-ample", em < 25);
 				};
 				mesura();
 				new ResizeObserver(mesura).observe(arrel);
@@ -167,18 +169,18 @@
 			<p id="missatge-gran" tabindex="0"></p>
 		</dialog>
 
-		<!-- el que cal triar en obrir l'app, tot en un (vegeu benvinguda, a sessio.js). Sense nom d'usuari o gènere no es pot tancar -->
+		<!-- el que cal triar en obrir l'app, tot en un (vegeu benvinguda, a sessio.js). Sense nom d'usuari o tractament no es pot tancar -->
 		<dialog id="benvinguda" aria-labelledby="diu-benvinguda">
 			<div class="gat-tutorial">
-				<p class="diu-gat" id="diu-benvinguda"><strong>actually!</strong> <span id="text-benvinguda"></span><span id="gat-correus"> A partir d'ara, no podràs veure el correu electrònic de la resta d'usuaris.</span></p>
+				<p class="diu-gat" id="diu-benvinguda"><strong>actually!</strong> <span id="text-benvinguda"></span><span id="gat-correus"> a partir d'ara ja no veuràs el correu dels teus amics.</span></p>
 				<img src="gat-actually.png" alt="" width="96" height="96">
 			</div>
-			<form id="form-benvinguda">
+			<form id="form-benvinguda" novalidate>
 				<div id="usuari-benvinguda">
 					<p><span class="amb-arrova"><input name="usuari" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="21" aria-describedby="error-benvinguda"></span></p>
 					<p class="gris"><small>de 3 a 20 caràcters: lletres sense accent, números, punts i guions baixos.</small></p>
 				</div>
-				<p id="genere-benvinguda"><select name="genere" class="tria-genere" aria-label="gènere" autocomplete="off"><option value="" disabled selected hidden>gènere</option><option value="m">masculí</option><option value="f">femení</option><option value="altres">altres</option></select></p>
+				<p id="genere-benvinguda"><select name="genere" class="tria-genere" aria-label="com vols que parlem de tu?" autocomplete="off"><option value="" disabled selected hidden>com vols que parlem de tu?</option><option value="f">ella (la Maia)</option><option value="m">ell (el Pau)</option><option value="i">elli (li Mar)</option><option value="e">elle (le Mar)</option><option value="altres">només el meu nom, sense article</option></select></p>
 				<div class="op" id="mode-benvinguda"><span class="text-op">mode</span>
 					<span class="segments" role="group" aria-label="mode"><button type="button" data-aparenca="sistema">sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="nit">gris</button><button type="button" data-aparenca="fosc">negre</button></span></div>
 				<div class="op" id="fosca-benvinguda"><span class="text-op">quan el dispositiu és fosc</span>
@@ -187,7 +189,6 @@
 				<label class="op" id="trobar-benvinguda"><span class="text-op">qui no és amic teu et pot trobar pel nom</span><input type="checkbox" role="switch" id="trobar"></label>
 				<p id="error-benvinguda" role="alert"></p>
 				<p><button id="desa-benvinguda">desa</button></p>
-				<p class="gris"><button type="button" class="enllac" id="surt-usuari">surt</button></p>
 			</form>
 		</dialog>
 
@@ -202,7 +203,7 @@
 			<form id="form-registre" hidden>
 				<p><input name="nom" placeholder="nom" aria-label="nom" autocomplete="name" maxlength="100" required></p>
 				<p><span class="amb-arrova"><input name="usuari" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="21" title="de 3 a 20 caràcters: lletres sense accent, números, punts i guions baixos" required></span></p>
-				<p><select name="genere" class="tria-genere" aria-label="gènere" autocomplete="off" required><option value="" disabled selected hidden>gènere</option><option value="m">masculí</option><option value="f">femení</option><option value="altres">altres</option></select></p>
+				<p><select name="genere" class="tria-genere" aria-label="com vols que parlem de tu?" autocomplete="off" required><option value="" disabled selected hidden>com vols que parlem de tu?</option><option value="f">ella (la Maia)</option><option value="m">ell (el Pau)</option><option value="i">elli (li Mar)</option><option value="e">elle (le Mar)</option><option value="altres">només el meu nom, sense article</option></select></p>
 				<p><input name="email" type="email" placeholder="correu" aria-label="correu" autocomplete="email" maxlength="200" required></p>
 				<p><input name="password" type="password" placeholder="contrasenya" aria-label="contrasenya" autocomplete="new-password" minlength="8" maxlength="128" required></p>
 				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" maxlength="128" required></p>
@@ -378,6 +379,7 @@
 					<details class="dades-grafica" id="dades-grafica"><summary class="gris">dades de la gràfica</summary><table id="dades-periode"></table></details>
 				</div>
 				<table id="taula-etiquetes" class="caixa-taula"><tbody id="estad-taula"></tbody></table>
+				<p id="avis-tria" class="gris" role="status"></p>
 
 				<!-- cada dia de l'any, com més fosc més hores -->
 				<div id="bloc-calendari">
@@ -637,7 +639,7 @@
 						<div class="camps-perfil">
 							<input id="nom-config" maxlength="100" placeholder="nom" aria-label="nom">
 							<span class="amb-arrova"><input id="usuari-config" maxlength="21" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span>
-							<select id="genere-config" class="tria-genere" aria-label="gènere" autocomplete="off"><option value="" disabled selected hidden>gènere</option><option value="m">masculí</option><option value="f">femení</option><option value="altres">altres</option></select>
+							<select id="genere-config" class="tria-genere" aria-label="com vols que parlem de tu?" autocomplete="off"><option value="" disabled selected hidden>com vols que parlem de tu?</option><option value="f">ella (la Maia)</option><option value="m">ell (el Pau)</option><option value="i">elli (li Mar)</option><option value="e">elle (le Mar)</option><option value="altres">només el meu nom, sense article</option></select>
 							<input id="correu-config" type="email" maxlength="200" placeholder="correu" aria-label="correu" autocomplete="email">
 							<p id="accions-foto"></p>
 						</div>

@@ -75,8 +75,9 @@ type TimerFilter = { where: string[]; args: (string | number)[]; order: string }
 //   estrelles          cap | 1 | 2 | 3 | 4 | 5
 //   comentari          si | no
 //   text               words inside the comment (case doesn't matter)
-// at most this many values of one filter
-const MAX_VALUES = 10;
+// at most this many values of one filter. Of the labels, more: the page lets choose 50 (as a saved filter, see filtres.ts), and
+// it sends every spelling of each ("Física", "física"), because here they are compared exactly
+const MAX_VALUES = 10, MAX_LABELS = 200;
 function timerFilter(params: URLSearchParams): TimerFilter | string {
   const sort = params.get("sort") ?? "data", dir = params.get("dir") ?? "desc";
   if (!(sort in SORT_ORDER) || (dir !== "asc" && dir !== "desc")) return "Ordre no vàlid";
@@ -91,7 +92,8 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
   // every filter but the comment one may come several times: the values of the same filter are joined
   // with OR (any of them), and the different filters with AND (all of them)
   const many = (name: string) => params.getAll(name).filter((v) => v !== "");
-  if (["periode", "etiqueta", "exclou", "plat", "temps", "estrelles"].some((k) => params.getAll(k).length > MAX_VALUES)) return "Massa filtres";
+  if (["periode", "plat", "temps", "estrelles"].some((k) => params.getAll(k).length > MAX_VALUES)) return "Massa filtres";
+  if (["etiqueta", "exclou"].some((k) => params.getAll(k).length > MAX_LABELS)) return "Massa etiquetes alhora";
   const anyOf = (parts: string[]) => { if (parts.length) where.push("(" + parts.join(" OR ") + ")"); };
   // a range "a~b" (either side may be empty) of whole numbers up to max; null if it isn't valid
   const range = (v: string, max: number) => {

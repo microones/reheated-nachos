@@ -124,16 +124,17 @@ function etiquetesFranja(a, b) {
 	const per = new Map();
 	for (const t of cronos()) {
 		const ms = msFranja(t, a, b), k = clauEtiqueta(t);
-		if (ms && k) per.set(k, [t.label.trim(), (per.get(k)?.[1] ?? 0) + ms / 60000, k]);
+		// (sense etiqueta, només si s'ha triat)
+		if (ms && compta(t) && (k || triades.size)) per.set(k, [t.label.trim() || "sense etiqueta", (per.get(k)?.[1] ?? 0) + ms / 60000, k]);
 	}
 	return [...per.values()].sort((x, y) => y[1] - x[1]);
 }
-// una barra a trossos: [[color, minuts], ...] en l'ordre del formatget (les juntes a "altres", un sol tros)
+// una barra a trossos: [[color, minuts], ...] en l'ordre del formatget (les juntes a "altres", un sol tros). Només les triades, si n'hi ha
 function trossosFranja([a, b], colors) {
 	const per = new Map([...colors.values()].map((c) => [c, 0]));
 	for (const t of cronos()) {
 		const ms = msFranja(t, a, b), c = colors.get(clauEtiqueta(t)) ?? colorAltres();
-		if (ms) per.set(c, (per.get(c) ?? 0) + ms / 60000);
+		if (ms && compta(t)) per.set(c, (per.get(c) ?? 0) + ms / 60000);
 	}
 	return [...per].filter((x) => x[1] > 0);
 }
@@ -184,13 +185,13 @@ function mostraBafarada(caixa, x, y, linies) {
 	b.style.left = Math.max(0, Math.min(w - bw, x - bw / 2)) + "px";
 	b.style.top = -(b.offsetHeight + 6) + "px";
 }
-// les línies de les etiquetes ([nom, minuts, clau], de més a menys temps), amb el seu color, i "la resta"
+// les línies de les etiquetes ([nom, minuts, clau], de més a menys temps), amb el seu color, i "la resta" (de les triades, si n'hi ha)
 function liniesEtiquetes(vistes, tot, colors) {
 	const quadre = (k) => { const c = colors.get(k) ?? colorAltres(); return el("i", { style: `background:${c};border-color:${voraDe(c)}` }); };
-	const fila = (nom, min, k) => [el("span", {}, ...(k ? [quadre(k)] : []), nom), el("span", {}, hmCurt(min))];
+	const fila = (nom, min, k) => [el("span", {}, ...(k !== undefined ? [quadre(k)] : []), nom), el("span", {}, hmCurt(min))];
 	const resta = tot - vistes.reduce((s, x) => s + x[1], 0);
 	return [...vistes.map(([nom, min, k]) => [fila(nom, min, k), "etiqueta-bafarada"]),
-		...(vistes.length && resta >= 0.5 ? [[fila("la resta", resta), "etiqueta-bafarada gris"]] : [])];
+		...(vistes.length && resta >= 0.5 ? [[fila(triades.size ? "les altres triades" : "la resta", resta), "etiqueta-bafarada gris"]] : [])];
 }
 const amagaBafarada = (caixa) => { const b = caixa.querySelector(".bafarada"); if (b) b.hidden = true; };
 
@@ -225,9 +226,9 @@ document.addEventListener("click", (e) => {
 const clau = (color, text, ratlla) => el("span", { className: "clau" }, el("i", { className: ratlla ? "ratlla" : "", style: "background:" + color }), text);
 
 // el període triat: una barra per franja, desglossada per etiquetes (cadascuna amb el color del formatget, i la
-// que té més temps a baix). Amb una etiqueta triada, la seva part en vermell a baix i la resta en gris a sobre; el període anterior, una ratlleta negra a la seva altura
+// que té més temps a baix). Amb etiquetes triades, la seva part a baix (si n'hi ha una de sola, en vermell) i la resta en gris a sobre; el període anterior, una ratlleta negra a la seva altura
 function pintaComparacio(ini, fi, nom, nomTriada, colors) {
-	const desglossa = !nomTriada && colors.size > 0;
+	const desglossa = triades.size !== 1 && colors.size > 0;
 	// "aquesta setmana" només si és l'actual; si no, el nom del període ("2025", "novembre del 2025"...)
 	const nomActual = despl === 0 ? NOMS_ACTUAL[vista] : nom;
 	const anterior = periode(despl - 1);   // null a "sempre"
@@ -290,8 +291,8 @@ function pintaComparacio(ini, fi, nom, nomTriada, colors) {
 	// zona sensible: tota la franja, no només la barra; també amb el teclat
 	fr.forEach(([a, b], i) => {
 		const [tot, sel] = act[i];
-		// de què és el temps de la barra: les tres etiquetes amb més temps (amb una de triada, ja se sap)
-		const top = nomTriada || (mirant && !mirant.shareLabels) ? [] : etiquetesFranja(a, b).slice(0, 3);
+		// de què és el temps de la barra: les tres etiquetes amb més temps (amb una de sola triada, ja se sap)
+		const top = triades.size === 1 || (mirant && !mirant.shareLabels) ? [] : etiquetesFranja(a, b).slice(0, 3);
 		const hit = sv("rect", { x: esq + sw * i, y: dalt, width: sw, height: H, fill: "transparent", tabindex: 0,
 			"aria-label": nomFranja(a) + ": " + hmCurt(sel) + (nomTriada ? " de " + nomTriada + " (" + hmCurt(tot) + " en total)" : "") + top.map(([e, m]) => ", " + e + " " + hmCurt(m)).join("") + (nomAnt ? "; " + nomAnt + ": " + hmCurt(ant[i] || 0) : "") });
 		const mostra = () => {
@@ -299,8 +300,8 @@ function pintaComparacio(ini, fi, nom, nomTriada, colors) {
 			// si amb totes tres el quadre surt per dalt de la pantalla, les que hi càpiguen
 			for (let quantes = top.length; quantes >= 0; quantes--) {
 				const linies = [[hmCurt(sel) + (nomTriada ? " de " + nomTriada : ""), "valor"], [nomFranja(a), "gris"]];
+				linies.push(...liniesEtiquetes(top.slice(0, quantes), sel, colors));
 				if (nomTriada) linies.push(["total: " + hmCurt(tot), "gris"]);
-				linies.push(...liniesEtiquetes(top.slice(0, quantes), tot, colors));
 				if (frAnt[i]) linies.push([nomAnt + " (" + nomFranja(frAnt[i][0]) + "): " + hmCurt(ant[i]), "gris"]);
 				mostraBafarada(caixa, esq + sw * i + sw / 2, yDe(Math.max(tot, ant[i] || 0)), linies);
 				if (caixa.querySelector(".bafarada").getBoundingClientRect().top >= 0) break;
@@ -485,12 +486,20 @@ function colorsEtiquetes(ini, fi) {
 	const porcions = porcionsEtiquetes(ini, fi), colors = new Map(porcions.filter((p) => !p.altres).map((p) => [p.clau, p.color]));
 	if (![...colors.keys()].some((k) => k !== "")) return new Map();
 	if (porcions.some((p) => p.altres)) for (const p of repartiment(ini, fi, clauEtiqueta, () => "")) if (!colors.has(p.clau)) colors.set(p.clau, colorAltres());
+	// amb diverses de triades, les que són a "altres" prenen el to d'una que no s'ha triat (que ara es veu en gris): així no es confonen
+	if (triades.size > 1) {
+		const lliures = tonsFormatget().filter((c) => ![...triades].some((k) => colors.get(k) === c));
+		for (const k of triades) if (colors.get(k) === colorAltres()) colors.set(k, lliures.shift() ?? colorAltres());
+	}
 	return colors;
 }
 // els dos tons més clars porten una vora, perquè es vegin sobre el fons
 const voraDe = (c) => c === colorAltres() || c === colorSenseEtiqueta() ? barreja(COLOR_ACTUAL, COLOR_FONS, 0.45) : c;
-function pintaFormatgetEtiquetes(ini, fi) {
-	const porcions = porcionsEtiquetes(ini, fi);
+function pintaFormatgetEtiquetes(ini, fi, colors, nomTriada) {
+	// (amb diverses de triades, només aquestes, amb el mateix color que a les barres)
+	const porcions = !triades.size ? porcionsEtiquetes(ini, fi) : retalla(repartiment(ini, fi, clauEtiqueta, (t) => t.label.trim() || "sense etiqueta", compta))
+		.map((p) => ({ ...p, color: p.altres ? colorAltres() : colors.get(p.clau) ?? COLOR_ACTUAL }));
+	document.querySelector("#bloc-etiquetes .titol-formatget").textContent = "etiquetes" + (nomTriada ? " | " + nomTriada : "");
 	pintaFormatget($("pastis-etiquetes"), $("llegenda-etiquetes"), porcions, "temps per etiqueta");
 }
 
@@ -501,15 +510,15 @@ function pintaCalor(any, nomTriada, colors) {
 	const gener = new Date(any, 0, 1), desembre = new Date(any + 1, 0, 1);
 	const despGener = (gener.getDay() + 6) % 7;   // dilluns = 0
 	const minuts = new Map(), etiquetes = new Map();   // de cada dia, el temps i com es reparteix entre les etiquetes
-	const desglossa = !nomTriada && !(mirant && !mirant.shareLabels);
+	const desglossa = triades.size !== 1 && !(mirant && !mirant.shareLabels);
 	for (const t of cronos()) {
 		const d = new Date(t.startedAt), dia = clauDia(d), min = (t.endedAt - t.startedAt) / 60000, k = clauEtiqueta(t);
 		if (d.getFullYear() !== any || !compta(t)) continue;
 		minuts.set(dia, (minuts.get(dia) || 0) + min);
-		if (!desglossa || !k) continue;
+		if (!desglossa || (!k && !triades.size)) continue;
 		if (!etiquetes.has(dia)) etiquetes.set(dia, new Map());
 		const per = etiquetes.get(dia);
-		per.set(k, [t.label.trim(), (per.get(k)?.[1] ?? 0) + min, k]);
+		per.set(k, [t.label.trim() || "sense etiqueta", (per.get(k)?.[1] ?? 0) + min, k]);
 	}
 	// al perfil d'un amic, un punt als dies que tu també vas escalfar alguna cosa
 	const meus = new Set(mirant ? totsElsCronos.map((t) => clauDia(new Date(t.startedAt))) : []);

@@ -16,6 +16,9 @@ function posaConnexio(si) {
 	// (sense adreça, l'enllaç no porta enlloc ni s'hi arriba amb el tabulador)
 	const a = $("cap-a-amics");
 	if (si) { a.href = "amics"; a.removeAttribute("aria-disabled"); } else { a.removeAttribute("href"); a.ariaDisabled = "true"; }
+	// (ni dibuixets, ni el "no molestar": tot el que és dels amics necessita el servidor)
+	if (!si) for (const d of ["envia-dibuixet", "dibuixet-gran", "historial"]) if ($(d).open) $(d).close();
+	pintaNoMolestar();
 	pintaConnexio();
 	// en tornar: el que no es podia veure (el plat i els canvis pendents ja els porta qui l'ha notat)
 	if (si && soc && !esDemo()) setTimeout(() => { carregaAmics().catch(() => {}); carregaReceptes().catch(() => {}); carregaFiltres().catch(() => {}); if (apartat === "configuracio" && !desat) carregaConfiguracio().catch(() => {}); });

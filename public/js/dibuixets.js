@@ -91,7 +91,7 @@ $("dibuixet-gran").onclose = () => obreDibuixetsNous();
 // si s'ha triat a la configuració, els que arriben s'obren sols, un cop a cada dispositiu i d'un en un, del més
 // antic al més nou. Si hi ha un altre pop-up o s'està escrivint, esperen (es torna a mirar cada 20 segons)
 function obreDibuixetsNous() {
-	if (!amics || !soc || esDemo()) return;
+	if (!amics || !soc || esDemo() || !connexio) return;
 	const clau = "dibuixet-mostrat-" + soc.id, fins = Number(localStorage.getItem(clau)) || 0;
 	// (l'app d'Android també obre la pàgina un moment sense ensenyar-la: llavors no fa cap amplada)
 	if (document.visibilityState !== "visible" || !innerWidth) return;

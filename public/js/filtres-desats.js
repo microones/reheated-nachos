@@ -10,11 +10,13 @@ function filtreAra() {
 	const p = parametresFiltres(), d = {}, drecera = dreceraActual();
 	const dates = campsDe("data").map((c) => c.querySelector('[name="des"]').value + "~" + c.querySelector('[name="fins"]').value).filter((v) => v !== "~");
 	if (dates.length) d.data = drecera ? [drecera] : dates;
-	for (const k of ["etiqueta", "exclou", "plat", "temps", "estrelles"]) if (p.has(k)) d[k] = [...new Set(p.getAll(k))];
+	// (de cada etiqueta, un sol nom: les majúscules no compten)
+	for (const k of ["etiqueta", "exclou"]) if (p.has(k)) d[k] = etiquetesDe(k).map((e) => e.nom);
+	for (const k of ["plat", "temps", "estrelles"]) if (p.has(k)) d[k] = [...new Set(p.getAll(k))];
 	for (const k of ["comentari", "text"]) if (p.has(k)) d[k] = p.get(k);
 	return d;
 }
-const clauFiltre = (d) => JSON.stringify(Object.keys(d).sort().map((k) => [k, Array.isArray(d[k]) ? [...d[k]].sort() : d[k]]));
+const clauFiltre = (d) => JSON.stringify(Object.keys(d).sort().map((k) => [k, !Array.isArray(d[k]) ? d[k] : k === "etiqueta" || k === "exclou" ? [...new Set(d[k].map(clauDe))].sort() : [...d[k]].sort()]));
 function buidaFiltres() {
 	treuCampsDeMes();
 	for (const x of $("form-filtres").querySelectorAll("input, select")) x.value = "";

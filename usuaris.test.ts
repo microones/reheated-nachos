@@ -147,12 +147,19 @@ test("el gènere: es tria en registrar-se o a la configuració, i només el veue
   for (const g of ["", "x", null, 1]) expect((await maia.config({ gender: g })).status).toBe(400);
   expect((await maia.config({ gender: "f" })).dades.gender).toBe("f");
   expect((await maia.config({ name: "Maia" })).dades).toMatchObject({ name: "Maia", gender: "f" });
+  // tots els tractaments; "altres" també és una tria, i canviar una altra cosa no el toca
+  for (const g of ["i", "e", "m", "altres"]) {
+    expect((await maia.config({ gender: g })).dades.gender).toBe(g);
+    expect((await maia.config({ name: "Maia" })).dades.gender).toBe(g);
+  }
+  expect((await maia.config({ gender: "x" })).dades.error).toBe("Tria com vols que parlem de tu: ella, ell, elli, elle o només el teu nom.");
+  expect((await maia.config({ gender: "i" })).dades.gender).toBe("i");
   await maia.config({ username: "maia" });
   await pau.config({ username: "pau" });
   await maia.amics("/api/friends/request", { username: "pau" });
-  expect((await pau.amics("/api/friends/request", { username: "maia" })).dades.friend).toEqual({ id: maia.id, name: "Maia", gender: "f" });
-  expect((await pau.amics("/api/friends")).dades.friends[0].gender).toBe("f");
-  expect((await pau.amics(`/api/friends/${maia.id}`)).dades.gender).toBe("f");
+  expect((await pau.amics("/api/friends/request", { username: "maia" })).dades.friend).toEqual({ id: maia.id, name: "Maia", gender: "i" });
+  expect((await pau.amics("/api/friends")).dades.friends[0].gender).toBe("i");
+  expect((await pau.amics(`/api/friends/${maia.id}`)).dades.gender).toBe("i");
   expect((await eva.amics("/api/friends/search", { name: "maia" })).dades[0]).not.toHaveProperty("gender");
   expect((await eva.amics(`/api/friends/${maia.id}`)).dades).not.toHaveProperty("gender");
 });

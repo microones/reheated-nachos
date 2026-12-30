@@ -1,5 +1,6 @@
 // Com es parla d'algú (o d'un plat) pel nom: "la Maia", "del Pau", "a l'Úrsula". També ho fa servir el servidor (registre.ts).
-// Sense gènere (encara no l'ha triat, o és "altres") no es posa article: "el rebost de Maia", "el rebost d'Adrià"
+// Cadascú tria com vol que en parlem: "f" ella (la Maia), "m" ell (el Pau), "i" elli (li Mar) o "e" elle (le Mar). Si encara no
+// ho ha triat, o només vol el nom ("altres"), no es posa article: "el rebost de Maia", "el rebost d'Adrià"
 
 const Noms = (() => {
 	// noms amb la h aspirada, que no s'apostrofen: "el Hassan", "de Harry". (Pel nom sol no es pot saber: són els més habituals)
@@ -24,10 +25,12 @@ const Noms = (() => {
 		const sil = (s.replace(/([qg])u(?=[ei])/g, "$1").replace(/([aeiou])[iu](?![aeiou])/g, "$1").match(/[aeiouy]/g) || []).length;
 		return sil === 1 || (sil === 2 && /([aeiou]s?|[ei]n)$/.test(s));
 	}
-	const TE_ARTICLE = /^(el|la|els|les|en|na|l['’])(\s|(?<=['’]))/i;
-	// genere: "m", "f" o cap altra cosa (sense article)
+	// un nom que ja porta article. "li" i "le", només en minúscula: també són noms ("Li Wei")
+	const teArticle = (nom) => /^(el|la|els|les|en|na|l['’])(\s|(?<=['’]))/i.test(nom) || /^(li|le)\s/.test(nom);
+	// genere: "f", "m", "i", "e" o cap altra cosa (sense article)
 	function amb(nom, genere) {
-		if ((genere !== "m" && genere !== "f") || nom.includes("@") || TE_ARTICLE.test(nom)) return nom;
+		if (!["f", "m", "i", "e"].includes(genere) || nom.includes("@") || teArticle(nom)) return nom;
+		if (genere === "i" || genere === "e") return "l" + genere + " " + nom;   // (ni s'apostrofen ni es contrauen: "de li Anna")
 		const { vocal, feble } = inici(nom);
 		return vocal && !(genere === "f" && feble) ? "l'" + nom : (genere === "f" ? "la " : "el ") + nom;
 	}
@@ -35,7 +38,7 @@ const Noms = (() => {
 	const contrau = (prep, nom, genere) => {
 		const t = amb(nom, genere);
 		if (/^els?\s/i.test(t)) return prep + "l" + t.slice(2);
-		return (prep === "de" && t === nom && inici(nom).vocal && !TE_ARTICLE.test(nom) ? "d'" : prep + " ") + t;
+		return (prep === "de" && t === nom && inici(nom).vocal && !teArticle(nom) ? "d'" : prep + " ") + t;
 	};
 	return { amb, de: (nom, genere) => contrau("de", nom, genere), a: (nom, genere) => contrau("a", nom, genere) };
 })();

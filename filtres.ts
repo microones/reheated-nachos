@@ -14,6 +14,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS filtre_user ON filtre (userId, createdAt);
 `);
 export const MAX_FILTRES = 20, MAX_NOM = 40;
+// quants valors pot tenir cada camp (com a la pàgina: MAX_CAMPS i MAX_ETIQUETES, a filtres.js)
+const maxValors = (k: string) => (k === "etiqueta" || k === "exclou" ? 50 : 10);
 const PERIODES = ["avui", "setmana", "mes", "any"];
 // els que poden tenir diversos valors, i els que en tenen un de sol. `data`: un de PERIODES, o "<des de>~<fins a>" (aaaa-mm-dd)
 const LLISTES = ["data", "etiqueta", "exclou", "plat", "temps", "estrelles"] as const, SOLS = ["comentari", "text"] as const;
@@ -44,7 +46,7 @@ function llegeix(body: Record<string, unknown>, comprova: (p: URLSearchParams) =
   for (const k of LLISTES) {
     const l = d[k];
     if (l === undefined) continue;
-    if (!Array.isArray(l) || l.length > 10 || l.some((v) => typeof v !== "string")) return "El filtre no és vàlid";
+    if (!Array.isArray(l) || l.length > maxValors(k) || l.some((v) => typeof v !== "string")) return "El filtre no és vàlid";
     if (k === "data" && l.some((v) => !dataVal(v, l.length === 1))) return "Període no vàlid";
     if (l.length) dades[k] = [...new Set(l as string[])];
     if (k !== "data") for (const v of l as string[]) { if (!v && k !== "etiqueta" && k !== "exclou") return "El filtre no és vàlid"; p.append(k, v); }

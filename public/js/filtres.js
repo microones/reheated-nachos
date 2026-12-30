@@ -3,18 +3,20 @@
 // ---- filtres de "tots els plats" (els valida també el servidor) ----
 // els camps d'un filtre (n'hi pot haver diversos: n'hi ha prou que se'n compleixi un)
 const campsDe = (filtre) => [...document.querySelectorAll(`#form-filtres .camps[data-filtre="${filtre}"] > .camp-filtre`)];
-const MAX_CAMPS = 10;   // com el servidor
+const MAX_CAMPS = 10, MAX_ETIQUETES = 50;   // (com el servidor; de les etiquetes, compta les que es trien)
+const maxCamps = (filtre) => (filtre === "etiqueta" || filtre === "exclou" ? MAX_ETIQUETES : MAX_CAMPS);
 const campPle = (c) => [...c.querySelectorAll("input, select")].some((x) => x.value !== "");
 // el + surt a l'últim camp quan és ple; la creu, a tots menys el primer
 function botonsCamps() {
 	for (const caixa of document.querySelectorAll("#form-filtres .camps")) {
-		const camps = [...caixa.children];
+		const camps = [...caixa.children], max = maxCamps(caixa.dataset.filtre);
 		camps.forEach((c, i) => {
 			let b = c.querySelector(".botons-camp");
 			if (!b) { b = el("span", { className: "botons-camp" }); c.append(b); }
 			b.replaceChildren(
-				...(i === camps.length - 1 && campPle(c) && camps.length < MAX_CAMPS ? [icona(MES, "afegeix-ne un altre", () => afegeixCamp(caixa))] : []),
-				...(i > 0 ? [icona(NO, "treu-lo", () => { c.remove(); botonsCamps(); aplicaFiltres(); })] : []));
+				...(i === camps.length - 1 && campPle(c) && camps.length < max ? [icona(MES, "afegeix-ne un altre", () => afegeixCamp(caixa))] : []),
+				...(i > 0 ? [icona(NO, "treu-lo", () => { c.remove(); botonsCamps(); aplicaFiltres(); })] : []),
+				...(i === max - 1 ? [el("small", {}, "com a molt " + max)] : []));
 		});
 	}
 }
@@ -36,21 +38,41 @@ function treuCampsDeMes() {
 	botonsCamps();
 }
 
-let etiquetesFiltre = [];   // les etiquetes que surten a la llista; cada <select> en guarda la posició
+// les etiquetes que surten a la llista: { clau, nom, variants }. "Física" i "física" són la mateixa, com a la taula de les
+// estadístiques; el servidor les compara exactes, i per això se li envien totes les variants. Cada <select> en guarda la posició
+let etiquetesFiltre = [];
+const clauDe = (nom) => nom.trim().toLowerCase();
 // (les de "etiqueta" i, després, les de "exclou")
 const llistesEtiquetes = () => ["etiqueta", "exclou"].flatMap((f) => campsDe(f).map((c) => c.querySelector("select")));
-// les teves etiquetes (de més a menys usada), sense perdre les que hi ha triades
-function omplEtiquetesFiltre(triades = llistesEtiquetes().map((sel) => (sel.value === "" ? null : etiquetesFiltre[Number(sel.value)]))) {
-	const sels = llistesEtiquetes();
-	const usos = new Map();
+const etiquetaDe = (sel) => (sel.value === "" ? null : etiquetesFiltre[Number(sel.value)]);
+// les teves etiquetes (de més a menys usada), sense perdre les que hi ha triades (noms; null, cap)
+function omplEtiquetesFiltre(noms = llistesEtiquetes().map((sel) => etiquetaDe(sel)?.nom ?? null)) {
+	const sels = llistesEtiquetes(), usos = new Map(), grups = new Map();
 	for (const t of totsElsCronos) usos.set(t.label, (usos.get(t.label) || 0) + 1);
-	etiquetesFiltre = [...usos.keys()].sort((a, b) => (a === "") - (b === "") || usos.get(b) - usos.get(a) || a.localeCompare(b, "ca"));
-	for (const t of triades) if (t !== null && !etiquetesFiltre.includes(t)) etiquetesFiltre.push(t);
+	// (el nom, el de la variant més usada)
+	for (const [nom, n] of [...usos].sort((a, b) => b[1] - a[1])) {
+		const g = grups.get(clauDe(nom)) || { clau: clauDe(nom), nom: nom.trim(), variants: [], n: 0 };
+		g.variants.push(nom); g.n += n;
+		grups.set(g.clau, g);
+	}
+	for (const nom of noms) if (nom !== null && !grups.has(clauDe(nom))) grups.set(clauDe(nom), { clau: clauDe(nom), nom, variants: [nom], n: 0 });
+	etiquetesFiltre = [...grups.values()].sort((a, b) => (a.clau === "") - (b.clau === "") || b.n - a.n || a.nom.localeCompare(b.nom, "ca"));
 	sels.forEach((sel, i) => {
 		sel.replaceChildren(el("option", { value: "" }, sel.name === "exclou" ? "cap" : "totes"),
-			...etiquetesFiltre.map((e, j) => el("option", { value: String(j) }, e || "sense etiqueta")));
-		sel.value = triades[i] === null ? "" : String(etiquetesFiltre.indexOf(triades[i]));
+			...etiquetesFiltre.map((e, j) => el("option", { value: String(j) }, e.nom || "sense etiqueta")));
+		sel.value = noms[i] === null ? "" : String(etiquetesFiltre.findIndex((e) => e.clau === clauDe(noms[i])));
 	});
+}
+// les que hi ha triades en un filtre ("etiqueta" o "exclou"), sense repetir-ne cap
+const etiquetesDe = (filtre) => [...new Set(campsDe(filtre).map((c) => etiquetaDe(c.querySelector("select"))).filter(Boolean))];
+// posa el filtre d'etiqueta (des de la taula de les estadístiques): un camp per etiqueta
+function posaEtiquetes(claus) {
+	const caixa = document.querySelector('#form-filtres .camps[data-filtre="etiqueta"]'), nomDe = (k) => etiquetesFiltre.find((e) => e.clau === k)?.nom ?? k;
+	const noms = claus.length ? claus.map(nomDe) : [null], excloses = campsDe("exclou").map((c) => etiquetaDe(c.querySelector("select"))?.nom ?? null);
+	while (caixa.children.length > noms.length) caixa.lastElementChild.remove();
+	while (caixa.children.length < noms.length) nouCamp(caixa);
+	omplEtiquetesFiltre([...noms, ...excloses]);
+	botonsCamps();
 }
 // (els secrets no hi surten fins que es desbloquegen: vegeu esSecret)
 function pintaFiltrePlats() {
@@ -74,7 +96,7 @@ function parametresFiltres() {
 		// el dia de "fins a" hi és inclòs
 		if (des || fins) p.append("periode", (des ? migNit(des) : "") + "~" + (fins ? migNit(fins, 1) : ""));
 	}
-	for (const k of ["etiqueta", "exclou"]) for (const c of campsDe(k)) { const v = valor(c, k); if (v !== "") p.append(k, etiquetesFiltre[Number(v)] ?? ""); }
+	for (const k of ["etiqueta", "exclou"]) for (const e of etiquetesDe(k)) for (const v of e.variants) p.append(k, v);
 	for (const c of campsDe("plat")) { const v = valor(c, "plat"); if (v) p.append("plat", v); }
 	for (const c of campsDe("temps")) {
 		const mes = valor(c, "mesDe"), menys = valor(c, "menysDe");
@@ -91,7 +113,14 @@ function filtresActius() {
 	return ["periode", "etiqueta", "exclou", "plat", "temps", "estrelles", "comentari", "text"].filter((k) => p.has(k)).length;
 }
 // filtrar torna a començar per les 10 primeres
-const aplicaFiltres = () => { quants = PLATS_DE_PRIMER; pintaFiltresDesats(); carrega().catch((err) => error(err.message)); };
+// (amb moltes etiquetes de nom molt llarg, l'adreça no hi cabria: nginx en deixa 8 KB)
+const aplicaFiltres = () => {
+	error();
+	quants = PLATS_DE_PRIMER;
+	pintaFiltresDesats();
+	if (String(parametresFiltres()).length > 7000) return error("Massa etiquetes alhora. Treu-ne alguna.");
+	carrega().catch((err) => error(err.message));
+};
 let esperaText;
 $("form-filtres").addEventListener("change", () => { botonsCamps(); aplicaFiltres(); });
 $("form-filtres").addEventListener("input", (e) => {
