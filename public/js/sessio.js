@@ -78,7 +78,7 @@ function benvinguda() {
 	$("text-benvinguda").textContent = cal.usuari
 		? "Per seguretat, cal que triïs un nom d'usuari pel teu perfil. Els teus amics podran afegir-te amb aquest nom i serà visible en el teu perfil."
 		: cal.nou ? "abans de començar, tria com vols l'app. ho podràs canviar quan vulguis a la configuració."
-		: "el dispositiu és en mode fosc. com vols l'app: fosca, o en mode nit, d'un gris més clar? ho podràs canviar a la configuració.";
+		: "el dispositiu és en mode fosc. com vols l'app: grisa o negra? ho podràs canviar a la configuració.";
 	$("gat-correus").hidden = !cal.usuari || new Date(soc.createdAt) >= SENSE_CORREUS;
 	$("usuari-benvinguda").hidden = $("surt-usuari").hidden = !cal.usuari;
 	$("form-benvinguda").usuari.required = cal.usuari;

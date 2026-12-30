@@ -6,7 +6,7 @@
 		<title>reheated nachos</title>
 		<link rel="manifest" href="manifest.webmanifest">
 		<meta name="theme-color" content="#ffffff" id="color-barra">
-		<!-- mode clar, fosc o nit: el del sistema, o el que s'hagi triat a la configuració (abans de pintar res, perquè no faci pampallugues) -->
+		<!-- mode clar, gris (al codi, "nit") o negre ("fosc"): el del sistema, o el que s'hagi triat a la configuració (abans de pintar res, perquè no faci pampallugues) -->
 		<script>
 			(() => {
 				const triat = localStorage.getItem("aparenca");
@@ -174,9 +174,9 @@
 					<p class="gris"><small>de 3 a 20 caràcters: lletres sense accent, números, punts i guions baixos.</small></p>
 				</div>
 				<div class="op" id="mode-benvinguda"><span class="text-op">mode</span>
-					<span class="segments" role="group" aria-label="mode"><button type="button" data-aparenca="sistema">sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="fosc">fosc</button><button type="button" data-aparenca="nit">nit</button></span></div>
+					<span class="segments" role="group" aria-label="mode"><button type="button" data-aparenca="sistema">sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="nit">gris</button><button type="button" data-aparenca="fosc">negre</button></span></div>
 				<div class="op" id="fosca-benvinguda"><span class="text-op">quan el dispositiu és fosc</span>
-					<span class="segments" role="group" aria-label="quan el dispositiu és fosc"><button type="button" data-fosca="fosc">fosc</button><button type="button" data-fosca="nit">nit</button></span></div>
+					<span class="segments" role="group" aria-label="quan el dispositiu és fosc"><button type="button" data-fosca="nit">gris</button><button type="button" data-fosca="fosc">negre</button></span></div>
 				<label class="op" id="notifica-benvinguda"><span class="text-op">notificació del plat en marxa</span><input type="checkbox" role="switch" id="notifica"></label>
 				<label class="op" id="trobar-benvinguda"><span class="text-op">qui no és amic teu et pot trobar pel nom</span><input type="checkbox" role="switch" id="trobar"></label>
 				<p id="error-benvinguda" role="alert"></p>
@@ -617,13 +617,13 @@
 				<section class="grup-config" aria-labelledby="titol-aspecte">
 					<h3 id="titol-aspecte">aspecte</h3>
 					<div class="op" id="fila-aparenca"><span class="text-op">mode</span>
-						<span class="segments" id="tria-aparenca" role="group" aria-label="mode"><button type="button" data-aparenca="sistema">sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="fosc">fosc</button><button type="button" data-aparenca="nit">nit</button></span></div>
+						<span class="segments" id="tria-aparenca" role="group" aria-label="mode"><button type="button" data-aparenca="sistema">sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="nit">gris</button><button type="button" data-aparenca="fosc">negre</button></span></div>
 					<div class="op" id="fila-fosca"><span class="text-op">quan el dispositiu és fosc</span>
-						<span class="segments" id="tria-fosca" role="group" aria-label="quan el dispositiu és fosc"><button type="button" data-fosca="fosc">fosc</button><button type="button" data-fosca="nit">nit</button></span></div>
+						<span class="segments" id="tria-fosca" role="group" aria-label="quan el dispositiu és fosc"><button type="button" data-fosca="nit">gris</button><button type="button" data-fosca="fosc">negre</button></span></div>
 					<div class="op" id="fila-tema"><span class="text-op"><label for="color-tema">color en mode clar</label> <button type="button" class="enllac" id="tema-original" hidden>torna al vermell</button></span>
 						<label class="tria-color"><span id="codi-tema">#f0302a</span><input type="color" id="color-tema" value="#f0302a" aria-label="color en mode clar"></label></div>
-					<div class="op" id="fila-tema-fosc"><span class="text-op"><label for="color-tema-fosc">color en mode fosc i nit</label> <button type="button" class="enllac" id="fosc-igual" hidden>el mateix que en mode clar</button></span>
-						<label class="tria-color"><span id="codi-tema-fosc">#f0302a</span><input type="color" id="color-tema-fosc" value="#f0302a" aria-label="color en mode fosc i nit"></label></div>
+					<div class="op" id="fila-tema-fosc"><span class="text-op"><label for="color-tema-fosc">color en mode gris i negre</label> <button type="button" class="enllac" id="fosc-igual" hidden>el mateix que en mode clar</button></span>
+						<label class="tria-color"><span id="codi-tema-fosc">#f0302a</span><input type="color" id="color-tema-fosc" value="#f0302a" aria-label="color en mode gris i negre"></label></div>
 					<label class="op" id="fila-mantenir" hidden><span class="text-op">icona i menjar, vermells<small>encara que el color sigui un altre</small></span><input type="checkbox" role="switch" id="mantenir-icona"></label>
 					<!-- (a l'app d'Android no hi és: sempre són tàctils) -->
 					<div class="op" id="fila-botons"><span class="text-op">botons<small>grossos per al dit, o petits per al ratolí. només en aquest dispositiu</small></span>
