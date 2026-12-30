@@ -44,6 +44,10 @@ const demo = {
 export const USERNAME = /^[a-z0-9._]{3,20}$/;
 export const cleanUsername = (v: unknown) => (typeof v === "string" ? v.trim().replace(/^@/, "").toLowerCase() : "");
 
+// the answer doesn't wait for the mail server: how long it takes would tell whether a message was sent (and so, whether
+// there is an account). It's already noted in mail_log, where it says if it failed
+const sense = (sent: Promise<void>) => { sent.catch((e) => console.error("correu:", (e as Error).message)); };
+
 export const auth = betterAuth({
   database: db,
   baseURL: process.env.BETTER_AUTH_URL ?? `http://localhost:${PORT}`,
@@ -59,11 +63,11 @@ export const auth = betterAuth({
     // the reset link lasts an hour and works once; using it signs the account out everywhere
     resetPasswordTokenExpiresIn: 3600,
     revokeSessionsOnPasswordReset: true,
-    sendResetPassword: async ({ user, url }, req) => (await import("./correu")).sendPasswordReset(user.email, user.name, url, req),
+    sendResetPassword: async ({ user, url }, req) => sense((await import("./correu")).sendPasswordReset(user.email, user.name, url, req)),
     // signing up with an address that already has an account answers the same as a new one (nobody
     // learns who has an account); the owner gets an email saying so
     onExistingUserSignUp: async ({ user }, req) =>
-      (await import("./correu")).sendAlreadyRegistered(user.email, user.name, (process.env.BETTER_AUTH_URL ?? `http://localhost:${PORT}`) + BASE + "/", req),
+      sense((await import("./correu")).sendAlreadyRegistered(user.email, user.name, (process.env.BETTER_AUTH_URL ?? `http://localhost:${PORT}`) + BASE + "/", req)),
     // a password chosen through the emailed link counts as their own: no need to change it again
     onPasswordReset: async ({ user }) => { await (await auth.$context).internalAdapter.updateUser(user.id, { mustChangePassword: false }); },
   },
@@ -74,9 +78,9 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     expiresIn: 86_400,
     // a confirmed account asking for this is changing its address (user.email is the new one); otherwise, a new account
-    sendVerificationEmail: async ({ user, url }, req) => user.emailVerified
-      ? (await import("./correu")).sendEmailChange(user.email, user.name, url, req)
-      : (await import("./correu")).sendVerification(user.email, user.name, url, req),
+    sendVerificationEmail: async ({ user, url }, req) => sense(user.emailVerified
+      ? (await import("./correu")).sendEmailChange(user.email, user.name, url, req, user.id)
+      : (await import("./correu")).sendVerification(user.email, user.name, url, req)),
     // after the new address is confirmed: the old one is told (in case it wasn't its owner)
     afterEmailVerification: async (user) => (await import("./correu")).noticeEmailChanged(user.id, user.name),
   },

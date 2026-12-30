@@ -212,6 +212,7 @@ $("info-grafica").onclick = (e) => { if (e.target === $("info-grafica")) $("info
 $("nom-config").oninput = marcaCanvis;
 $("usuari-config").addEventListener("input", marcaCanvis);
 $("genere-config").addEventListener("change", marcaCanvis);
+$("nom-config").addEventListener("input", () => posaNomTracte($("genere-config"), $("nom-config").value));
 $("correu-config").oninput = marcaCanvis;
 for (const [id, camp] of COMPARTITS) $(id).onchange = () => desaOpcio($(id).closest(".op"), { [camp]: $(id).checked });
 $("dibuixets-linia").onchange = $("dibuixets-popup").onchange = () => desaOpcio($("fila-dibuixets"), { drawingPopup: $("dibuixets-popup").checked });
@@ -294,6 +295,7 @@ function posaPerfil(c) {
 	$("nom-config").value = c.name;
 	$("usuari-config").value = c.username || "";
 	$("genere-config").value = c.gender || "";
+	posaNomTracte($("genere-config"), c.name);
 	$("correu-config").value = c.email;
 	desat = { avatar: c.avatar, estat: estatConfig() };
 	pintaFotoConfig();

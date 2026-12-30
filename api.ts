@@ -131,7 +131,7 @@ async function respon(req: Request, path: string, e: Eines): Promise<Response> {
     if (seus >= MAX_STREAMS) return falla("Massa connexions obertes", 429);
     fluxos.set(u.id, seus + 1);
     req.signal.addEventListener("abort", () => { const n = (fluxos.get(u.id) ?? 1) - 1; if (n > 0) fluxos.set(u.id, n); else fluxos.delete(u.id); }, { once: true });
-    return flux(req, u.id);
+    return flux(req, u.id, true);
   }
   if (llegir && path === "/me") {
     const c = await (await settingsApi(req, qui)).json() as Record<string, unknown>;

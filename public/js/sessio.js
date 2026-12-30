@@ -1,11 +1,8 @@
-// Entrar i sortir, el nom d'usuari, registrar-se i la contrasenya oblidada
+// La sessió: qui és, la benvinguda i sortir (entrar i registrar-se són pàgines a part: entrada.ts)
 
 // ---- sessió ----
-// contrasenya amb què s'acaba d'entrar: així no cal tornar-la a escriure per canviar-la
-let contrasenyaLogin = null;
-
 function mostraVista(nom) {
-	for (const v of ["login", "contrasenya", "nova-contrasenya", "app", ...PAGINES]) $("vista-" + v).hidden = v !== nom;
+	for (const v of ["sense-sessio", "contrasenya", "app", ...PAGINES]) $("vista-" + v).hidden = v !== nom;
 	if (!PAGINES.includes(nom)) $("franja").hidden = true;
 }
 
@@ -17,7 +14,7 @@ const diuError = (err) => { if (!(err instanceof SenseXarxa)) error(err.message)
 let provisional = false, jaAlDia, jaSessio = () => {};
 const dadesFresques = new Promise((r) => { jaAlDia = r; });
 async function pintaCopia() {
-	if (apartat === "admin" || tokenContrasenya) return;
+	if (apartat === "admin") return;
 	// si el dispositiu ja sap que no té xarxa, els amics no es pinten ni un moment
 	if (!navigator.onLine) { posaConnexio(false); if (apartat === "amics") { history.replaceState(null, "", aqui()); llegeixAdreca(); } }
 	const [s, estat, tots, seus, preferits, config] = await Promise.all(["api/auth/get-session", "api/timers", "api/timers/all", AMICS_DESATS, "api/recipes", "api/account/settings"].map((c) => ForaLinia.llegeix(c)));
@@ -48,7 +45,8 @@ async function alDia() {
 function pintaSessio() {
 	recordaBotons();
 	// l'admin pot clicar el seu correu per obrir el panell
-	$("avis-demo").hidden = !esDemo();
+	$("avis-demo").hidden = $("nota-demo").hidden = !esDemo();
+	document.documentElement.classList.toggle("demo", esDemo());
 	$("correu").textContent = soc.isAdmin ? "" : soc.email;
 	$("correu-admin").textContent = soc.email;
 	$("correu-admin").hidden = !soc.isAdmin || !!soc.mustChangePassword;
@@ -89,6 +87,7 @@ function benvinguda() {
 	$("gat-correus").hidden = !cal.usuari || new Date(soc.createdAt) >= SENSE_CORREUS;
 	$("usuari-benvinguda").hidden = !cal.usuari;
 	$("genere-benvinguda").hidden = !cal.genere;
+	posaNomTracte($("form-benvinguda").genere, soc.name);
 	$("form-benvinguda").usuari.required = cal.usuari;
 	$("form-benvinguda").genere.required = cal.genere;
 	$("mode-benvinguda").hidden = $("trobar-benvinguda").hidden = !cal.nou;
@@ -165,7 +164,7 @@ const deixaPassar = () => { sessioVista = null; jaSessio(); };
 async function iniciaSessio() {
 	if (!provisional) soc = null;
 	let falla = false;
-	const s = await api("api/auth/get-session").catch((err) => { falla = true; if (err instanceof SenseXarxa) error("Per entrar cal connexió a internet."); return null; });
+	const s = await api("api/auth/get-session").catch((err) => { falla = true; diuError(err); return null; });
 	if (s && s.user) {
 		if (soc && soc.id !== s.user.id) amics = null;
 		soc = s.user;
@@ -173,13 +172,10 @@ async function iniciaSessio() {
 		pintaSessio();
 		if (s.user.mustChangePassword) {
 			// compte creat amb crea-usuari.ts: primer cal triar una contrasenya nova
-			$("camp-actual").hidden = !!contrasenyaLogin;
-			$("form-contrasenya").actual.required = !contrasenyaLogin;
 			mostraVista("contrasenya");
 			atura();
 			return;
 		}
-		contrasenyaLogin = null;   // ja no cal: no la guardem més del necessari
 		// (el servidor ja no serveix /app/admin a qui no és admin; per si de cas)
 		if (apartat === "admin" && !s.user.isAdmin) { apartat = ""; history.replaceState(null, "", "./"); }
 		const pintada = provisional;
@@ -188,6 +184,7 @@ async function iniciaSessio() {
 		const altres = esDemo() ? [] : [carregaReceptes().catch(diuError), carregaFiltres().catch(diuError), carregaAmics().catch(diuError)];
 		await carrega(true);
 		if (!pintada) vesAlsPlats();
+		if (esDemo()) api("api/estat").then((x) => { $("compte-demo").hidden = x.registre !== "obert"; }).catch(() => {});
 		// el tema desat al compte (el demo, que és de tothom, sempre té el de sempre)
 		if (esDemo()) { if (temaActual.tema !== VERMELL || temaActual.mantenir || temaActual.temaFosc) aplicaTema(VERMELL, false); }
 		else if (apartat !== "configuracio") api("api/account/settings").then((c) => { recordaRangs(c.heatRanges); recordaGrafiques(c); posaAspecte(c); }).catch(() => {});
@@ -204,123 +201,32 @@ async function iniciaSessio() {
 		aspecteCompte = null;
 		if ($("benvinguda").open) $("benvinguda").close();
 		$("qui").hidden = true;
-		$("avis-demo").hidden = true;
-		mostraVista(tokenContrasenya ? "nova-contrasenya" : "login");
-		if (invitacio && !tokenContrasenya) modeLogin("registre");
-		pintaEntrada();
+		$("avis-demo").hidden = $("nota-demo").hidden = true;
 		atura();
+		// cap a l'entrada, i després es torna on s'era. (si no se sap si hi ha sessió, es torna a provar)
+		if (!falla) return entrada();
+		mostraVista("sense-sessio");
+		setTimeout(() => { if (!soc) inicia().catch(diuError); }, 10_000);
 	}
 }
 
-// a l'entrada, què hi ha obert ara: la demo i qui es pot registrar (es canvia al panell d'admin)
-async function pintaEntrada() {
-	const s = await api("api/estat").catch(() => null);
-	if (!s) return;
-	$("entrada-demo").hidden = !s.demo;
-	$("entrada-registre").hidden = s.registre === "tancat" || (s.registre === "invitacio" && !invitacio);
-}
-
-// ---- registre i contrasenya oblidada ----
-// entra | registre | recupera: el mateix lloc, amb un formulari o un altre
-function modeLogin(mode) {
-	$("form-login").hidden = mode !== "entra";
-	$("form-registre").hidden = mode !== "registre";
-	$("form-recupera").hidden = mode !== "recupera";
-	for (const x of document.querySelectorAll(".peu-login [data-mode]")) x.hidden = !x.dataset.mode.split(" ").includes(mode);
-	const f = { entra: "form-login", registre: "form-registre", recupera: "form-recupera" }[mode];
-	// el correu ja escrit passa d'un formulari a l'altre
-	const camps = [$("form-login").username, $("form-registre").email, $("form-recupera").email];
-	const escrit = camps.map((x) => x.value.trim()).find((v) => v.indexOf("@") > 0), camp = $(f).username || $(f).email;
-	if (escrit && !camp.value) camp.value = escrit;
-	$(f).querySelector("input").focus();
-}
-for (const b of document.querySelectorAll("[data-ves]")) b.onclick = () => { error(); modeLogin(b.dataset.ves); };
-// els que envien correu: el que hi hagi al camp parany va en una capçalera (el servidor bloqueja la IP)
-async function apiParany(path, body, parany) {
-	const res = await fetch(path, { method: "POST", credentials: "same-origin",
-		headers: { "content-type": "application/json", ...(parany ? { "x-web": parany } : {}), ...(invitacio ? { "x-invitacio": invitacio } : {}) }, body: JSON.stringify(body) });
-	const data = await res.json().catch(() => null);
-	if (!res.ok) throw new Error((data && (missatges[data.code] || data.error || data.message)) || "Hi ha hagut un error (" + res.status + ")");
-	return data;
-}
 const aqui = () => location.pathname.replace(/[^/]*$/, "");   // /app/
-// si no es tria com parlar-ne, ho diu l'app i no el navegador (en el seu idioma)
+function entrada() {
+	const on = (apartat && location.pathname.slice(aqui().length)) + location.search + location.hash;
+	location.replace("entra" + (on ? "?" + new URLSearchParams({ cap: on }) : ""));
+}
+// en tornar de l'enllaç d'un correu amb la sessió oberta: ?correu=canviat o ?error=... (enllaç caducat)
 {
-	const s = $("form-registre").genere, mira = () => s.setCustomValidity(s.value ? "" : "tria com vols que parlem de tu.");
-	s.onchange = mira;
-	$("form-registre").addEventListener("reset", () => setTimeout(mira));
-	mira();
-}
-$("form-registre").onsubmit = async (e) => {
-	e.preventDefault();
-	const f = e.target;
-	error();
-	if (f.password.value !== f.repeteix.value) return error("Les dues contrasenyes no coincideixen.");
-	try {
-		await apiParany("api/auth/sign-up/email", { name: f.nom.value.trim(), username: f.usuari.value.trim(), gender: f.genere.value, email: f.email.value.trim(), password: f.password.value, callbackURL: aqui() }, f.web.value);
-		invitacio = null;
-		// la mateixa resposta tant si el correu ja té compte com si no
-		f.reset();
-		modeLogin("entra");
-		avis("T'hem enviat un correu per confirmar l'adreça.");
-	} catch (err) { error(err.message); }
-};
-$("form-recupera").onsubmit = async (e) => {
-	e.preventDefault();
-	const f = e.target;
-	error();
-	try {
-		await apiParany("api/auth/request-password-reset", { email: f.email.value.trim(), redirectTo: aqui() }, f.web.value);
-		f.reset();
-		modeLogin("entra");
-		avis("Si hi ha un compte amb aquest correu, t'hi hem enviat un enllaç per canviar la contrasenya.");
-	} catch (err) { error(err.message); }
-};
-// en tornar dels enllaços del correu: ?token=... (contrasenya nova) o ?error=... (enllaç caducat)
-const tornada = new URLSearchParams(location.search);
-let tokenContrasenya = tornada.get("token");
-// un enllaç d'invitació per crear un compte (?invitacio=...)
-let invitacio = tornada.get("invitacio");
-if (tornada.has("invitacio") || tornada.has("token") || tornada.has("error") || tornada.has("correu")) {
-	history.replaceState(null, "", location.pathname + location.hash);
-	if (tornada.get("error")) setTimeout(() => error(missatges.INVALID_TOKEN));
-	else if (tornada.get("correu") === "canviat") setTimeout(() => avis("Correu canviat."));
-}
-$("form-nova-contrasenya").onsubmit = async (e) => {
-	e.preventDefault();
-	const f = e.target;
-	error();
-	if (f.nova.value !== f.repeteix.value) return error("Les dues contrasenyes no coincideixen.");
-	try {
-		await api("api/auth/reset-password", { newPassword: f.nova.value, token: tokenContrasenya });
-		tokenContrasenya = null;
-		f.reset();
-		await inicia();
-		modeLogin("entra");
-		avis("Contrasenya canviada. Ja pots entrar.");
-	} catch (err) {
-		error(err.message);
-		// l'enllaç ja no serveix: se n'ha de demanar un altre
-		if (/caducat/.test(err.message)) { tokenContrasenya = null; await inicia(); modeLogin("recupera"); error(err.message); }
+	const tornada = new URLSearchParams(location.search);
+	if (["invitacio", "error", "correu"].some((k) => tornada.has(k))) {
+		history.replaceState(null, "", location.pathname + location.hash);
+		if (tornada.get("error")) setTimeout(() => error(missatges.INVALID_TOKEN));
+		else if (tornada.get("correu") === "canviat") setTimeout(() => avis("Correu canviat."));
 	}
-};
+}
 
-$("form-login").onsubmit = async (e) => {
-	e.preventDefault();
-	const f = e.target;
-	error();
-	try {
-		// (si el correu no està confirmat, el servidor hi torna a enviar l'enllaç, que ha de tornar aquí)
-		const qui = f.username.value.trim().replace(/^@/, "");
-		if (qui.includes("@")) await api("api/auth/sign-in/email", { email: qui, password: f.password.value, callbackURL: aqui() });
-		else await api("api/auth/sign-in/username", { username: qui, password: f.password.value, callbackURL: aqui() });
-		contrasenyaLogin = f.password.value;
-		f.reset();
-		await inicia();
-	} catch (err) { error(err.message); }
-};
-
-$("sortir").onclick = async () => {
+// tanca la sessió i va a la pàgina d'entrada (o, des de la demo, a la de crear un compte)
+async function surt(on) {
 	error();
 	// els canvis pendents s'envien abans; sense connexió no es pot tancar la sessió al servidor
 	if (soc) await sincronitza().catch(() => {});
@@ -330,7 +236,6 @@ $("sortir").onclick = async () => {
 	await ForaLinia.treu(pendents.map((a) => a.n));
 	await ForaLinia.oblidaCopies();
 	enviaApp({ tipus: "guio", fases: [] });
-	contrasenyaLogin = null;
 	// sense sessió, la notificació ja no té sentit
 	if (!APP && potNotificar()) navigator.serviceWorker.ready.then((reg) => reg.active && reg.active.postMessage({ tipus: "crono", crono: null })).catch(() => {});
 	await api("api/auth/sign-out", {}).catch(() => {});
@@ -339,5 +244,10 @@ $("sortir").onclick = async () => {
 	aplicaTema(VERMELL, false);
 	aspecteCompte = null;
 	posaAparenca("sistema", "fosc");
-	await inicia();
-};
+	desat = null;   // (els canvis de la configuració sense desar ja no hi fan res)
+	location.replace(on);
+}
+// (en tirar enrere després de sortir, que no es vegi el que hi havia)
+addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+$("sortir").onclick = $("surt-demo").onclick = () => surt("entra");
+$("compte-demo").onclick = () => surt("registre");

@@ -85,7 +85,7 @@ test("admins, sessions i confirmar un correu", async () => {
   expect((await carla.api("/api/timers")).status).toBe(401);
   db.query("UPDATE user SET emailVerified = 0 WHERE id = ?").run(carla.id);
   expect((await ordre(`/users/${carla.id}/resend`)).status).toBe(200);
-  expect((await panell()).correu.ultims[0]).toMatchObject({ kind: "verificacio", to: "c***@prova.cat", state: "enviat" });
+  expect((await panell()).correu.ultims[0]).toMatchObject({ kind: "verificacio", to: "carla@prova.cat", state: "enviat" });
   await ordre(`/users/${carla.id}/confirm`);
   expect((await carla.entra()).status).toBe(200);
 });
@@ -165,11 +165,11 @@ test("còpies: senceres, privades, i només es baixen amb la contrasenya", async
 test("el registre diu què s'ha fet i, d'un compte eliminat, ni el nom; els errors, sense correus", async () => {
   console.error("prova:", new Error("no s'ha pogut enviar a bet@prova.cat"));
   await ordre(`/users/${bet.id}/delete`);
-  const p = await panell(), textos = p.apunts.map((a: any) => a.text);
+  const p = await panell(), fets = (await Promise.all([1, 2].map(async (pag) => (await jo.api("/api/admin/llista/accions?pag=" + pag)).dades.files))).flat(), textos = fets.map((a: any) => a.text + (a.qui?.com ?? ""));
   expect(textos[0]).toBe("ha eliminat un compte");
   expect(textos).toContain("ha suspès el compte d'algú que ja no hi és");
   expect(textos).toContain("ha tornat a enviar la confirmació a carla");
-  expect(JSON.stringify(p.apunts)).not.toContain("bet");
+  expect(JSON.stringify(fets)).not.toContain("bet");
   expect(p.errors[0].text).toContain("***@prova.cat");
   expect(JSON.stringify(p.errors)).not.toContain("bet@");
 });

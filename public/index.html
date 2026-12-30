@@ -53,12 +53,17 @@
 		<link rel="stylesheet" href="estil.css">
 	</head>
 	<body>
+		<!-- a la demo, sempre a la vista: com sortir-ne o fer-se un compte (que també en surt) -->
+		<div id="avis-demo" hidden>
+			<p>estàs provant la demo</p>
+			<span><button type="button" id="compte-demo" hidden>crea un compte</button><button type="button" id="surt-demo">surt de la demo</button></span>
+		</div>
+		<p id="nota-demo" class="gris" hidden><small>les dades són compartides amb tothom qui la prova</small></p>
 		<h1><a href="./" title="pàgina principal"><span class="fum">reheated<img src="fum.svg" data-icona="fum.svg" alt="" width="164" height="127"></span> <span class="titol-natxos">nachos<img src="natxo.svg" data-icona="natxo.svg" alt="" width="290" height="267"></span></a></h1>
 		<p id="avis-xarxa" class="gris" role="status" hidden></p>
 		<!-- un avís dels admins per a tothom (ajustos.ts) -->
 		<p id="avis-general" role="status" hidden><span></span></p>
 		<p id="avis-app" hidden>actualitza l'app.</p>
-		<p id="avis-demo" class="gris" hidden><small>mode demo | les dades són compartides amb tothom qui prova la demo</small></p>
 		<p id="error" role="alert"></p>
 		<!-- a les subpàgines, el plat que s'escalfa ara; clicant-la es torna al microones -->
 		<a id="franja" class="caixa" href="./" title="torna al microones" hidden><img src="natxos.png" alt="" width="24" height="24"><span id="franja-nom"></span><span id="franja-temps"></span></a>
@@ -192,51 +197,15 @@
 			</form>
 		</dialog>
 
-		<section id="vista-login" hidden>
-			<form id="form-login">
-				<!-- (el nom, l'id i l'autocomplete són els que busquen els navegadors i els gestors de contrasenyes) -->
-				<p><input id="username" name="username" type="text" placeholder="usuari o correu" aria-label="usuari o correu" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" required></p>
-				<p><input id="password" name="password" type="password" placeholder="contrasenya" aria-label="contrasenya" autocomplete="current-password" minlength="8" required></p>
-				<p><button id="boto-login">entra</button></p>
-			</form>
-			<!-- registre i "has oblidat la contrasenya?": el camp "web" és un parany (només l'omplen els bots) -->
-			<form id="form-registre" hidden>
-				<p><input name="nom" placeholder="nom" aria-label="nom" autocomplete="name" maxlength="100" required></p>
-				<p><span class="amb-arrova"><input name="usuari" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="21" title="de 3 a 20 caràcters: lletres sense accent, números, punts i guions baixos" required></span></p>
-				<p><select name="genere" class="tria-genere" aria-label="com vols que parlem de tu?" autocomplete="off" required><option value="" disabled selected hidden>com vols que parlem de tu?</option><option value="f">ella (la Maia)</option><option value="m">ell (el Pau)</option><option value="i">elli (li Mar)</option><option value="e">elle (le Mar)</option><option value="altres">només el meu nom, sense article</option></select></p>
-				<p><input name="email" type="email" placeholder="correu" aria-label="correu" autocomplete="email" maxlength="200" required></p>
-				<p><input name="password" type="password" placeholder="contrasenya" aria-label="contrasenya" autocomplete="new-password" minlength="8" maxlength="128" required></p>
-				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" maxlength="128" required></p>
-				<p class="parany" aria-hidden="true"><input name="web" tabindex="-1" autocomplete="off"></p>
-				<p><button>registra't</button></p>
-			</form>
-			<form id="form-recupera" hidden>
-				<p><input name="email" type="email" placeholder="correu" aria-label="correu" autocomplete="email" maxlength="200" required></p>
-				<p class="parany" aria-hidden="true"><input name="web" tabindex="-1" autocomplete="off"></p>
-				<p><button>envia l'enllaç</button></p>
-			</form>
-			<p class="gris peu-login"><small>
-				<span data-mode="entra"><button type="button" class="enllac" data-ves="recupera">has oblidat la contrasenya?</button><span id="entrada-registre"><br>no tens compte? <button type="button" class="enllac" data-ves="registre">registra't</button></span><span id="entrada-demo"> | <a href="demo">prova la demo</a></span></span>
-				<span data-mode="registre recupera" hidden>ja tens compte? <button type="button" class="enllac" data-ves="entra">entra</button></span>
-				| <a href="privacitat">privacitat</a>
-			</small></p>
-		</section>
-
-		<!-- l'enllaç del correu per canviar la contrasenya porta aquí (?token=...) -->
-		<section id="vista-nova-contrasenya" hidden>
-			<form id="form-nova-contrasenya">
-				<p><input name="nova" type="password" placeholder="contrasenya nova" autocomplete="new-password" minlength="8" maxlength="128" required></p>
-				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" maxlength="128" required></p>
-				<p><button>desa-la</button></p>
-			</form>
-		</section>
+		<!-- (entrar, registrar-se i la contrasenya oblidada tenen les seves pàgines: entrada.ts) -->
+		<section id="vista-sense-sessio" hidden><p>per entrar cal connexió a internet.</p></section>
 
 		<section id="vista-contrasenya" hidden>
 			<p>És el primer cop que entres. Tria una contrasenya nova:</p>
 			<form id="form-contrasenya">
 				<!-- de qui és la contrasenya, perquè el navegador actualitzi la que té desada -->
 				<input class="usuari-ocult" name="username" type="text" autocomplete="username" tabindex="-1" aria-hidden="true" readonly hidden>
-				<p id="camp-actual" hidden><input name="actual" type="password" placeholder="contrasenya actual" autocomplete="current-password"></p>
+				<p><input name="actual" type="password" placeholder="contrasenya actual" autocomplete="current-password" required></p>
 				<p><input name="nova" type="password" placeholder="contrasenya nova" autocomplete="new-password" minlength="8" required></p>
 				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" required></p>
 				<p><button>desa-la</button></p>

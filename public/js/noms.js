@@ -42,4 +42,10 @@ const Noms = (() => {
 	};
 	return { amb, de: (nom, genere) => contrau("de", nom, genere), a: (nom, genere) => contrau("a", nom, genere) };
 })();
+// les opcions del tractament, amb el nom de qui tria (o els d'exemple, si encara no n'ha posat cap)
+const EXEMPLES_TRACTE = { f: "la Maia", m: "el Pau", i: "li Mar", e: "le Mar" }, QUI_TRACTE = { f: "ella", m: "ell", i: "elli", e: "elle" };
+function posaNomTracte(select, nom) {
+	nom = nom.trim();
+	for (const o of select.options) if (QUI_TRACTE[o.value]) o.textContent = QUI_TRACTE[o.value] + " (" + (nom ? Noms.amb(nom, o.value) : EXEMPLES_TRACTE[o.value]) + ")";
+}
 if (typeof module !== "undefined") module.exports = Noms;

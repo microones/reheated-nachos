@@ -39,6 +39,7 @@ const q = {
   convida: db.query<null, [string, number, number]>("INSERT INTO invitacio (hash, createdAt, expiresAt) VALUES (?, ?, ?)"),
   val: db.query<{ hash: string }, [string, number]>("SELECT hash FROM invitacio WHERE hash = ? AND expiresAt > ?"),
   gasta: db.query<null, [string, number]>("DELETE FROM invitacio WHERE hash = ? OR expiresAt <= ?"),
+  llista: db.query<{ at: number; until: number }, [number]>("SELECT createdAt AS at, expiresAt AS until FROM invitacio WHERE expiresAt > ?"),
   pendents: db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM invitacio WHERE expiresAt > ?"),
 };
 // (es miren a cada petició: a la memòria)
@@ -94,4 +95,5 @@ export function novaInvitacio(ara = Date.now()): string {
 }
 export const invitacioVal = (codi: string | null, ara = Date.now()) => !!codi && !!q.val.get(hashDe(codi), ara);
 export const gastaInvitacio = (codi: string, ara = Date.now()) => { q.gasta.run(hashDe(codi), ara); };
+export const invitacions = (ara = Date.now()) => q.llista.all(ara);
 export const invitacionsPendents = (ara = Date.now()) => q.pendents.get(ara)!.n;

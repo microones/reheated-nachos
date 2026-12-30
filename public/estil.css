@@ -518,11 +518,8 @@ button.quadrat:disabled svg { opacity: 0.3; }
 /* un correu llarg no cap en una línia del mòbil: es parteix on calgui, sense sortir del requadre */
 #llista-enviades td:first-child, #llista-rebudes td:first-child { overflow-wrap: anywhere; width: 100%; }
 #llista-enviades td.accions, #llista-rebudes td.accions { white-space: nowrap; }
-.peu-login { margin-top: 1.6em; line-height: 1.8; }
 /* fora de la vista (no display:none, que alguns bots se'l salten) */
 .parany { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
-#avis-demo { margin: -0.6em 0 0; }
-#avis-demo small { display: inline-block; border: 1px solid var(--gris-mig); padding: 0.1em 0.6em; }
 table {
 	width: 100%;
 	border-collapse: collapse;
@@ -1484,3 +1481,82 @@ tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(-
 .molt-estret .taula-admin :is(thead, .n) { display: none; }
 .molt-estret .qui-usuari { flex-wrap: wrap; }
 .molt-estret #vista-admin .marca { white-space: normal; }
+
+/* ---- les pàgines d'entrada ---- */
+.entrada { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding-bottom: 0.8em; }
+.entrada h2 { margin: 0.2em 0 0; font-size: 1.15em; }
+.entrada p { margin-block: 0.7em; }
+.entrada .oblidada { margin: 0.4em 0 0; font-size: 0.9em; }
+.bloc-entrada { width: 16em; max-width: 100%; box-sizing: border-box; margin: 1.6em auto 0 !important; padding-top: 1.4em; border-top: 1px solid var(--gris-clar); }
+.bloc-entrada + .bloc-entrada { padding-top: 0; border-top: 0; }
+.bloc-entrada small { display: block; margin-top: 0.3em; }
+.boto-demo { display: block; padding: 0.65em 1em; line-height: 1.3; border: 1px solid var(--tema); background: var(--tema); color: var(--sobre-tema); text-decoration: none; }
+.boto-demo:hover { box-shadow: inset 0 0 0 99px #0002; }
+.entrada .peu-entrada { margin: auto 0 0; padding-top: 1.6em; }
+.peu-entrada a { color: var(--gris); }
+.tactil .entrada :is(input:not([name="web"]), select, button) { min-height: 44px; }
+.tactil .entrada :is(.oblidada, .bloc-entrada, .peu-entrada) a:not(.boto-demo) { display: inline-block; padding: 0.35em 0.2em; }
+/* ---- la franja de la demo: sempre a dalt, també en baixar ---- */
+#avis-demo { position: sticky; top: 0; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4em 1em; margin: 0 -1.2em; padding: 0.5em 1.2em; background: var(--text); color: var(--fons); text-align: left; }
+#avis-demo[hidden] { display: none; }
+#avis-demo p { margin: 0; line-height: 1.3; }
+#avis-demo span { display: flex; flex-wrap: wrap; gap: 0.5em; }
+#avis-demo button { padding: 0.35em 0.8em; border-color: var(--fons); background: none; color: inherit; }
+#avis-demo button:hover { background: var(--fons); color: var(--text); }
+#avis-demo #compte-demo { border-color: var(--tema); background: var(--tema); color: var(--sobre-tema); }
+#nota-demo { margin: 0.4em 0 -0.6em; line-height: 1.4; }
+.tactil #avis-demo button { min-height: 44px; }
+.poc-ample #avis-demo { justify-content: center; text-align: center; padding-block: 0.4em 0.5em; }
+.poc-ample #avis-demo span { flex: 1 1 100%; }
+.poc-ample #avis-demo button { flex: 1 1 auto; padding-inline: 0.4em; }
+/* (amb molt poc ample o la lletra molt grossa, prou petita perquè els dos botons hi càpiguen de costat: si no, taparia mitja pantalla) */
+.fil-estret #avis-demo { font-size: min(1em, 5vw); }
+.fil-estret #avis-demo span { flex-wrap: nowrap; }
+.fil-estret #avis-demo button { flex: 1 1 0; padding-inline: 0.2em; }
+/* (en saltar a un lloc de la pàgina, que la franja no el tapi) */
+:root.demo { scroll-padding-top: 6.5em; }
+/* ---- les llistes del panell ---- */
+.xifra-admin > a { display: block; text-decoration: none; }
+.xifra-admin > a:hover { text-decoration: underline; }
+.barres-admin .zona { cursor: pointer; }
+.torna-admin { margin: 0 0 0.4em; }
+.torna-admin a { text-decoration: none; color: var(--gris); }
+.torna-admin a:hover { text-decoration: underline; }
+.periode-admin { margin-bottom: 0; }
+.periode-admin input[type="date"] { max-width: 10.5em; }
+.fixats-admin { margin: 0 0 0.6em; }
+.fixats-admin .marca { display: inline-flex; align-items: center; gap: 0.4em; margin: 0 0.5em 0 0; }
+.total-llista { margin: 0.8em 0 0.4em; }
+.taula-llista td { vertical-align: top; overflow-wrap: break-word; }
+@media (min-width: 46.01em) { .taula-llista td:first-child { white-space: nowrap; } }
+.taula-llista td :is(button, a) { text-decoration: underline !important; }
+.dates-admin { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; }
+.dates-admin label { display: flex; align-items: center; gap: 0.4em; }
+.taula-llista td small { display: block; line-height: 1.35; }
+.taula-llista tbody tr.quieta { cursor: default; }
+.taula-llista pre { margin: 0 !important; }
+.pagines-admin { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5em 1em; margin-top: 1em; }
+.pagines-admin button:disabled { color: var(--gris-mig); border-color: var(--gris-mig); cursor: default; background: none; }
+.taula-llista td :is(a, button) { overflow-wrap: anywhere; max-width: 100%; white-space: normal; }
+.ordre-estret select { min-width: 0; }
+.pagines-admin button { max-width: 100%; padding-inline: 0.8em; }
+.ordre-estret { display: none; align-items: center; gap: 0.8em; margin-bottom: 0.3em; }
+.nom-dada { flex: 0 1 11em; }
+.marc-correu { display: block; width: 100%; height: 34em; border: 1px solid var(--gris-mig); background: #fff; }
+.tactil #vista-admin .taula-llista td :is(a, button.enllac) { display: inline-block; padding-block: 0.3em; }
+.tactil #vista-admin .xifra-admin small a, .tactil .torna-admin a { display: inline-block; padding: 0.35em 0; }
+/* al mòbil, cada fila és un paràgraf: les dades, seguides i amb el seu nom */
+@media (max-width: 46em) {
+	.taula-llista, .taula-llista tbody { display: block; }
+	.taula-llista thead { display: none; }
+	.taula-llista tr { display: block; padding: 0.5em 0; border-bottom: 1px solid var(--gris-clar); }
+	.taula-llista td, .taula-llista td.n, .molt-estret .taula-llista td.n { display: inline-block; vertical-align: baseline; max-width: 100%; box-sizing: border-box; padding: 0.1em 1em 0.1em 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+	.taula-llista td:has(pre) { display: block; }
+	/* (la data i qui és ja es veu què són) */
+	.taula-llista td[data-nom]:not([data-nom="quan"], [data-nom="dia"], [data-nom="qui"], [data-nom="error"])::before { content: attr(data-nom) ": "; color: var(--gris); }
+	.taula-llista td > span:has(> small) { display: inline; }
+	.taula-llista td small { display: inline; margin-left: 0.4em; }
+	.ordre-estret { display: flex; }
+	.nom-dada { flex-basis: 100%; }
+	.marc-correu { height: 38em; }
+}

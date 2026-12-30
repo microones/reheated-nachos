@@ -1,8 +1,10 @@
 // Les còpies de seguretat de la base de dades: a mà des del panell d'admin o, si s'activa, una cada dia. Són a copies/, al
 // costat de la base de dades, i cadascuna és una base de dades sencera (per recuperar-la: s'atura el servidor, es posa al
 // lloc de l'altra, sense els fitxers -wal i -shm, i es torna a engegar).
-// També hi ha les dades dels comptes que després s'han eliminat: per això cap no dura més de MAX_DIES.
+// També hi ha les dades dels comptes que després s'han eliminat: per això cap no dura més de MAX_DIES. El contingut dels
+// correus no hi és mai (si hi fos, duraria més dels 30 dies: correu.ts).
 import { chmodSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { Database } from "bun:sqlite";
 import { basename, dirname, join } from "node:path";
 import { actiu } from "./ajustos";
 import { db } from "./auth";
@@ -34,6 +36,9 @@ export function fesCopia(ara = Date.now()): Copia {
   const mig = join(LLOC, nom + ".mig");
   db.query("VACUUM INTO ?").run(mig);
   chmodSync(mig, 0o600);
+  const c = new Database(mig);
+  try { c.exec("PRAGMA journal_mode = DELETE; UPDATE mail_log SET html = NULL, text = NULL; VACUUM;"); } catch (e) { c.close(); unlinkSync(mig); throw e; }
+  c.close();
   renameSync(mig, join(LLOC, nom));
   poda(ara);
   return copies().find((c) => c.nom === nom)!;

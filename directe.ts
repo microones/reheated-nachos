@@ -20,7 +20,7 @@ const WEB = versioWeb();
 const versions = new Map<string, number>();
 export const versio = (userId: string, que: Que) => `${START}.${versions.get(`${que} ${userId}`) ?? 0}`;
 
-type Canal = { c: ReadableStreamDefaultController<Uint8Array>; since: number };
+type Canal = { c: ReadableStreamDefaultController<Uint8Array>; since: number; ua: string | null; api: boolean };   // (api: a program with a key)
 const canals = new Map<string, Set<Canal>>();
 const text = new TextEncoder();
 export const quantsCanals = (userId: string) => canals.get(userId)?.size ?? 0;
@@ -55,6 +55,8 @@ export function canvia(userId: string, que: Que) {
 export function canviaTothom(que: Que) { for (const userId of [...canals.keys()]) canvia(userId, que); }
 // how many people have it open now, and in how many pages
 export const quiHiHa = () => ({ persones: canals.size, pagines: [...canals.values()].reduce((n, c) => n + c.size, 0) });
+// who they are, for the admin panel: where from, how many pages and since when (the oldest one still open)
+export const connectades = () => [...canals].map(([uid, seus]) => ({ uid, pagines: seus.size, at: Math.min(...[...seus].map((c) => c.since)), uas: [...seus].map((c) => (c.api ? "API" : c.ua)) }));
 export function tancaTots() { for (const userId of [...canals.keys()]) tancaCanals(userId); }
 export function tancaCanals(userId: string) { for (const canal of [...(canals.get(userId) ?? [])]) tanca(userId, canal); }
 
@@ -75,11 +77,11 @@ export async function eventsApi(req: Request): Promise<Response> {
   return flux(req, u.id);
 }
 // the open connection of somebody (already checked): a page, or a program with a key (api.ts)
-export function flux(req: Request, userId: string): Response {
+export function flux(req: Request, userId: string, api = false): Response {
   let canal: Canal;
   const stream = new ReadableStream<Uint8Array>({
     start(c) {
-      canal = { c, since: Date.now() };
+      canal = { c, since: Date.now(), ua: req.headers.get("user-agent"), api };
       if (!canals.has(userId)) canals.set(userId, new Set());
       canals.get(userId)!.add(canal);
       envia(userId, canal, "hola", JSON.stringify({ plats: versio(userId, "plats"), amics: versio(userId, "amics"), compte: versio(userId, "compte"), web: WEB }));

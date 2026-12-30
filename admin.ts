@@ -1,17 +1,20 @@
 // El panell d'admin (/app/admin): la seva API. Només per a qui té isAdmin.
 // Mai no hi surt cap etiqueta, comentari, valoració ni missatge. Tot el que s'hi canvia queda apuntat (registre.ts).
 //   GET  /api/admin/panel              tot el que ensenya el panell, menys els usuaris
+//   GET  /api/admin/llista/<nom>?...   el que hi ha darrere de cada xifra, per pàgines (llistes.ts)
+//   GET  /api/admin/mail/<id>          un correu enviat, sencer (l'enllaç amb accés al compte no es desa mai: correu.ts)
 //   GET  /api/admin/users              els usuaris; /users/<id>/sessions, les sessions obertes d'un
 //   POST la resta: cadascuna diu què fa. Contesten { ok: true, ... } o { error }
 import "./api";      // (en fa les taules)
 import { actiu, avisPer, INTERRUPTORS, invitacionsPendents, limit, LIMITS, novaInvitacio, posaAvis, posaInterruptor, posaLimit, posaRegistre, registre, treuAvis } from "./ajustos";
 import { auth, BASE, createUserWithTempPassword, db, DELETED_EMAIL_DOMAIN, DEMO_EMAIL, PORT, resetPassword, validEmail } from "./auth";
 import { comprova, copies, fesCopia, fitxerCopia, mida } from "./copies";
-import { banIpByHand, clearMailConfig, latestMail, logoFile, mailConfig, modelMessage, overview, render, sendTest, setMailConfig, unbanIp } from "./correu";
+import { banIpByHand, clearMailConfig, dayStart, daysAgo, latestMail, logoFile, mailConfig, mailDetail, modelMessage, overview, render, sendTest, setMailConfig, unbanIp } from "./correu";
 import { canvia, canviaTothom, quiHiHa, tancaCanals, tancaTots } from "./directe";
+import { dispositiu, llista, quiEs } from "./llistes";
 import { desaPlat, desaTemporada, esborraTemporada, FOODS, NOMS, plats, posaTemporada, temporades } from "./menjars";
 import { advanceEveryone } from "./pomodoro";
-import { apunta, errors, mitjana, netejaErrors, registreAdmin } from "./registre";
+import { apunta, errors, mitjana, netejaErrors, quantsErrors } from "./registre";
 import { avisaAmics } from "./social";
 import { versioWeb } from "./web";
 
@@ -72,18 +75,8 @@ function panell(ara = Date.now()) {
     registre: registre(), invitacions: invitacionsPendents(ara),
     avis: avisPer(true, ara),
     servidor: { versio: versioWeb(), bun: Bun.version, engegat: ENGEGAT, memoria: process.memoryUsage.rss(), mitjana: mitjana(), android: q.android.get()!.n, mida: mida(), copies: copies() },
-    errors: errors(),
-    apunts: registreAdmin(),
+    errors: errors(), nErrors: quantsErrors(0), errors24h: quantsErrors(ara - DIA),
   };
-}
-
-// "Firefox, Linux", "app d'Android"
-function dispositiu(ua: string | null): string {
-  if (!ua) return "desconegut";
-  if (ua.includes("ReheatedNachosAndroid/")) return "app d'Android";
-  const nav = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Firefox\/|FxiOS/.test(ua) ? "Firefox" : /Chrome\/|CriOS/.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "un altre navegador";
-  const on = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
-  return nav + (on ? ", " + on : "");
 }
 
 // baixar una còpia és endur-se totes les dades: es torna a demanar la contrasenya (i no es pot anar provant)
@@ -109,10 +102,19 @@ export async function adminApi(req: Request, path: string, eines: { deleteAccoun
 
   if (req.method === "GET") {
     if (ruta === "/panel") return json(panell());
-    if (ruta === "/users") { advanceEveryone(); return json(q.usuaris.all(Date.now() - 7 * DIA).map((u) => ({ ...u, jo: u.id === me.id, demo: u.email === DEMO_EMAIL, eliminat: String(u.email).endsWith("@" + DELETED_EMAIL_DOMAIN) }))); }
+    if (ruta === "/users") { advanceEveryone(); return json(q.usuaris.all(dayStart(daysAgo(6))).map((u) => ({ ...u, jo: u.id === me.id, demo: u.email === DEMO_EMAIL, eliminat: String(u.email).endsWith("@" + DELETED_EMAIL_DOMAIN) }))); }
     const s = /^\/users\/([\w-]+)\/sessions$/.exec(ruta);
     if (s) return json(q.sessions.all(s[1]!).filter((x) => new Date(x.expiresAt).getTime() > Date.now())
       .map((x) => ({ id: x.id, on: dispositiu(x.userAgent), des: new Date(x.createdAt).getTime(), vista: new Date(x.updatedAt).getTime(), aquesta: x.id === session.session.id })));
+    const ll = /^\/llista\/([a-z]+)$/.exec(ruta);
+    if (ll) { const r = llista(ll[1]!, new URL(req.url).searchParams); return typeof r === "string" ? json({ error: r }, 400) : json(r); }
+    const c = /^\/mail\/(\d{1,15})$/.exec(ruta);
+    if (c) {
+      const m = mailDetail(Number(c[1]));
+      if (!m) return json({ error: "Aquest correu no hi és" }, 404);
+      const { uid, ...dades } = m;
+      return json({ ...dades, qui: quiEs(uid) });
+    }
     // el model del correu, com a pàgina (amb el logo de la ruta següent en comptes de l'adjunt)
     if (ruta === "/mail/preview") {
       const html = render(modelMessage(me.name, appUrl)).html.replace("cid:logo", `${BASE}/api/admin/mail/logo`);
@@ -152,7 +154,7 @@ export async function adminApi(req: Request, path: string, eines: { deleteAccoun
       return acaba(no, `ha ${cos.si ? "activat" : "desactivat"}: ${INTERRUPTORS[text("clau") as keyof typeof INTERRUPTORS]?.nom}`);
     }
     case "/signup": return acaba(posaRegistre(cos.valor), "ha canviat qui es pot registrar: " + ({ obert: "tothom", invitacio: "només amb invitació", tancat: "ningú" }[text("valor")] ?? ""));
-    case "/invite": { const codi = novaInvitacio(); apunta(me.id, "ha creat una invitació"); return json({ ok: true, url: appUrl + "?invitacio=" + codi }); }
+    case "/invite": { const codi = novaInvitacio(); apunta(me.id, "ha creat una invitació"); return json({ ok: true, url: appUrl + "registre?invitacio=" + codi }); }
     case "/notice": { const no = posaAvis(cos); if (!no) canviaTothom("plats"); return acaba(no, "ha publicat un avís"); }
     case "/notice/remove": treuAvis(); canviaTothom("plats"); return acaba(null, "ha tret l'avís");
     case "/backup": return prova(() => fesCopia(), "ha fet una còpia de la base de dades");

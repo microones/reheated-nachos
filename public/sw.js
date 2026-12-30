@@ -16,7 +16,7 @@ const FITXERS = ["manifest.webmanifest", "so-ding.mp3", "so-acabat.mp3", "favico
 	"nevera-petita-tancada.png", "nevera-petita-mig-oberta.png", "nevera-oberta.webp", "nevera-zona-llum.png", "nevera-zona-calaix.png", "nevera-zona-dins-calaix.png", "nevera-zona-begudes.png"];
 async function desaFitxers() {
 	const copia = await caches.open(COPIA);
-	await Promise.allSettled([fetch("./").then((r) => r.ok && desaPagina(r)), ...FITXERS.map((f) => copia.add(f))]);
+	await Promise.allSettled([fetch("./").then((r) => r.ok && !r.redirected && desaPagina(r)), ...FITXERS.map((f) => copia.add(f))]);
 }
 // L'estil i el codi porten la versió a l'adreça (?v=...; web.ts). La pàgina només es desa quan ja els té tots, i així la
 // còpia sempre és sencera i d'una sola versió. Es treuen els d'abans, menys els de la pàgina que hi havia: pot ser oberta
@@ -80,11 +80,19 @@ async function fitxer(req) {
 	const tot = await guardat.arrayBuffer(), des = Number(tros[1]), fins = tros[2] ? Math.min(Number(tros[2]), tot.byteLength - 1) : tot.byteLength - 1;
 	return new Response(tot.slice(des, fins + 1), { status: 206, headers: { "content-type": guardat.headers.get("content-type"), "content-range": `bytes ${des}-${fins}/${tot.byteLength}`, "accept-ranges": "bytes" } });
 }
+const ENTRADA = ["entra", "registre", "recupera", "contrasenya-nova"];
+async function entrada(req) {
+	const guardada = () => caches.open(COPIA).then((c) => c.match("./"));
+	try { const r = await fetch(req); if (!caiguda(r) || !(await guardada())) return r; } catch {}
+	return (await guardada()) ? Response.redirect(url("./")) : Response.error();
+}
 self.addEventListener("fetch", (e) => {
 	const u = new URL(e.request.url), arrel = new URL(self.registration.scope);
 	if (e.request.method !== "GET" || u.origin !== arrel.origin || !u.pathname.startsWith(arrel.pathname)) return;
 	const ruta = u.pathname.slice(arrel.pathname.length);
 	if (ruta.startsWith("api/") || ruta.startsWith("demo") || ruta === "privacitat" || ruta === "api") return;
+	// entrar, registrar-se...: pàgines a part, que no es desen (entrada.ts). Sense xarxa, l'app diu que cal connexió
+	if (ENTRADA.includes(ruta)) { if (e.request.mode === "navigate") e.respondWith(entrada(e.request)); return; }
 	if (e.request.mode === "navigate") e.respondWith(pagina(e));
 	else if (u.searchParams.has("v") && /\.(js|css)$/.test(ruta)) e.respondWith(codi(e.request));
 	else if (/^[\w-]+\.\w+$/.test(ruta)) e.respondWith(fitxer(e.request));

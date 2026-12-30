@@ -1,7 +1,8 @@
 import { adminApi } from "./admin";
 import { actiu, avisPer, gastaInvitacio, invitacioVal, registre } from "./ajustos";
 import { BAD_GENDER, cleanUsername, GENDERS, isReserved, reserveUsername, setGender, USERNAME, usernameTaken, auth, db, BASE, PORT, DEMO_EMAIL } from "./auth";
-import { check, ipOf, isBanned, markSeen, type Action } from "./correu";
+import { check, ipOf, isBanned, markSeen, noteSignIn, type Action } from "./correu";
+import { entradaApi, esEntrada, senseSessio } from "./entrada";
 import { avatarApi, avatarImage, avisaAmics, BAD_USERNAME, friendsApi, settingsApi, USERNAME_TAKEN } from "./social";
 import { canvia, eventsApi, tancaCanals, versio } from "./directe";
 import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, nextBlock, planOf, readPlan, relabelSeries, reopen, startSeries, stepsOf, takeBreak, tidySessions, unwrapSession } from "./pomodoro";
@@ -268,6 +269,9 @@ export const deleteAccount = db.transaction((id: string) => {
     db.query("DELETE FROM friend_request WHERE toEmail = ?").run(email);
     db.query("UPDATE mail_log SET toEmail = '', ip = '' WHERE toEmail = ?").run(email);
   }
+  // (and the messages themselves, wherever they were sent: they have the name in them)
+  const gone = "UPDATE mail_log SET toEmail = '', ip = '', userId = NULL, html = NULL, text = NULL, response = NULL, failed = CASE WHEN failed IS NOT NULL THEN '' END, messageId = NULL WHERE";
+  db.query(`${gone} userId = ?`).run(id);
   db.query("DELETE FROM email_change WHERE userId = ?").run(id);
   db.query("UPDATE friend_request SET viaId = NULL WHERE viaId = ?").run(id);
   db.query("DELETE FROM verification WHERE value = ?").run(id);
@@ -884,19 +888,42 @@ export async function respon(req: Request, server: Pick<Bun.Server<undefined>, "
   if (full === BASE) return Response.redirect(`${BASE}/`, 301);
   if (!full.startsWith(`${BASE}/`)) return new Response("No trobat", { status: 404 });
   const path = full.slice(BASE.length);
-  if (path.startsWith("/api/auth/")) {
-    if (ACCOUNT_CHANGES.test(path) && (await isDemo(req))) return json({ error: "El compte demo no es pot modificar" }, 403);
-    const blocked = await guardEmail(withClientIp(req), path);
-    if (blocked) return blocked;
-    const signsUp = req.method === "POST" && /^\/api\/auth\/sign-up\/email\/?$/.test(path);
-    if (req.method === "POST" && /^\/api\/auth\/sign-in\/username\/?$/.test(path)) { const no = await waitingUsername(req); if (no) return no; }
-    const invite = signsUp ? req.headers.get(INVITE_HEADER) : null, res = await (signsUp ? signUp(withClientIp(req)) : auth.handler(withClientIp(req)));
-    if (invite && res.ok) gastaInvitacio(invite);
-    return res;
-  }
+  if (path.startsWith("/api/auth/")) return authApi(req, path);
+  // signing in, signing up and forgotten passwords: each one its own page (entrada.ts), which uses the same endpoints
+  if (esEntrada(path)) return entradaApi(req, path, SECTIONS, authApi);
+  return appApi(req, path, server);
+}
+
+// a sign-in that is refused: it's noted for the admin panel (never what was written)
+const SIGN_IN = /^\/api\/auth\/sign-in\/(email|username)\/?$/;
+const REFUSED: Record<string, "sense-confirmar" | "suspes"> = { EMAIL_NOT_VERIFIED: "sense-confirmar", COMPTE_SUSPES: "suspes" };
+async function signInApi(req: Request, path: string): Promise<Response> {
+  const ip = ipOf(req), no = path.includes("username") ? await waitingUsername(req) : null;
+  if (no) { noteSignIn(ip, "sense-confirmar"); return no; }
+  const res = await auth.handler(req);
+  if (res.ok) return res;
+  const { code } = await res.clone().json().catch(() => ({})) as { code?: string };
+  noteSignIn(ip, res.status === 429 ? "limit" : REFUSED[code ?? ""] ?? "contrasenya");
+  // An address that has just signed up isn't confirmed; one that already had an account keeps its own password. The answer
+  // must be the same for both: otherwise, signing up and then signing in would tell who has an account
+  if (code !== "EMAIL_NOT_VERIFIED") return res;
+  return path.includes("username") ? json({ message: "Invalid username or password", code: "INVALID_USERNAME_OR_PASSWORD" }, 401) : json({ message: "Invalid email or password", code: "INVALID_EMAIL_OR_PASSWORD" }, 401);
+}
+async function authApi(req: Request, path: string): Promise<Response> {
+  if (ACCOUNT_CHANGES.test(path) && (await isDemo(req))) return json({ error: "El compte demo no es pot modificar" }, 403);
+  const blocked = await guardEmail(withClientIp(req), path), signsIn = req.method === "POST" && SIGN_IN.test(path);
+  if (blocked) { if (signsIn) noteSignIn(ipOf(req), "ban"); return blocked; }
+  if (signsIn) return signInApi(withClientIp(req), path);
+  const signsUp = req.method === "POST" && /^\/api\/auth\/sign-up\/email\/?$/.test(path);
+  const invite = signsUp ? req.headers.get(INVITE_HEADER) : null, res = await (signsUp ? signUp(withClientIp(req)) : auth.handler(withClientIp(req)));
+  if (invite && res.ok) gastaInvitacio(invite);
+  return res;
+}
+
+async function appApi(req: Request, path: string, server: Pick<Bun.Server<undefined>, "timeout">): Promise<Response> {
   // maintenance (from the admin panel): only the admins can use it. For the others, the app goes on as without a connection
   if (path.startsWith("/api/") && !path.startsWith("/api/admin/") && actiu("manteniment") && !(await isAdmin(req))) return json({ error: "L'app és en manteniment. Torna-ho a provar més tard.", manteniment: true }, 503);
-  // public: what the sign-in page has to know
+  // public: whether anyone can sign up, and whether the demo is open
   if (path === "/api/estat") return json({ registre: registre(), demo: actiu("demo") });
   // public: the privacy page, and how to delete the account
   if (path === "/privacitat") return new Response(privacy, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
@@ -918,12 +945,12 @@ export async function respon(req: Request, server: Pick<Bun.Server<undefined>, "
   const avatar = path.match(/^\/api\/avatar\/([\w-]+)$/);
   if (avatar && req.method === "GET") return avatarImage(req, avatar[1]!);
   if (path === "/api/friends" || path.startsWith("/api/friends/")) return friendsApi(req, path);
-  if (path === "/") return pagina(req);
+  if (path === "/") return !new URL(req.url).searchParams.has("token") && await auth.api.getSession({ headers: req.headers }) ? pagina(req) : senseSessio(req, "");
   const section = path.match(/^\/([\w-]+)\/?$/)?.[1];
   if (section && SECTIONS.includes(section)) {
-    // sections need a session: without one, go to the main page, which shows the sign-in form
+    // sections need a session: without one, go to sign in and then come back
     const session = await auth.api.getSession({ headers: req.headers });
-    if (!session) return Response.redirect(`${BASE}/`, 302);
+    if (!session) return senseSessio(req, section);
     if (NOT_FOR_DEMO.includes(section) && session.user.email === DEMO_EMAIL) return Response.redirect(`${BASE}/`, 302);
     // the admin panel, only for admins (who have already chosen their own password)
     const me = session.user as typeof session.user & { isAdmin?: boolean; mustChangePassword?: boolean };

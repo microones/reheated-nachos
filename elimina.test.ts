@@ -34,6 +34,8 @@ test("eliminar un compte", async () => {
   db.query("INSERT INTO friend_nickname VALUES (?1, ?2, 'x', 1), (?2, ?1, 'y', 1)").run(a, b);
   db.query("INSERT INTO friend_request (fromId, toEmail, createdAt, viaId) VALUES (?1, 'anna@prova.cat', 1, NULL), (?1, 'mig@prova.cat', 1, NULL), (?1, 'algu@prova.cat', 1, ?2), (?2, 'algu@prova.cat', 1, NULL)").run(b, a);
   for (const e of ["anna-vella", "anna", "mig", "bet"]) db.query("INSERT INTO mail_log (at, kind, toEmail, ip, sent) VALUES (1, 'verificacio', ?, '1.2.3.4', 1)").run(e + "@prova.cat");
+  // el contingut d'un correu, enviat a una adreça que no és la del compte
+  db.query("INSERT INTO mail_log (at, kind, toEmail, ip, sent, fromEmail, userId, subject, html, text, response) VALUES (2, 'canvi', 'nova@prova.cat', '1.2.3.4', 1, 'app@prova.cat', ?, 's', 'Hola, anna', 'Hola, anna', 'ok anna')").run(a);
   const dels = (id: string) => taules().map((n) => [n, files(n).filter((f) => Object.values(f).includes(id))]);
   const bet = JSON.stringify(dels(b).filter(([n]) => n !== "friendship" && n !== "friend_nickname" && n !== "friend_request"));
 
@@ -42,7 +44,8 @@ test("eliminar un compte", async () => {
   for (const n of taules()) for (const f of files(n)) for (const v of Object.values(f)) expect([n, typeof v === "string" && (v.includes(a) || v.includes("anna"))]).toEqual([n, false]);
   expect(JSON.stringify(dels(b).filter(([n]) => n !== "friendship" && n !== "friend_nickname" && n !== "friend_request"))).toBe(bet);
   // els correus enviats encara es compten; la sol·licitud i el registre de la carla hi són
-  expect(files("mail_log")).toHaveLength(4);
+  expect(files("mail_log")).toHaveLength(5);
+  expect(files("mail_log").at(-1)).toMatchObject({ toEmail: "", ip: "", html: null, text: null, sent: 1 });
   expect(files("mail_log").filter((f) => f.toEmail === "mig@prova.cat")).toHaveLength(1);
   expect(files("friend_request").map((f) => f.toEmail).sort()).toEqual(["algu@prova.cat", "mig@prova.cat"]);
   expect(files("friendship")).toHaveLength(1);

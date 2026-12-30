@@ -15,7 +15,10 @@
 // - Throwaway addresses (mailinator and the like) can't sign up.
 // - Nothing tells whether an address has an account: signing up with an existing address and asking
 //   to reset the password of an unknown one answer the same as the rest.
+// - What each message said is kept for CONTENT_DAYS, for the admin panel. The links that give access to an
+//   account are taken out before: they are never written anywhere (see `stored`).
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import nodemailer from "nodemailer";
 import { limit } from "./ajustos";
 import { db } from "./auth";
@@ -26,6 +29,7 @@ const BAN_HOURS = 24;
 // requests from one IP in an hour (any of the ones that send email) that only a bot makes
 const BOT_PER_HOUR = 30;
 const DAY = 86_400_000;
+const CONTENT_DAYS = 30;
 
 const firstRun = !db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'mail_log'").get();
 db.exec(`
@@ -44,8 +48,8 @@ db.exec(`
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     at      INTEGER NOT NULL,
     ip      TEXT    NOT NULL,
-    action  TEXT    NOT NULL,          -- registre | recupera | reenvia | canvi
-    outcome TEXT    NOT NULL           -- ok | limit | parany | ban | temporal
+    action  TEXT    NOT NULL,          -- registre | recupera | reenvia | canvi; entra (only the refused ones)
+    outcome TEXT    NOT NULL           -- ok | limit | parany | ban | temporal; entra: contrasenya | sense-confirmar | suspes | limit | ban
   );
   CREATE INDEX IF NOT EXISTS auth_attempt_ip ON auth_attempt (ip, at);
   CREATE TABLE IF NOT EXISTS ip_ban (
@@ -82,16 +86,30 @@ if (firstRun) db.exec("UPDATE user SET emailVerified = 1 WHERE emailVerified = 0
 
 // failed = why the mail server didn't take it (NULL if it did)
 if (!db.query<{ name: string }, []>("PRAGMA table_info(mail_log)").all().some((c) => c.name === "failed")) db.exec("ALTER TABLE mail_log ADD COLUMN failed TEXT");
+// what the message was, for the admin panel (since December 2026: in the older rows they are all NULL).
+// response: what the mail server answered or, if it was held back, why. html and text are deleted after CONTENT_DAYS
+if (!db.query<{ name: string }, []>("PRAGMA table_info(mail_log)").all().some((c) => c.name === "html"))
+  db.exec(["fromEmail", "userId", "subject", "html", "text", "response", "messageId"].map((c) => `ALTER TABLE mail_log ADD COLUMN ${c} TEXT;`).join(" "));
+db.exec("CREATE INDEX IF NOT EXISTS mail_log_user ON mail_log (userId)");
 
+// retingut (held back by a limit) | falla (the mail server didn't take it) | enviat
+export const MAIL_STATE = "CASE WHEN sent = 0 THEN 'retingut' WHEN failed IS NOT NULL THEN 'falla' ELSE 'enviat' END";
 const q = {
-  log: db.query<{ id: number }, [number, string, string, string, number]>("INSERT INTO mail_log (at, kind, toEmail, ip, sent) VALUES (?, ?, ?, ?, ?) RETURNING id"),
-  failed: db.query<null, [string, number]>("UPDATE mail_log SET failed = ? WHERE id = ?"),
-  latest: db.query<{ at: number; kind: string; toEmail: string; sent: number; failed: string | null }, []>("SELECT at, kind, toEmail, sent, failed FROM mail_log ORDER BY id DESC LIMIT 40"),
+  log: db.query<{ id: number }, [number, string, string, string, number, string, string | null, string, string, string, string | null]>(
+    "INSERT INTO mail_log (at, kind, toEmail, ip, sent, fromEmail, userId, subject, html, text, response) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id"),
+  failed: db.query<null, [string, number]>("UPDATE mail_log SET failed = ?1, response = ?1 WHERE id = ?2"),
+  accepted: db.query<null, [string, string, number]>("UPDATE mail_log SET response = ?, messageId = ? WHERE id = ?"),
+  userOf: db.query<{ id: string }, [string]>("SELECT id FROM user WHERE lower(email) = ?"),
+  oldContent: db.query<null, [number]>("UPDATE mail_log SET html = NULL, text = NULL WHERE html IS NOT NULL AND at < ?"),
+  latest: db.query<{ id: number; at: number; kind: string; to: string; state: string; why: string | null }, []>(`SELECT id, at, kind, toEmail AS "to", ${MAIL_STATE} AS state, response AS why FROM mail_log ORDER BY id DESC LIMIT 12`),
+  // (the limits also count the ones that failed: Gmail may have counted them)
   sentSince: db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM mail_log WHERE sent = 1 AND at >= ?"),
   toAddressSince: db.query<{ n: number }, [string, number]>("SELECT COUNT(*) AS n FROM mail_log WHERE sent = 1 AND toEmail = ? AND at >= ?"),
   alertSince: db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM mail_log WHERE kind = 'alerta' AND at >= ?"),
   attempt: db.query<null, [number, string, string, string]>("INSERT INTO auth_attempt (at, ip, action, outcome) VALUES (?, ?, ?, ?)"),
-  fromIpSince: db.query<{ n: number }, [string, number]>("SELECT COUNT(*) AS n FROM auth_attempt WHERE ip = ? AND at >= ?"),
+  // (a wrong password isn't a request that sends email: it doesn't make an IP look like a bot)
+  fromIpSince: db.query<{ n: number }, [string, number]>("SELECT COUNT(*) AS n FROM auth_attempt WHERE ip = ? AND at >= ? AND action <> 'entra'"),
+  signInsSince: db.query<{ n: number }, [string, number]>("SELECT COUNT(*) AS n FROM auth_attempt WHERE ip = ? AND at >= ? AND action = 'entra'"),
   okFromIpSince: db.query<{ n: number }, [string, number]>("SELECT COUNT(*) AS n FROM auth_attempt WHERE ip = ? AND at >= ? AND outcome = 'ok'"),
   ban: db.query<null, [string, number, string, number]>(
     "INSERT INTO ip_ban (ip, until, reason, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (ip) DO UPDATE SET until = ?2, reason = ?3, at = ?4"),
@@ -193,31 +211,45 @@ ${(m.after ?? []).map((t) => `<p style="margin:0 0 16px;font-size:13px;color:#88
   return { subject: m.subject, html, text };
 }
 
-type Kind = "verificacio" | "canvi" | "avis-canvi" | "contrasenya" | "ja-existeix" | "alerta" | "prova";
-async function send(kind: Kind, to: string, m: Message, req?: Request | null) {
-  const now = Date.now(), ip = ipOf(req);
+export const MAIL_KINDS = ["verificacio", "canvi", "avis-canvi", "contrasenya", "ja-existeix", "alerta", "prova"] as const;
+type Kind = (typeof MAIL_KINDS)[number];
+// The message as it's kept: the link that confirms an address or changes a password gives access to the account, so it is
+// replaced before writing the message, and never reaches the database (nor, from there, the copies or the API)
+export const HIDDEN_LINK = "[enllaç ocult]";
+const HAS_TOKEN: readonly Kind[] = ["verificacio", "canvi", "contrasenya", "prova"];
+export function stored(kind: Kind, m: Message) {
+  const url = m.button?.url ?? "", secret = HAS_TOKEN.includes(kind) || /token|[?#]|\/api\//i.test(url);
+  const { subject, html, text } = render(m.button && secret ? { ...m, button: { ...m.button, url: HIDDEN_LINK } } : m);
+  return { subject, html: html.replaceAll(` href="${HIDDEN_LINK}"`, ""), text };
+}
+// (userId: whose account it is about, if the address isn't, or is no longer, the account's)
+async function send(kind: Kind, to: string, m: Message, req?: Request | null, userId?: string) {
+  const now = Date.now(), ip = ipOf(req), keep = stored(kind, m);
   to = to.toLowerCase();
+  const log = (sent: number, why: string | null) => q.log.get(now, kind, to, ip, sent, sender()?.user ?? "", userId ?? q.userOf.get(to)?.id ?? null, keep.subject, keep.html, keep.text, why)!.id;
   // the limits: held back without telling anybody (the answer must be the same)
   const today = q.sentSince.get(now - DAY)!.n;
   // (the notice of a changed address only follows a confirmed change: nobody can make it repeat, and it must arrive)
   const perAddress = kind !== "avis-canvi" && q.toAddressSince.get(to, now - DAY)!.n >= limit("correusAdreca");
   if (kind !== "alerta" && kind !== "prova" && (today >= limit("correusDia") || perAddress)) {
-    q.log.get(now, kind, to, ip, 0);
+    log(0, perAddress ? `límit: ${limit("correusAdreca")} correus al dia a una mateixa adreça` : `límit: ${limit("correusDia")} correus al dia en total`);
     console.warn(`correu: no s'envia (${kind}) a ${to}: límit`);
     return;
   }
-  const { id } = q.log.get(now, kind, to, ip, 1)!;
+  const id = log(1, null);
   if (kind !== "alerta" && today + 1 >= limit("correusDia") * 0.8 && !q.alertSince.get(now - DAY)!.n) alert(today + 1);
   const { subject, html, text } = render(m), tr = transport();
   if (!tr) {
+    // (on a development machine, so the links can be followed: there's nobody to send them to)
     if (!production) console.log(`\n---- correu (${kind}) a ${to} ----\n${subject}\n\n${text}\n----\n`);
     if (production) q.failed.run("no hi ha cap remitent", id);
     if (kind === "prova") throw new Error("No hi ha cap remitent configurat.");
     return;
   }
   try {
-    await tr.t.sendMail({ from: { name: "reheated nachos", address: tr.user }, to, subject, text, html,
+    const r = await tr.t.sendMail({ from: { name: "reheated nachos", address: tr.user }, to, subject, text, html,
       attachments: [{ filename: "reheated-nachos.png", path: LOGO, cid: "logo" }] });
+    q.accepted.run(String(r.response ?? "").slice(0, 300), String(r.messageId ?? "").slice(0, 300), id);
   } catch (e) {
     q.failed.run(senseCorreus((e as Error).message).slice(0, 200), id);
     console.error(`correu: no s'ha pogut enviar (${kind}) a ${to}:`, (e as Error).message);
@@ -254,13 +286,13 @@ export const sendAlreadyRegistered = (email: string, name: string, base: string,
     button: { text: "obre reheated nachos", url: base },
     after: ["Si no has estat tu, no cal que facis res."],
   }, req);
-export const sendEmailChange = (email: string, name: string, url: string, req?: Request | null) =>
+export const sendEmailChange = (email: string, name: string, url: string, req: Request | null | undefined, userId: string) =>
   send("canvi", email, {
     subject: "Confirma el correu nou | reheated nachos", hello: `Hola, ${name}:`,
     lines: ["Per fer servir aquest correu al teu compte de reheated nachos, confirma'l:"],
     button: { text: "confirma el correu nou", url },
     after: ["L'enllaç caduca d'aquí a 24 hores. Fins que no el confirmis, el compte continua amb el correu d'abans. Si no has estat tu, no cal que facis res."],
-  }, req);
+  }, req, userId);
 // the address just changed (the newest change of this user, of the last minutes): tell the old one
 export async function noticeEmailChanged(userId: string, name: string) {
   const c = db.query<{ id: number; oldEmail: string; newEmail: string }, [string, number]>(
@@ -271,13 +303,29 @@ export async function noticeEmailChanged(userId: string, name: string) {
     subject: "El correu del teu compte ha canviat | reheated nachos", hello: `Hola, ${name}:`,
     lines: [`El correu del teu compte de reheated nachos ara és ${c.newEmail}. Aquesta adreça ja no hi està lligada.`],
     after: ["Si no has estat tu, respon aquest correu."],
-  });
+  }, null, userId);
 }
 // the admin panel: the model (what a confirmation looks like), to see it or send it to oneself
 export const modelMessage = (name: string, base: string) => verification(name, base);
 export const sendTest = (to: string, name: string, base: string) => send("prova", to, modelMessage(name, base));
 // the logo, for the preview in the panel (in the emails it goes attached)
 export const logoFile = () => Bun.file(LOGO);
+
+// ---- what each message said: only for CONTENT_DAYS (deleting the account also deletes it: deleteAccount, in server.ts) ----
+export const forgetOldContent = (now = Date.now()) => { q.oldContent.run(now - CONTENT_DAYS * DAY); };
+forgetOldContent();
+setInterval(() => { try { forgetOldContent(); } catch (e) { console.error("correu:", e); } }, 3_600_000).unref();
+type Mail = { id: number; at: number; tipus: string; a: string; ip: string; estat: string; de: string | null; uid: string | null; assumpte: string | null; html: string | null; text: string | null; resposta: string | null; idMissatge: string | null };
+const mailById = db.query<Mail, [number]>(`SELECT id, at, kind AS tipus, toEmail AS a, ip, ${MAIL_STATE} AS estat, fromEmail AS de, subject AS assumpte, html, text, COALESCE(response, failed) AS resposta, messageId AS idMissatge,
+  COALESCE(userId, (SELECT u.id FROM user u WHERE lower(u.email) = toEmail AND toEmail <> '')) AS uid FROM mail_log WHERE id = ?`);
+let logo = "";
+// one message, whole. contingut: si | esborrat (after CONTENT_DAYS) | mai (from before it was kept). The logo goes inside: the frame that shows it can't ask for anything
+export function mailDetail(id: number) {
+  const m = mailById.get(id);
+  if (!m) return null;
+  logo ||= "data:image/png;base64," + readFileSync(LOGO).toString("base64");
+  return { ...m, html: m.html?.replace("cid:logo", logo) ?? null, contingut: m.html !== null ? "si" : m.de !== null ? "esborrat" : "mai" };
+}
 
 // ---- before the auth endpoints that send email (server.ts) ----
 // (signing in to an unconfirmed account also sends the link again: only the per-address limit applies)
@@ -309,6 +357,12 @@ export function check(ip: string, action: Action, trap: boolean, email?: string)
   return null;
 }
 
+// a sign-in that was refused (never what was written). At most so many an hour from each IP: nobody can fill the table
+export function noteSignIn(ip: string, outcome: "contrasenya" | "sense-confirmar" | "suspes" | "limit" | "ban") {
+  const now = Date.now();
+  if (q.signInsSince.get(ip, now - 3_600_000)!.n < 100) q.attempt.run(now, ip, "entra", outcome);
+}
+
 // throwaway address services (the most common ones; a full list would be thousands)
 const THROWAWAY = new Set([
   "mailinator.com", "guerrillamail.com", "guerrillamail.net", "guerrillamail.org", "guerrillamailblock.com", "sharklasers.com", "grr.la",
@@ -325,42 +379,47 @@ export const isThrowaway = (email: string) => THROWAWAY.has(email.split("@").pop
 // someone opened the app today (server.ts calls it when the app asks for its data)
 export const markSeen = (userId: string) => q.seen.run(userId, new Date().toISOString().slice(0, 10));
 
-// the admin panel: the latest emails (never what they say, and the address half hidden)
-const halfHidden = (a: string) => a.replace(/^(.)[^@]*@/, "$1***@");
-export const latestMail = () => q.latest.all().map((m) => ({ at: m.at, kind: m.kind, to: halfHidden(m.toEmail), state: !m.sent ? "retingut" : m.failed ? "falla" : "enviat", why: m.failed }));
+// the admin panel: the latest emails (the rest and what they say: llistes.ts and mailDetail)
+export const latestMail = () => q.latest.all();
 
 // ---- the admin panel: how the app is doing ----
+// "the last n days" are whole days in UTC, with today: the same everywhere in the panel, so that every figure is the
+// number of rows of its list (llistes.ts)
+export const daysAgo = (d: number, now = Date.now()) => new Date(now - d * DAY).toISOString().slice(0, 10);
+export const dayStart = (day: string) => Date.parse(day + "T00:00:00Z");
 export function overview(now = Date.now()) {
   const n = (sql: string, ...args: (string | number)[]) => db.query<{ n: number }, (string | number)[]>(sql).get(...args)!.n;
-  const daysAgo = (d: number) => new Date(now - d * DAY).toISOString().slice(0, 10);
   // the last 90 days, one row each: who opened the app, new accounts, hours heated, emails, refused requests
   // (Better Auth keeps createdAt as ISO text; activity, days; the rest, ms. All in UTC)
-  const des = daysAgo(89), desMs = Date.parse(des + "T00:00:00Z");
+  const des = daysAgo(89, now), desMs = dayStart(des);
   const perDia = (sql: string, from: string | number) => new Map(db.query<{ day: string; n: number }, [string | number]>(sql).all(from).map((r) => [r.day, r.n]));
   const dia = (col: string) => `strftime('%Y-%m-%d', ${col} / 1000, 'unixepoch')`;
   const actius = perDia("SELECT day, COUNT(*) AS n FROM activity WHERE day >= ? GROUP BY day", des);
   const nous = perDia("SELECT substr(createdAt, 1, 10) AS day, COUNT(*) AS n FROM user WHERE createdAt >= ? AND email NOT LIKE '%@eliminat.invalid' GROUP BY day", des);
   const escalfat = perDia(`SELECT ${dia("startedAt")} AS day, SUM(endedAt - startedAt) AS n FROM timer WHERE endedAt IS NOT NULL AND startedAt >= ? GROUP BY day`, desMs);
-  const correus = perDia(`SELECT ${dia("at")} AS day, COUNT(*) AS n FROM mail_log WHERE sent = 1 AND at >= ? GROUP BY day`, desMs);
+  const correus = perDia(`SELECT ${dia("at")} AS day, COUNT(*) AS n FROM mail_log WHERE sent = 1 AND failed IS NULL AND at >= ? GROUP BY day`, desMs);
   const rebutjats = perDia(`SELECT ${dia("at")} AS day, COUNT(*) AS n FROM auth_attempt WHERE outcome <> 'ok' AND at >= ? GROUP BY day`, desMs);
   const days = Array.from({ length: 90 }, (_, i) => {
-    const day = daysAgo(89 - i), v = (m: Map<string, number>) => m.get(day) ?? 0;
+    const day = daysAgo(89 - i, now), v = (m: Map<string, number>) => m.get(day) ?? 0;
     return { day, actius: v(actius), nous: v(nous), ms: v(escalfat), correus: v(correus), rebutjats: v(rebutjats) };
   });
   return {
     comptes: n("SELECT COUNT(*) AS n FROM user WHERE email NOT LIKE '%@eliminat.invalid'"),
     senseVerificar: n("SELECT COUNT(*) AS n FROM user WHERE emailVerified = 0 AND email NOT LIKE '%@eliminat.invalid'"),
-    actius7: n("SELECT COUNT(DISTINCT userId) AS n FROM activity WHERE day >= ?", daysAgo(6)),
-    actius30: n("SELECT COUNT(DISTINCT userId) AS n FROM activity WHERE day >= ?", daysAgo(29)),
-    correus24h: q.sentSince.get(now - DAY)!.n,
+    actius7: n("SELECT COUNT(DISTINCT userId) AS n FROM activity WHERE day >= ?", daysAgo(6, now)),
+    actius30: n("SELECT COUNT(DISTINCT userId) AS n FROM activity WHERE day >= ?", daysAgo(29, now)),
+    correus24h: n("SELECT COUNT(*) AS n FROM mail_log WHERE sent = 1 AND failed IS NULL AND at >= ?", now - DAY),
+    fallits24h: n("SELECT COUNT(*) AS n FROM mail_log WHERE sent = 1 AND failed IS NOT NULL AND at >= ?", now - DAY),
+    retinguts24h: n("SELECT COUNT(*) AS n FROM mail_log WHERE sent = 0 AND at >= ?", now - DAY),
+    gastats24h: q.sentSince.get(now - DAY)!.n,   // (what counts for the limit)
     limitDiari: limit("correusDia"),
     smtp: !!sender(),
     perTipus: db.query<{ kind: string; n: number }, [number]>(
-      "SELECT kind, COUNT(*) AS n FROM mail_log WHERE sent = 1 AND at >= ? GROUP BY kind ORDER BY n DESC").all(now - 30 * DAY),
+      "SELECT kind, COUNT(*) AS n FROM mail_log WHERE sent = 1 AND failed IS NULL AND at >= ? GROUP BY kind ORDER BY n DESC").all(dayStart(daysAgo(29, now))),
     dies: days,
     bloquejades: db.query<{ ip: string; until: number; reason: string; at: number }, [number]>(
       "SELECT ip, until, reason, at FROM ip_ban WHERE until > ? ORDER BY at DESC").all(now),
     intents: db.query<{ at: number; ip: string; action: string; outcome: string }, [number]>(
-      "SELECT at, ip, action, outcome FROM auth_attempt WHERE outcome <> 'ok' AND at >= ? ORDER BY at DESC LIMIT 20").all(now - 7 * DAY),
+      "SELECT at, ip, action, outcome FROM auth_attempt WHERE outcome <> 'ok' AND at >= ? ORDER BY at DESC LIMIT 8").all(dayStart(daysAgo(6, now))),
   };
 }

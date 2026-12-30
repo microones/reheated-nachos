@@ -54,3 +54,9 @@ export function codi(req: Request, nom: string): Response | null {
   if (v !== null && v !== versio) return new Response("Versió vella", { status: 404, headers: { "cache-control": "no-store" } });
   return resposta(req, f, v ? "public, max-age=31536000, immutable" : "no-cache");
 }
+
+// the sign-in pages (entrada.ts) use the same style, and the same first script (light or dark, touch buttons, how much fits)
+export function vestit() {
+  const { versio, fitxers } = web(), html = new TextDecoder().decode(fitxers.get(PAGINA)!.text);
+  return { versio, mode: /<script>[\s\S]*?<\/script>/.exec(html)![0] };
+}
