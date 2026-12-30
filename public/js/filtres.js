@@ -47,7 +47,15 @@ function omplEtiquetesFiltre() {
 		sel.value = triades[i] === null ? "" : String(etiquetesFiltre.indexOf(triades[i]));
 	});
 }
-$("filtre-plat").replaceChildren(el("option", { value: "" }, "tots"), ...MENJARS.map((m) => el("option", { value: m.id }, m.nom)));
+// (els secrets no hi surten fins que es desbloquegen: vegeu esSecret)
+function pintaFiltrePlats() {
+	for (const s of document.querySelectorAll("#form-filtres select[name=plat], #filtre-plat")) {
+		const ara = s.value;
+		s.replaceChildren(el("option", { value: "" }, "tots"), ...MENJARS.filter((m) => !esSecret(m)).map((m) => el("option", { value: m.id }, m.nom)));
+		s.value = ara;
+	}
+}
+pintaFiltrePlats();
 // mitjanit (hora local) d'un dia "aaaa-mm-dd", més `dies`
 const migNit = (valor, dies = 0) => { const [a, m, d] = valor.split("-").map(Number); return new Date(a, m - 1, d + dies).getTime(); };
 const diaInput = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");

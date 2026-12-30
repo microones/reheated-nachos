@@ -4,6 +4,7 @@
 #   public/<plat>.png              la icona del selector, en blanc i negre
 #   public/microones-reheating-<plat>.webp
 #                                  el microones escalfant-lo: tot en vermell (el tema el repinta) i amb el fum dels natxos
+#   public/microones-reheating-<plat>-silueta.webp   el mateix, quan encara no s'ha desbloquejat: només la silueta
 # Ús: python3 -I logos/temporada.py [plat...]   (des de l'arrel del repo)
 # Per afegir-ne un: la foto a logos/<plat>-original.jpg, una línia a PLATS i, després, MENJARS (public/js/menjar.js) i menjars.ts.
 import sys
@@ -216,3 +217,14 @@ for nom in sys.argv[1:] or PLATS:
         zona = (438 - fum.width // 2, y - fum.height - 6)
         capa.paste(ImageChops.multiply(capa.crop((*zona, zona[0] + fum.width, zona[1] + fum.height)), fum), zona)
         ImageChops.multiply(fons, capa).save(f"public/microones-reheating-{nom}{cua}.webp", quality=80, method=6)
+
+    # al microones, el que encara no s'ha desbloquejat: només la silueta, tota del color del tema
+    gros = traç(gruix_micro, False)
+    mida = (p["ample"], round(gros.height * p["ample"] / gros.width))
+    forma = ImageChops.lighter(gros.getchannel("A"), amb_dins_blanc(gros)[1]).point(lambda v: min(255, v * 2)).resize(mida, Image.LANCZOS)
+    x, y = 438 - mida[0] // 2, 664 - mida[1]
+    im = buit.copy()
+    im.paste(VERMELL, (x, y, x + mida[0], y + mida[1]), forma)
+    zona = (438 - fum.width // 2, y - fum.height - 6)
+    im.paste(ImageChops.multiply(im.crop((*zona, zona[0] + fum.width, zona[1] + fum.height)), fum), zona)
+    im.save(f"public/microones-reheating-{nom}-silueta.webp", quality=80, method=6)

@@ -2,6 +2,7 @@
 # Compila l'app d'Android, només amb les eines de l'SDK (sense Gradle ni Android Studio). Ús:
 #   android/compila.sh local   nachos-local.apk: obre el servidor d'aquest ordinador (PORT, 3002 si no es diu), pel cable
 #   android/compila.sh prova   nachos-prova.apk: obre la web de debò; es pot tenir alhora que la de Google Play
+#   (la web de debò és ORIGEN; per compilar-la per a un altre domini: ORIGEN=https://nachos.exemple.cat android/compila.sh prova)
 #   android/compila.sh play    nachos.aab: el fitxer per pujar a Google Play (demana la contrasenya de la clau de pujada)
 set -euo pipefail
 # s'apuja cada cop que es puja una versió a Google Play (el número, sempre més gran que l'anterior)
@@ -16,14 +17,15 @@ EINES=$SDK/build-tools/36.0.0
 PLATAFORMA=$SDK/platforms/android-36/android.jar
 for J in "${JAVA_HOME:-}" /opt/homebrew/opt/openjdk /opt/homebrew/opt/openjdk@27; do [ -n "$J" ] && [ -x "$J/bin/javac" ] && export JAVA_HOME=$J PATH=$J/bin:$PATH && break; done
 ID=cat.microones.reheated_nachos
-ORIGEN=https://reheated-nachos.microones.cat
+ORIGEN=${ORIGEN:-https://reheated-nachos.microones.cat}
+DOMINI=${ORIGEN#https://}   # els enllaços dels correus que obren l'app
 NOM="reheated nachos"
 LOCAL=false PROVES=false
 case $MENA in
 	local) ID=$ID.local NOM="nachos local" ORIGEN=http://localhost:${PORT:-3002} LOCAL=true PROVES=true ;;
 	prova) ID=$ID.prova NOM="nachos prova" ;;
 	play) ;;
-	*) sed -n '2,6p' "$0"; exit 1 ;;
+	*) sed -n '2,7p' "$0"; exit 1 ;;
 esac
 
 O=out/$MENA
@@ -31,7 +33,7 @@ rm -rf "$O"; mkdir -p "$O"/{gen/cat/microones/reheatednachos,cls,res/raw,res/dra
 # els dibuixos i els sons són els de la web
 cp ../public/so-acabat.mp3 "$O/res/raw/acabat.mp3"; cp ../public/so-ding.mp3 "$O/res/raw/ding.mp3"
 cp ../public/insignia-96.png "$O/res/drawable-nodpi/insignia.png"; cp ../public/icona-maskable-512.png "$O/res/drawable-nodpi/icona_gran.png"
-sed -e "s/@LABEL@/$NOM/" -e "s/@LOCAL@/$LOCAL/" AndroidManifest.xml > "$O/AndroidManifest.xml"
+sed -e "s/@LABEL@/$NOM/" -e "s/@LOCAL@/$LOCAL/" -e "s/@DOMINI@/$DOMINI/" AndroidManifest.xml > "$O/AndroidManifest.xml"
 echo "package cat.microones.reheatednachos; class BuildConfig { static final String ORIGEN = \"$ORIGEN\"; static final boolean PROVES = $PROVES; }" > "$O/gen/cat/microones/reheatednachos/BuildConfig.java"
 
 "$EINES/aapt2" compile --dir res -o "$O/res1.zip"

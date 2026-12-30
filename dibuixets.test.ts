@@ -7,7 +7,7 @@ process.env.BETTER_AUTH_URL = "http://localhost";
 const { auth, db, createUserWithTempPassword } = await import("./auth");
 const { deleteAccount } = await import("./server");
 const { friendsApi, settingsApi } = await import("./social");
-const { advance, endSeries, startSeries, takeBreak } = await import("./pomodoro");
+const { endSeries, nextBlock, startSeries, takeBreak } = await import("./pomodoro");
 
 async function compte(nom: string) {
   const { user, password } = await createUserWithTempPassword(`${nom}@prova.cat`, nom);
@@ -62,7 +62,7 @@ test("dibuixets", async () => {
   takeBreak(bet.id, ara);
   expect(db.query("SELECT id FROM timer WHERE userId = ? AND endedAt IS NULL").get(bet.id)).toBeNull();
   expect((await anna.crida("/api/friends")).dades.friends[0].dnd).toBe(true);
-  advance(bet.id, ara + 2 * MINUT);
+  nextBlock(bet.id, ara + MINUT);
   expect((await anna.crida("/api/friends")).dades.friends[0].dnd).toBe(true);
   db.query("UPDATE timer SET endedAt = ? WHERE userId = ? AND endedAt IS NULL").run(ara + 2 * MINUT, bet.id);
   endSeries(bet.id);

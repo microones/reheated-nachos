@@ -89,8 +89,7 @@ function haCanviat(que, versio) {
 			carregaReceptes().catch(() => {});
 			if (apartat === "configuracio") carregaConfiguracio().catch(() => {});
 			else api("api/account/settings").then((c) => {
-				recordaRangs(c.heatRanges); recordaGrafiques(c.hiddenCharts); recordaTema(c.theme, c.keepIcon);
-				if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon);
+				recordaRangs(c.heatRanges); recordaGrafiques(c.hiddenCharts); posaAspecte(c);
 			}).catch(() => {});
 		}
 	}, 300);
@@ -99,7 +98,7 @@ function haCanviat(que, versio) {
 // navegador, tampoc amb un plat en marxa: una pàgina acabada de carregar no pot sonar fins que es toca
 function recarregaSiCal() {
 	if (!webNova || !connexio || !esVisible() || apartat === "configuracio" || apartat === "canvia-contrasenya" || (!APP && (enMarxa || pomodoro))) return;
-	if (document.querySelector("dialog[open]") || document.activeElement?.matches("input, textarea") || editantLlistes() || editorActiu() || (!enMarxa && !pomodoro && $("etiqueta").value)) return;
+	if (document.querySelector("dialog[open]") || document.activeElement?.matches("input, textarea") || editantLlistes() || (!enMarxa && !pomodoro && $("etiqueta").value)) return;
 	ForaLinia.accions(soc.id).then((a) => { if (!a.length) location.reload(); }).catch(() => {});
 }
 // un cop cada 20 segons, sense demanar res al servidor si la connexió va bé (menys cada 5 minuts, per si de cas, o quan ja

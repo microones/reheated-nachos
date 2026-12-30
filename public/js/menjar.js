@@ -12,8 +12,8 @@ const MENJARS = [
 	{ id: "pomodoro", nom: "tomàquet", mode: "pomodoro", gat: "el tomàquet és un pomodoro: blocs de feina amb descansos entremig.", icona: "tomaquet.png", color: "tomaquet-color.png", escalfant: "microones-reheating-pomodoro-a-ma-bw-1.webp?v=2", dins: "un tomàquet" },
 	{ id: "crispetes", nom: "crispetes", mode: "temporitzador", gat: "les crispetes són un temporitzador: tria els minuts i el rellotge anirà enrere.", icona: "crispetes.png", color: "crispetes-color.png", colorFosc: "crispetes-color-fosc.png", escalfant: "microones-reheating-crispetes-1.webp?v=2", dins: "una bossa de crispetes",
 		etapes: ["microones-reheating-crispetes-1.webp?v=2", "microones-reheating-crispetes-2.webp?v=2", "microones-reheating-crispetes-3.webp?v=2"] },
-	{ id: "raim", nom: "raïm", temporada: true, gat: "el raïm només hi és per Cap d'Any. com el vols escalfar?", icona: "raim.png", color: "raim-color.png", colorFosc: "raim-color-fosc.png", escalfant: "microones-reheating-raim.webp", iconaFosc: "raim-fosc.png", escalfantFosc: "microones-reheating-raim-fosc.webp", dins: "un raïm" },
-	{ id: "monster", nom: "monster", temporada: true, gat: "el monster només hi és durant els exàmens finals. com el vols escalfar?", icona: "monster.png", color: "monster-color.png", colorFosc: "monster-color-fosc.png", escalfant: "microones-reheating-monster.webp", dins: "una llauna de monster" },
+	{ id: "raim", nom: "raïm", temporada: true, icona: "raim.png", color: "raim-color.png", colorFosc: "raim-color-fosc.png", escalfant: "microones-reheating-raim.webp", iconaFosc: "raim-fosc.png", escalfantFosc: "microones-reheating-raim-fosc.webp", silueta: "microones-reheating-raim-silueta.webp", dins: "un raïm" },
+	{ id: "monster", nom: "monster", temporada: true, icona: "monster.png", color: "monster-color.png", colorFosc: "monster-color-fosc.png", escalfant: "microones-reheating-monster.webp", silueta: "microones-reheating-monster-silueta.webp", dins: "una llauna de monster" },
 ];
 const MODES = [
 	{ id: "cronometre", nom: "cronòmetre", plat: "natxos" },
@@ -23,9 +23,11 @@ const MODES = [
 const modeDe = (id) => menjarDe(id).mode || (MODES.find((x) => x.id === localStorage.getItem("mode-" + id)) || MODES[0]).id;
 // en mode fosc, els plats que tenen el paper transparent (l'interior es veuria negre) en fan servir una versió amb l'interior blanc
 // (el raïm, a més, té el dibuix diferent: buit en clar i ple en fosc; per això també en té dues icones i dos microones)
+// ple: el dibuix de color amb l'interior ple, per a les siluetes del rebost
+for (const m of MENJARS) m.ple = m.colorFosc;
 const PARELLS_FOSC = [], IMATGES_ESCALFANT = [];   // IMATGES_ESCALFANT: totes les del microones (el tema les pinta d'un cop)
 for (const m of MENJARS) {
-	IMATGES_ESCALFANT.push(...new Set([m.escalfant, m.escalfantFosc, ...(m.etapes || [])].filter(Boolean)));
+	IMATGES_ESCALFANT.push(...new Set([m.escalfant, m.escalfantFosc, m.silueta, ...(m.etapes || [])].filter(Boolean)));
 	for (const camp of ["color", "icona", "escalfant"]) {
 		const clar = m[camp], fosc = m[camp + "Fosc"];
 		if (!fosc) continue;
@@ -36,6 +38,7 @@ for (const m of MENJARS) {
 // en canviar de mode, els dibuixos que ja hi ha a la pàgina
 function canviaDibuixos() {
 	for (const img of document.images) {
+		if (img.classList.contains("silueta")) continue;
 		const src = img.getAttribute("src");
 		for (const [clar, fosc] of PARELLS_FOSC) {
 			if (esFosc() && src === clar) img.src = fosc;
@@ -47,6 +50,7 @@ function canviaDibuixos() {
 function imatgeEscalfant() {
 	const plat = enMarxa || pomodoro ? menjarDe(enMarxa ? enMarxa.food : pomodoro.food) : null;
 	if (!plat) return null;
+	if (esSecret(plat)) return plat.silueta;
 	if (!plat.etapes || !enMarxa || !enMarxa.targetMs) return plat.escalfant;
 	const fet = (enMarxa.pausedAt ?? Date.now()) - enMarxa.startedAt - enMarxa.pausedMs;
 	// la del mig, als 5 minuts; si el temporitzador és tan curt que als 5 minuts ja seria la grossa, al 33 %
@@ -55,22 +59,30 @@ function imatgeEscalfant() {
 	return plat.etapes[etapa];
 }
 const menjarDe = (id) => MENJARS.find((x) => x.id === id) || MENJARS[0];
-const DE_TEMPORADA = "*aliment de temporada!";
+// un de temporada, fins que s'ha escalfat, és un secret: només se'n veu la silueta, i es diu "???"
+const esSecret = (m) => !!m.temporada && !desbloquejats.has(m.id);
+const nomPlat = (m) => (esSecret(m) ? "???" : m.nom);
+const DE_TEMPORADA = "aliment de temporada!";
 $("menjar").querySelector(".marca-temporada").textContent = DE_TEMPORADA;
-// ---- els plats de temporada que hi ha ara: { plats, expira } ----
+// ---- els plats de temporada que hi ha ara: { plats, expira, noms, formes } (noms: de quina temporada és cadascun; formes: el
+// gènere i el nombre de cada plat, per parlar-ne; llocs: a quina zona de la nevera del rebost va; amagats: els que ara no pot
+// començar ningú) ----
 // Ho diu sempre el servidor, amb el seu rellotge; aquí només es recorda fins que ell torna a contestar (sense
 // connexió, fins passada la mitjanit). Encara que aquí en sortís un que no toca, el servidor no el deixa començar
-let temporada = { plats: [], expira: 0 }, avisTemporada = null;
+let temporada = { plats: [], expira: 0, llocs: {} }, avisTemporada = null;
 try { const t = JSON.parse(localStorage.getItem("temporada")); if (t && Array.isArray(t.plats)) temporada = t; } catch {}
-const disponible = (m) => !m.temporada || (temporada.plats.includes(m.id) && Date.now() < temporada.expira);
-function desaTemporada({ plats, queden }) {
-	const abans = MENJARS.filter(disponible).length;
-	temporada = { plats, expira: Date.now() + queden + 60_000 };   // (un minut de marge, per preguntar-ho)
+const enTemporada = (m) => !!m.temporada && temporada.plats.includes(m.id) && Date.now() < temporada.expira;
+// (un cop desbloquejat, es pot escalfar tot l'any)
+const disponible = (m) => !m.temporada || enTemporada(m) || (!esSecret(m) && !(temporada.amagats || []).includes(m.id));
+const nomTemporada = (m) => (temporada.noms || {})[m.id] || "";
+function desaTemporada({ plats, queden, noms, formes, llocs, amagats }) {
+	const quins = () => MENJARS.filter((m) => enTemporada(m) || disponible(m)).map((m) => m.id + enTemporada(m)).join(), abans = quins();
+	temporada = { plats, expira: Date.now() + queden + 60_000, noms, formes, llocs, amagats };   // (un minut de marge, per preguntar-ho)
 	localStorage.setItem("temporada", JSON.stringify(temporada));
 	// a mitjanit pot canviar (no tothom alhora)
 	clearTimeout(avisTemporada);
 	avisTemporada = setTimeout(() => carrega(true).catch(() => {}), queden + 1000 + Math.random() * 20_000);
-	if (MENJARS.filter(disponible).length !== abans) triaMenjar(menjar);
+	if (quins() !== abans) triaMenjar(menjar);
 }
 document.addEventListener("visibilitychange", () => {
 	if (document.visibilityState === "visible" && soc && !soc.mustChangePassword && Date.now() >= temporada.expira) carrega(true).catch(() => {});
@@ -81,11 +93,13 @@ let menjar = menjarDe(localStorage.getItem("menjar")).id;
 // en blanc i negre, per descobrir. Ho diu el servidor; aquí es recorda per pintar-ho bé abans que respongui
 let desbloquejats = new Set();
 try { desbloquejats = new Set(JSON.parse(localStorage.getItem("desbloquejats")) || []); } catch {}
-const iconaSelector = (m) => (desbloquejats.has(m.id) ? m.color : m.icona);
+const iconaSelector = (m) => (desbloquejats.has(m.id) ? m.color : esSecret(m) ? m.ple : m.icona);
+const imgSelector = (m) => el("img", { src: iconaSelector(m), alt: "", className: esSecret(m) ? "silueta" : "" });
 function desaDesbloquejats(llista) {
 	const nous = new Set(llista);
 	if (nous.size === desbloquejats.size && [...nous].every((x) => desbloquejats.has(x))) return;
 	desbloquejats = nous;
+	pintaFiltrePlats();
 	localStorage.setItem("desbloquejats", JSON.stringify(llista));
 	triaMenjar(menjar);
 }
@@ -98,15 +112,21 @@ function triaMenjar(id, recorda) {
 	const m = menjarDe(menjar);
 	mostraConfigPomodoro();
 	// mentre s'escalfa (o en el descans del pomodoro), el plat triat surt en blanc i negre: el color ja és al microones
-	$("menjar").querySelector("img").src = enMarxa || pomodoro ? m.icona : iconaSelector(m);
-	$("menjar").querySelector("span").textContent = m.nom;
-	$("menjar").querySelector(".marca-temporada").hidden = !m.temporada || !!(enMarxa || pomodoro);
-	$("menjars").replaceChildren(...MENJARS.filter(disponible).map((x) => {
-		const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, el("img", { src: iconaSelector(x), alt: "" }), x.nom,
+	const img = $("menjar").querySelector("img");
+	img.src = !esSecret(m) && (enMarxa || pomodoro) ? m.icona : iconaSelector(m);
+	img.className = esSecret(m) ? "silueta" : "";
+	$("menjar").querySelector("span").textContent = nomPlat(m);
+	$("menjar").querySelector(".marca-temporada").hidden = !enTemporada(m) || !!(enMarxa || pomodoro);
+	// a la llista hi ha els de sempre i els de temporada mentre en són; els altres, a "triar del rebost"
+	const llista = MENJARS.filter((x) => !x.temporada || enTemporada(x)), rebost = el("li", { role: "option", ariaSelected: String(!llista.includes(m)), innerHTML: APARTATS.find((a) => a.ruta === "rebost").icona });
+	rebost.append("triar del rebost");
+	rebost.onclick = () => { tancaMenjars(); triaDelRebost(); };
+	$("menjars").replaceChildren(...llista.map((x) => {
+		const li = el("li", { role: "option", ariaSelected: String(x.id === id) }, imgSelector(x), nomPlat(x),
 			...(x.temporada ? [el("span", { className: "marca-temporada" }, DE_TEMPORADA)] : []));
 		li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); gatMode(); };
 		return li;
-	}));
+	}), rebost);
 	pintaPreferit();
 	pintaRellotgeParat();
 }
@@ -119,12 +139,25 @@ function diuElGat(clau, text) {
 	d.showModal();
 }
 $("gat-popup").querySelector("button").onclick = () => $("gat-popup").close();
+// com se'n parla, segons el gènere i el nombre que té al panell d'admin: "el raïm", i "el" (per a "el pots escalfar")
+function parlaDe(m, { femeni, plural } = (temporada.formes || {})[m.id] || {}) {
+	// (l' davant de vocal, menys els femenins que comencen amb i o u)
+	const pronom = plural ? (femeni ? "les" : "els") : femeni ? "la" : "el";
+	return { pronom, plat: (!plural && /^h?[aeiouàèéíòóú]/i.test(m.nom) && !(femeni && /^h?[iu]/i.test(m.nom)) ? "l'" : pronom + " ") + m.nom, es: plural ? "són" : "és" };
+}
+// "el raïm només hi és per cap d'any. com el vols escalfar?". Si és un secret, no se'n diu el nom; i si ja no n'és temporada,
+// només es pregunta
+function diuTemporada(m, forma, quina, secret, passada) {
+	const { pronom, plat, es } = parlaDe(m, forma);
+	if (passada) return "com vols escalfar " + plat + "?";
+	return (secret ? "aquest aliment només hi és" : plat + " només hi " + es) + (quina ? " per " + quina : " uns dies de l'any") + ". com " + (secret ? "el" : pronom) + " vols escalfar?";
+}
 // el plat triat, només si no s'ha escalfat mai
 // (els de temporada: el gat pregunta sempre com es volen escalfar)
 function gatMode() { if (menjarDe(menjar).temporada) triaMode(); else if (!desbloquejats.has(menjar)) diuElGat("tutorial-mode-" + menjar, menjarDe(menjar).gat); }
 function triaMode() {
 	const m = menjarDe(menjar), d = $("tria-mode"), actual = modeDe(menjar);
-	d.querySelector(".diu-gat span").textContent = m.gat;
+	d.querySelector(".diu-gat span").textContent = diuTemporada(m, undefined, nomTemporada(m), esSecret(m), !enTemporada(m));
 	$("modes").replaceChildren(...MODES.map((x) => {
 		const b = el("button", { type: "button", ariaPressed: String(x.id === actual), autofocus: x.id === actual },
 			el("span", { className: "dibuix-mode" }, el("img", { src: menjarDe(x.plat).icona, alt: "" }), el("img", { src: menjarDe(x.plat).color, alt: "" })), x.nom);
@@ -136,13 +169,20 @@ function triaMode() {
 $("canvia-mode").onclick = triaMode;
 $("tria-mode").onclick = (e) => { if (e.target === $("tria-mode")) $("tria-mode").close(); };
 // els números del pomodoro: els últims que s'han fet servir en aquest dispositiu (si no, 4 de 25 amb 5 de descans)
-const POMO_CAMPS = [["pomo-blocs", "blocks", 4], ["pomo-minuts", "minutes", 25], ["pomo-descans", "breakMinutes", 5]];
+function posaPlan(p) { $("pomo-blocs").value = p.blocks; posaHM($("pomo-temps"), p.minutes); $("pomo-descans").value = p.breakMinutes; }
 {
-	let desat = {};
-	try { desat = JSON.parse(localStorage.getItem("pomodoro")) || {}; } catch {}
-	for (const [id, camp, def] of POMO_CAMPS) $(id).value = Number.isInteger(desat[camp]) ? desat[camp] : def;
+	let p = {};
+	try { p = JSON.parse(localStorage.getItem("pomodoro")) || {}; } catch {}
+	const o = (v, def) => (Number.isInteger(v) ? v : def);
+	posaPlan({ blocks: o(p.blocks, 4), minutes: o(p.minutes, 25), breakMinutes: o(p.breakMinutes, 5) });
 }
-const planPomodoro = () => Object.fromEntries(POMO_CAMPS.map(([id, camp]) => [camp, Number($(id).value)]));
+const planPomodoro = () => ({ blocks: Number($("pomo-blocs").value), minutes: llegeixHM($("pomo-temps")), breakMinutes: Number($("pomo-descans").value) });
+// un bloc o un temporitzador: d'1 minut a 4 hores (com al servidor)
+const tempsValid = (min) => Number.isInteger(min) && min >= 1 && min <= 240;
+const MAL_TEMPS = "El temps ha de ser d'1 minut a 4 hores.";
+// el primer camp del pomodoro que no val (o null)
+const campsMalament = (p) => ["pomo-blocs", "pomo-descans"].map($).find((c) => !c.checkValidity() || c.value === "") || (tempsValid(p.minutes) ? null : $("pomo-temps").querySelector("input:last-of-type"));
+for (const c of document.querySelectorAll("#form-crono .hores-minuts")) c.onchange = () => arreglaHM(c);
 // la fila només surt amb el pomodoro triat i res en marxa
 function mostraConfigPomodoro() {
 	const mode = modeDe(menjar), actiu = !!(enMarxa || pomodoro);
@@ -152,12 +192,12 @@ function mostraConfigPomodoro() {
 	$("canvia-mode").textContent = "mode: " + MODES.find((x) => x.id === mode).nom;
 }
 // els minuts de les crispetes: els últims que s'han fet servir en aquest dispositiu (si no, 25)
-$("crispetes-minuts").value = Number(localStorage.getItem("crispetes")) || 25;
+posaHM($("crispetes-temps"), Number(localStorage.getItem("crispetes")) || 25);
 // sense res en marxa, el rellotge ja diu des d'on començarà: els natxos, de zero (cronòmetre); les crispetes i
 // el tomàquet, dels minuts triats (compte enrere). Si els minuts no són vàlids, zero
 function tempsInicial() {
-	const mode = modeDe(menjar), c = mode === "temporitzador" ? $("crispetes-minuts") : mode === "pomodoro" ? $("pomo-minuts") : null;
-	return c && c.checkValidity() ? Number(c.value) * 60000 : 0;
+	const mode = modeDe(menjar), min = mode === "temporitzador" ? llegeixHM($("crispetes-temps")) : mode === "pomodoro" ? llegeixHM($("pomo-temps")) : 0;
+	return tempsValid(min) ? min * 60000 : 0;
 }
 function pintaRellotgeParat() { if (!enMarxa && !pomodoro) $("rellotge").textContent = duracio(tempsInicial()); }
 function tancaMenjars() { $("menjars").hidden = true; $("menjar").ariaExpanded = "false"; }

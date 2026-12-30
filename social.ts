@@ -17,9 +17,12 @@
 // - Drawings: only between friends, and only to one who is heating a dish, shares it and doesn't have "no molestar" on. Once closed, they stay
 //   in the history of whoever received them, until they delete them (then so is the message) or they stop being friends.
 // - The demo account has no friends section.
-import { auth, db, DEMO_EMAIL, USERNAME } from "./auth";
-import { activeSession, advance, planOf } from "./pomodoro";
+import { actiu, limit } from "./ajustos";
+import { auth, cleanUsername, db, DEMO_EMAIL, USERNAME, usernameTaken } from "./auth";
+import { activeSession, advance } from "./pomodoro";
 import { canvia, versio } from "./directe";
+import { neveraDe } from "./nevera";
+import { rebostDe } from "./rebost";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS friend_request (
@@ -54,12 +57,10 @@ db.exec(`
   );
 `);
 
-// at most this many friend requests sent per user in 24 hours
-const MAX_REQUESTS_PER_DAY = 30;
 // profile photos: the browser sends 256x256; anything bigger than this is refused
 const MAX_AVATAR_BYTES = 300_000;
 
-type Settings = { shareStats: boolean; shareLabels: boolean; shareLive: boolean; findable: boolean };
+type Settings = { shareStats: boolean; shareLabels: boolean; shareLive: boolean; shareRebost: boolean; findable: boolean };
 
 // colour theme of the app (only for oneself, never shown to friends): any colour, always stored as
 // lowercase "#rrggbb". keepIcon = the logo, the icons and the heating food stay red whatever the theme
@@ -70,6 +71,14 @@ const hasColumn = (table: string, col: string) =>
 for (const [col, def] of [["theme", `TEXT NOT NULL DEFAULT '${DEFAULT_THEME}'`], ["keepIcon", "INTEGER NOT NULL DEFAULT 0"]]) {
   if (!hasColumn("settings", col)) db.exec(`ALTER TABLE settings ADD COLUMN ${col} ${def}`);
 }
+// the look is of the account, the same on every device. themeDark = the colour in dark mode ('' = the same one, which the page
+// makes lighter if needed). appearance = 'sistema' (each device's own), 'clar', 'fosc' or 'nit' (dark grey) (NULL = never chosen).
+// appearanceDark = with 'sistema', which one when the device is dark: 'fosc' or 'nit' (NULL = not asked yet)
+for (const col of ["themeDark", "appearance", "appearanceDark"]) if (!hasColumn("settings", col)) db.exec(`ALTER TABLE settings ADD COLUMN ${col} TEXT`);
+const APPEARANCES = ["sistema", "clar", "fosc", "nit"], DARK_APPEARANCES = ["fosc", "nit"];
+// welcomed: has seen the first pop-up, where a new account chooses how it wants the app (who already had one doesn't need it)
+if (!hasColumn("settings", "welcomed"))
+  db.exec("ALTER TABLE settings ADD COLUMN welcomed INTEGER NOT NULL DEFAULT 0; INSERT OR IGNORE INTO settings (userId) SELECT id FROM user; UPDATE settings SET welcomed = 1");
 // hideEmail: not used any more (since there are usernames, nobody sees anybody's email). When it was added, sharing the
 // labels became the default, and it was switched on for everybody
 if (!hasColumn("settings", "hideEmail")) {
@@ -90,6 +99,8 @@ if (!hasColumn("settings", "chosenCharts")) {
 if (!hasColumn("settings", "heatRanges")) db.exec("ALTER TABLE settings ADD COLUMN heatRanges TEXT NOT NULL DEFAULT ''");
 const isHeatRanges = (v: unknown): v is number[] => Array.isArray(v) && v.length >= 3 && v.length <= 7 &&
   v.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 1440 && (i === 0 || n > v[i - 1]));
+// shareRebost: friends can see the pantry ("el rebost"): which dishes have been heated, and since when
+if (!hasColumn("settings", "shareRebost")) db.exec("ALTER TABLE settings ADD COLUMN shareRebost INTEGER NOT NULL DEFAULT 1");
 // hideName: can't be found by name nor suggested to friends of friends (off by default)
 if (!hasColumn("settings", "hideName")) db.exec("ALTER TABLE settings ADD COLUMN hideName INTEGER NOT NULL DEFAULT 0");
 // dnd ("no molestar"): friends can't send drawings, and see it on the photo. It holds the dish it was switched on
@@ -135,7 +146,7 @@ const cleanMessage = (v: string) => v.replace(/\r\n?/g, "\n").replace(/[\u0000-\
 // viaId: a request sent from a friend's list of friends (to somebody whose email I don't know): the
 // requests I sent show their name or username, never the email
 if (!hasColumn("friend_request", "viaId")) db.exec("ALTER TABLE friend_request ADD COLUMN viaId TEXT");
-type Me = { id: string; email: string; name: string };
+export type Me = { id: string; email: string; name: string };
 // (the email only to know which requests are theirs: it is never sent to anybody else)
 type Person = { id: string; name: string; username: string | null; email: string };
 
@@ -156,13 +167,13 @@ const q = {
     `INSERT INTO avatar (userId, image, type, updatedAt) VALUES (?1, ?2, ?3, ?4)
      ON CONFLICT (userId) DO UPDATE SET image = ?2, type = ?3, updatedAt = ?4`),
   deleteAvatar: db.query<null, [string]>("DELETE FROM avatar WHERE userId = ?"),
-  settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number; hideName: number }, [string]>(
-    "SELECT shareStats, shareLabels, shareLive, hideName FROM settings WHERE userId = ?"),
-  theme: db.query<{ theme: string; keepIcon: number; hiddenCharts: string; chosenCharts: number }, [string]>("SELECT theme, keepIcon, hiddenCharts, chosenCharts FROM settings WHERE userId = ?"),
-  saveTheme: db.query<null, [string, string, number, string, number]>("UPDATE settings SET theme = ?2, keepIcon = ?3, hiddenCharts = ?4, chosenCharts = ?5 WHERE userId = ?1"),
-  saveSettings: db.query<null, [string, number, number, number, number]>(
-    `INSERT INTO settings (userId, shareStats, shareLabels, shareLive, hideName) VALUES (?1, ?2, ?3, ?4, ?5)
-     ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4, hideName = ?5`),
+  settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number; shareRebost: number; hideName: number }, [string]>(
+    "SELECT shareStats, shareLabels, shareLive, shareRebost, hideName FROM settings WHERE userId = ?"),
+  theme: db.query<{ theme: string; themeDark: string | null; appearance: string | null; appearanceDark: string | null; welcomed: number; keepIcon: number; hiddenCharts: string; chosenCharts: number }, [string]>("SELECT theme, themeDark, appearance, appearanceDark, welcomed, keepIcon, hiddenCharts, chosenCharts FROM settings WHERE userId = ?"),
+  saveTheme: db.query<null, [string, string, number, string, number, string | null, string | null, string | null, number]>("UPDATE settings SET theme = ?2, keepIcon = ?3, hiddenCharts = ?4, chosenCharts = ?5, themeDark = ?6, appearance = ?7, appearanceDark = ?8, welcomed = ?9 WHERE userId = ?1"),
+  saveSettings: db.query<null, [string, number, number, number, number, number]>(
+    `INSERT INTO settings (userId, shareStats, shareLabels, shareLive, hideName, shareRebost) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4, hideName = ?5, shareRebost = ?6`),
   heatRanges: db.query<{ heatRanges: string }, [string]>("SELECT heatRanges FROM settings WHERE userId = ?"),
   setHeatRanges: db.query<null, [string, string]>("UPDATE settings SET heatRanges = ? WHERE userId = ?"),
   drawingPopup: db.query<{ drawingPopup: number }, [string]>("SELECT drawingPopup FROM settings WHERE userId = ?"),
@@ -252,7 +263,7 @@ const RECENT_MS = 8 * 86_400_000;
 
 function themeOf(userId: string) {
   const t = q.theme.get(userId);
-  return { theme: t && isThemeColour(t.theme) ? t.theme : DEFAULT_THEME, keepIcon: !!t?.keepIcon,
+  return { theme: t && isThemeColour(t.theme) ? t.theme : DEFAULT_THEME, themeDark: t?.themeDark ?? null, appearance: t?.appearance ?? null, appearanceDark: t?.appearanceDark ?? null, welcomed: !!t?.welcomed, keepIcon: !!t?.keepIcon,
     hiddenCharts: t?.chosenCharts ? t.hiddenCharts.split(",").filter((c) => (CHARTS as readonly string[]).includes(c)) : HIDDEN_BY_DEFAULT };
 }
 
@@ -276,8 +287,8 @@ function dndOf(userId: string): boolean {
 export function settingsOf(userId: string): Settings {
   const s = q.settings.get(userId);
   return s
-    ? { shareStats: !!s.shareStats, shareLabels: !!s.shareLabels, shareLive: !!s.shareLive, findable: !s.hideName }
-    : { shareStats: true, shareLabels: true, shareLive: true, findable: true };
+    ? { shareStats: !!s.shareStats, shareLabels: !!s.shareLabels, shareLive: !!s.shareLive, shareRebost: !!s.shareRebost, findable: !s.hideName }
+    : { shareStats: true, shareLabels: true, shareLive: true, shareRebost: true, findable: true };
 }
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
@@ -287,7 +298,8 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 const pair = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a]);
 const areFriends = (a: string, b: string) => (q.areFriends.get(...pair(a, b))?.n ?? 0) > 0;
 const friendOfFriend = (me: string, other: string) => me !== other && !!q.common.get(me, other);
-const isFindable = (id: string) => !!q.findable.get(id);
+// (whether anybody can be found by name at all is switched from the admin panel)
+const isFindable = (id: string) => actiu("cerca") && !!q.findable.get(id);
 // people I can see (photo and name) and send a request to without knowing their email
 const canMeet = (me: string, other: string) => me !== other && (friendOfFriend(me, other) || isFindable(other));
 
@@ -334,7 +346,6 @@ function liveOf(userId: string, s: Settings) {
 // ---- telling the friends' open pages (directe.ts) ----
 // Only when something that they can see has changed, so that nobody can tell when somebody who doesn't share it starts or stops
 const lastShown = new Map<string, string>();
-const breakEnds = new Map<string, ReturnType<typeof setTimeout>>();
 export function avisaAmics(userId: string, always = false) {
   const s = settingsOf(userId);
   const shown = JSON.stringify([liveOf(userId, s), s.shareStats ? q.finished.get(userId) : null, s.shareLive && dndOf(userId)]);
@@ -342,17 +353,7 @@ export function avisaAmics(userId: string, always = false) {
     lastShown.set(userId, shown);
     for (const f of q.friends.all(userId)) canvia(f.id, "amics");
   }
-  // when the break of a pomodoro ends, the next block starts by itself
-  clearTimeout(breakEnds.get(userId));
-  breakEnds.delete(userId);
-  const ends = planOf(userId)?.breakEndsAt;
-  if (ends) {
-    const t = setTimeout(() => { breakEnds.delete(userId); avisaAmics(userId); }, Math.max(0, ends - Date.now()) + 50);
-    t.unref();
-    breakEnds.set(userId, t);
-  }
 }
-for (const { userId } of db.query<{ userId: string }, []>("SELECT userId FROM pomodoro WHERE breakEndsAt IS NOT NULL").all()) avisaAmics(userId);
 
 // how long until I can send them another drawing (0 = now)
 const drawingWait = (from: string, to: string) => Math.max(0, (q.lastDrawing.get(from, to)?.at ?? 0) + DRAWING_EVERY_MS - Date.now());
@@ -392,10 +393,12 @@ export async function avatarApi(req: Request): Promise<Response> {
 export async function avatarImage(req: Request, id: string): Promise<Response> {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return json({ error: "No has iniciat sessió" }, 401);
-  // (also for friends of friends and for whoever can be found by name: they show up in lists)
-  // (and for admins: the admin panel shows everybody's)
-  const viewer = session.user.id, isAdmin = !!(session.user as { isAdmin?: boolean }).isAdmin;
-  const a = id === viewer || isAdmin || areFriends(viewer, id) || (session.user.email !== DEMO_EMAIL && canMeet(viewer, id)) ? q.avatar.get(id) : null;
+  // (admins too: the admin panel shows everybody's)
+  return avatarFor(session.user.id, id, !!(session.user as { isAdmin?: boolean }).isAdmin, session.user.email === DEMO_EMAIL);
+}
+// (also for friends of friends and for whoever can be found by name: they show up in lists)
+export function avatarFor(viewer: string, id: string, isAdmin = false, isDemo = false): Response {
+  const a = id === viewer || isAdmin || areFriends(viewer, id) || (!isDemo && canMeet(viewer, id)) ? q.avatar.get(id) : null;
   if (!a) return json({ error: "No trobat" }, 404);
   return new Response(a.image, { headers: {
     "content-type": a.type,
@@ -407,13 +410,19 @@ export async function avatarImage(req: Request, id: string): Promise<Response> {
 }
 
 // ---- /api/account/settings: visible name and what is shared with friends ----
-export async function settingsApi(req: Request): Promise<Response> {
-  const u = await me(req);
+export const BAD_USERNAME = "El nom d'usuari ha de tenir entre 3 i 20 caràcters: lletres sense accent, números, punts i guions baixos.";
+export const USERNAME_TAKEN = "Aquest nom d'usuari ja està agafat.";
+// (who: already known, with a key of the API; if not, whoever is signed in)
+export async function settingsApi(req: Request, who?: Me): Promise<Response> {
+  const u = who ?? await me(req);
   if (u instanceof Response) return u;
   if (req.method === "GET") return json({ name: u.name, username: q.userById.get(u.id)?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id), drawingPopup: drawingPopupOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
   const body = await readBody(req);
   if (body.theme !== undefined && !isThemeColour(body.theme)) return json({ error: "Color no vàlid" }, 400);
+  if (body.themeDark !== undefined && body.themeDark !== "" && !isThemeColour(body.themeDark)) return json({ error: "Color no vàlid" }, 400);
+  if (body.appearance !== undefined && !APPEARANCES.includes(body.appearance as string)) return json({ error: "Mode no vàlid" }, 400);
+  if (body.appearanceDark !== undefined && !DARK_APPEARANCES.includes(body.appearanceDark as string)) return json({ error: "Mode no vàlid" }, 400);
   if (body.keepIcon !== undefined && typeof body.keepIcon !== "boolean") return json({ error: "Valor no vàlid" }, 400);
   if (body.hiddenCharts !== undefined && !(Array.isArray(body.hiddenCharts) && body.hiddenCharts.every((c) => (CHARTS as readonly unknown[]).includes(c))))
     return json({ error: "Gràfiques no vàlides" }, 400);
@@ -421,11 +430,10 @@ export async function settingsApi(req: Request): Promise<Response> {
   if (body.heatRanges !== undefined && body.heatRanges !== null && !isHeatRanges(body.heatRanges))
     return json({ error: "Els rangs han de ser minuts, de menys a més (com a molt, 1440)." }, 400);
   if (body.username !== undefined) {
-    const username = typeof body.username === "string" ? body.username.trim().replace(/^@/, "").toLowerCase() : "";
-    if (!USERNAME.test(username)) return json({ error: "El nom d'usuari ha de tenir entre 3 i 20 caràcters: lletres sense accent, números, punts i guions baixos." }, 400);
-    const owner = q.userByUsername.get(username);
-    if (owner && owner.id !== u.id) return json({ error: "Aquest nom d'usuari ja està agafat." }, 409);
-    if (!owner) q.setUsername.run(username, Date.now(), u.id);
+    const username = cleanUsername(body.username);
+    if (!USERNAME.test(username)) return json({ error: BAD_USERNAME }, 400);
+    if (usernameTaken(username, u.id)) return json({ error: USERNAME_TAKEN }, 409);
+    if (q.userById.get(u.id)?.username !== username) q.setUsername.run(username, Date.now(), u.id);
   }
   if (body.name !== undefined) {
     const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
@@ -433,20 +441,24 @@ export async function settingsApi(req: Request): Promise<Response> {
     q.rename.run(name, Date.now(), u.id);
   }
   const s = settingsOf(u.id);
-  for (const k of ["shareStats", "shareLabels", "shareLive", "findable"] as const) {
+  for (const k of ["shareStats", "shareLabels", "shareLive", "shareRebost", "findable"] as const) {
     if (typeof body[k] === "boolean") s[k] = body[k] as boolean;
   }
-  q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive, +!s.findable);
+  q.saveSettings.run(u.id, +s.shareStats, +s.shareLabels, +s.shareLive, +!s.findable, +s.shareRebost);
   if (body.heatRanges !== undefined) q.setHeatRanges.run(body.heatRanges === null ? "" : (body.heatRanges as number[]).join(","), u.id);
   if (typeof body.drawingPopup === "boolean") q.setDrawingPopup.run(+body.drawingPopup, u.id);
   if (typeof body.dnd === "boolean") q.setDnd.run(body.dnd ? dishOf(u.id) : "", u.id);
   const t = themeOf(u.id);
   if (typeof body.theme === "string") t.theme = body.theme;
+  if (typeof body.themeDark === "string") t.themeDark = body.themeDark;
+  if (typeof body.appearance === "string") t.appearance = body.appearance;
+  if (typeof body.appearanceDark === "string") t.appearanceDark = body.appearanceDark;
+  if (body.welcomed === true) t.welcomed = true;
   if (typeof body.keepIcon === "boolean") t.keepIcon = body.keepIcon;
   if (Array.isArray(body.hiddenCharts)) t.hiddenCharts = CHARTS.filter((c) => (body.hiddenCharts as unknown[]).includes(c));
   // the page sends the charts with everything else: the same as before is not a choice
   const chosen = !!q.theme.get(u.id)?.chosenCharts || t.hiddenCharts.join() !== HIDDEN_BY_DEFAULT.join();
-  q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","), +chosen);
+  q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","), +chosen, t.themeDark, t.appearance, t.appearanceDark, +t.welcomed);
   const now = q.userById.get(u.id);
   // (dnd and drawingPopup come with the friends)
   canvia(u.id, "compte");
@@ -456,8 +468,8 @@ export async function settingsApi(req: Request): Promise<Response> {
 }
 
 // ---- /api/friends/* ----
-export async function friendsApi(req: Request, path: string): Promise<Response> {
-  const u = await me(req);
+export async function friendsApi(req: Request, path: string, who?: Me): Promise<Response> {
+  const u = who ?? await me(req);
   if (u instanceof Response) return u;
 
   // everything the friends page needs. ?since=<ms> (start of the viewer's week, in their time zone)
@@ -497,6 +509,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
       avatar: avatarOf(u.id),
       dnd: dndOf(u.id),
       drawingPopup: drawingPopupOf(u.id),
+      canDraw: actiu("dibuixets"),
       friends,
       suggested,
       drawings: q.drawings.all(u.id, MAX_DRAWINGS_SHOWN).map(({ fromId, ...d }) => ({ ...d, name: nick(fromId) ?? d.name })),
@@ -519,7 +532,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     if (wanted.join("").length < MIN_SEARCH && !USERNAME.test(start)) return json({ error: `Escriu almenys ${MIN_SEARCH} lletres` }, 400);
     if (tooManySearches(u.id)) return json({ error: "Has fet massa cerques. Torna-ho a provar d'aquí a una estona." }, 429);
     const common = new Map(q.friendsOfFriends.all(u.id).map((f) => [f.id, f.common]));
-    const found = q.everyFindable.all()
+    const found = (actiu("cerca") ? q.everyFindable.all() : [])
       .filter((p) => { const w = words(p.name); return p.id !== u.id && p.username !== start && (p.username?.startsWith(start) || (!onlyUsername && wanted.length > 0 && wanted.every((x) => w.some((y) => y.startsWith(x))))); })
       .sort((a, b) => (common.get(b.id) ?? 0) - (common.get(a.id) ?? 0) || a.name.localeCompare(b.name, "ca"));
     const exact = USERNAME.test(start) ? q.userByUsername.get(start) : null;
@@ -558,7 +571,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
       both(other.id);
       return json({ ok: true, friend: { id: other.id, name: other.name } });
     }
-    if (!q.requestTo.get(u.id, to) && (q.sentToday.get(u.id, Date.now() - 86_400_000)?.n ?? 0) >= MAX_REQUESTS_PER_DAY) {
+    if (!q.requestTo.get(u.id, to) && (q.sentToday.get(u.id, Date.now() - 86_400_000)?.n ?? 0) >= limit("amistats")) {
       return json({ error: "Has enviat massa sol·licituds avui. Torna-ho a provar demà." }, 429);
     }
     q.sendRequestVia.run(u.id, to, Date.now(), other.id);
@@ -611,7 +624,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
       if (!other) return json({ error: "No és amic teu" }, 404);
       return json({ id: other.id, name: other.name, username: other.username, avatar: avatarOf(other.id), friend: false, relation: relation(u, other) });
     }
-    const s = settingsOf(f.id);
+    const s = settingsOf(f.id), rebost = s.shareRebost ? rebostDe(f.id) : null;
     return json({
       id: f.id, name: f.name, username: f.username, nickname: nick(f.id), avatar: avatarOf(f.id), friend: true,
       friendCount: q.friendCount.get(f.id)?.n ?? 0,
@@ -620,6 +633,8 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
       hiddenCharts: themeOf(f.id).hiddenCharts,
       heatRanges: s.shareStats ? heatRangesOf(f.id) : null,
       live: liveOf(f.id, s),
+      // which dishes they have heated, and when for the first time (null: they don't share it)
+      rebost, nevera: rebost && neveraDe(f.id, rebost),
       timers: s.shareStats ? q.timers.all(f.id).map((t) => ({ ...t, label: s.shareLabels ? t.label : "" })) : null,
     });
   }
@@ -652,6 +667,7 @@ export async function friendsApi(req: Request, path: string): Promise<Response> 
     const id = m[1]!;
     const { icon, message = "" } = await readBody(req);
     if (id === u.id || !areFriends(u.id, id)) return json({ error: "No és amic teu" }, 404);
+    if (!actiu("dibuixets")) return json({ error: "Ara no es poden enviar dibuixets." }, 403);
     if (typeof icon !== "string" || !DRAWINGS.includes(icon)) return json({ error: "Tria un dibuixet" }, 400);
     if (typeof message !== "string") return json({ error: "El missatge no és vàlid" }, 400);
     const text = cleanMessage(message);

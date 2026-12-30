@@ -13,11 +13,14 @@
 //   en marxa (l'han aturat des d'un altre lloc), l'acció no fa res: el seu temps ja està desat.
 // - Dos plats alhora: si n'hi ha un en marxa aquí i el dispositiu n'havia començat un altre sense connexió,
 //   el d'aquí continua i el del dispositiu es desa amb el temps que porta. No es perd temps de cap dels dos.
+//   Si un plat acabat, fet sense connexió, coincideix amb un altre, la resposta ho diu (`solapats`; vegeu solapats.ts).
 // - Els plats de temporada (menjars.ts): si avui, al servidor, no n'és, l'hora del dispositiu no serveix per demostrar que
 //   llavors sí que ho era. Es desa com el plat de sempre que compta igual (i es diu: `canviat`), i no es perd el temps.
 import { db } from "./auth";
-import { disponible, platSubstitut, FOODS } from "./menjars";
-import { advance, planOf, takeBreak, tidySessions } from "./pomodoro";
+import { enEditar, solapat, type Solapat } from "./solapats";
+import { platSubstitut, FOODS } from "./menjars";
+import { potEscalfar } from "./rebost";
+import { advance, nextBlock, planOf, takeBreak, tidySessions } from "./pomodoro";
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS accio (
@@ -43,7 +46,7 @@ const MAX_ACTIONS = 1000;
 export const MAX_AGE = 60 * 86_400_000;
 const UID = /^[\w-]{8,64}$/;
 // (go-on: el d'abans, quan les crispetes s'acabaven soles; ara ja segueixen, i no fa res)
-const KINDS = ["start", "stop", "pause", "resume", "label", "go-on", "break", "item"];
+const KINDS = ["start", "stop", "pause", "resume", "label", "go-on", "break", "block", "item"];
 type Accio = Cos & { uid: string; tipus: string; at: number };
 
 type Fila = Record<string, string | number | null>;
@@ -51,9 +54,6 @@ const q = {
   seen: db.query<{ clau: string | null }, [string, string]>("SELECT clau FROM accio WHERE userId = ? AND uid = ?"),
   save: db.query<null, [string, string, string | null, number]>("INSERT INTO accio (userId, uid, clau, at) VALUES (?, ?, ?, ?)"),
   running: db.query<{ id: number; startedAt: number; pausedAt: number | null; pausedMs: number; previMs: number; targetMs: number | null; overMs: number | null }, [string]>("SELECT id, startedAt, pausedAt, pausedMs, previMs, targetMs, overMs FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
-  breakUntil: db.query<{ id: number }, [number, number]>("SELECT id FROM descans WHERE sessioId = ? AND endedAt = ?"),
-  remove: db.query<null, [number]>("DELETE FROM timer WHERE id = ?"),
-  backToBreak: db.query<null, [number, string]>("UPDATE pomodoro SET breakEndsAt = ? WHERE userId = ?"),
   notOver: db.query<null, [number]>("UPDATE timer SET overMs = NULL WHERE id = ?"),
 };
 
@@ -69,17 +69,11 @@ export function clauActiva(userId: string): string | null {
 // Per exemple: les crispetes es van posar en pausa sense connexió al minut 3 de 5 i, quan arriba, el servidor
 // ja els compta temps de més. Es desfà el que s'ha fet sol després de `at`; mai el que ha fet algú.
 function rewind(userId: string, clau: string, at: number) {
-  const id = Number(clau.slice(1)), p = planOf(userId), r = q.running.get(userId);
+  const p = planOf(userId), r = q.running.get(userId);
   if (!r || clauActiva(userId) !== clau) return;
   const llargada = p ? p.blockMs : r.targetMs;
-  if (p && r.startedAt > at) {
-    // el bloc va començar sol en acabar-se el descans, i encara no s'havia acabat
-    if (!q.breakUntil.get(id, r.startedAt)) return;
-    q.remove.run(r.id);
-    q.backToBreak.run(r.startedAt, userId);
-  }
   // el bloc o les crispetes encara no havien arribat al seu temps
-  else if (r.overMs !== null && llargada !== null && at < r.startedAt + r.pausedMs - r.previMs + llargada) q.notOver.run(r.id);
+  if (r.startedAt <= at && r.overMs !== null && llargada !== null && at < r.startedAt + r.pausedMs - r.previMs + llargada) q.notOver.run(r.id);
 }
 
 // ---- un plat en marxa d'un altre dispositiu s'aparta mentre es repeteixen les accions, i després torna on era ----
@@ -119,6 +113,8 @@ export function sincronitza(userId: string, body: Cos, ops: Operacions, now = Da
   if (!Array.isArray(accions) || accions.length > MAX_ACTIONS || !accions.every(valid)) return { status: 400, data: { error: "Accions no vàlides" } };
   return db.transaction((): Resposta => {
     const resultats: Resultat[] = [];
+    // plats amb les hores canviades a mà sense connexió: amb què coincideixen ara i abans no
+    const editats = new Map<string, Set<string | null>>();
     let restore: (() => void) | null = null, previous = 0, desats = 0;
     // el plat apartat torna; el del dispositiu, si encara és en marxa, es desa amb el temps que porta
     const settle = () => {
@@ -141,7 +137,11 @@ export function sincronitza(userId: string, body: Cos, ops: Operacions, now = Da
           const c = q.seen.get(userId, uid)?.clau;
           return c ? `/api/${c[0] === "s" ? "sessions" : "timers"}/${c.slice(1)}/` : "/";
         });
-        r = ops.item(userId, own, (a.cos && typeof a.cos === "object" ? a.cos : {}) as Cos, now) ?? { status: 404, data: { error: "No trobat" } };
+        const fes = () => ops.item(userId, own, (a.cos && typeof a.cos === "object" ? a.cos : {}) as Cos, now) ?? { status: 404, data: { error: "No trobat" } };
+        const edita = now - real > 15_000 ? /^\/api\/(timers|sessions)\/(\d+)\/edit$/.exec(own) : null, k = edita && (edita[1] === "sessions" ? "s" : "t") + edita[2];
+        r = { status: 404, data: null };
+        const s = k ? enEditar(userId, k, now, () => { r = fes(); }) : (r = fes(), null);
+        if (k) editats.set(k, new Set([...(editats.get(k) ?? []), ...(s?.altres ?? []).map((x) => x.clau)]));
       } else if (real < now - MAX_AGE) {
         r = { status: 400, data: { error: "Fa massa temps d'aquest canvi" } };
       } else {
@@ -151,7 +151,7 @@ export function sincronitza(userId: string, body: Cos, ops: Operacions, now = Da
           advance(userId, at);
           // n'hi ha un altre en marxa: si és ara mateix, es diu; si és de quan no hi havia connexió, s'aparta
           if (clauActiva(userId) && !restore && now - at > 15_000) restore = park(userId);
-          const fora = typeof a.food === "string" && FOODS.includes(a.food) && !disponible(a.food, now);
+          const fora = typeof a.food === "string" && FOODS.includes(a.food) && !potEscalfar(userId, a.food, now);
           r = ops.start(userId, fora ? { ...a, food: platSubstitut(a) } : a, at, now);
           if (r.status < 300) {
             clau = clauActiva(userId);
@@ -166,11 +166,15 @@ export function sincronitza(userId: string, body: Cos, ops: Operacions, now = Da
             // (els rellotges no són mai exactes: res no pot passar abans que comenci el plat)
             const run = q.running.get(userId);
             if (run) at = Math.max(at, run.startedAt + run.pausedMs, run.pausedAt ?? 0);
+            // (el descans, igual)
+            const p = planOf(userId);
+            if (!run && p?.breakEndsAt) at = Math.max(at, p.breakEndsAt - p.breakMs);
             const label = typeof a.label === "string" ? a.label : undefined;
             r = a.tipus === "stop" ? ops.stop(userId, label, at)
               : a.tipus === "label" ? ops.label(userId, label)
               : a.tipus === "go-on" ? { status: 200, data: {} }
               : a.tipus === "break" ? (takeBreak(userId, at) ? { status: 200, data: {} } : { status: 409, data: { error: "Ara no toca cap descans" } })
+              : a.tipus === "block" ? (nextBlock(userId, at) ? { status: 200, data: {} } : { status: 409, data: { error: "Ara no hi ha cap descans" } })
               : ops.pause(userId, a.tipus === "resume", at);
           }
         }
@@ -181,6 +185,14 @@ export function sincronitza(userId: string, body: Cos, ops: Operacions, now = Da
     }
     settle();
     advance(userId, now);
-    return { status: 200, data: { resultats, desats } };
+    // (també de les repetides: potser la resposta d'abans es va perdre)
+    const claus = new Set((accions as Accio[]).map((a) => a.tipus === "start" ? "u" + a.uid : a.tipus === "stop" ? a.clau : null)
+      .map((c) => typeof c !== "string" ? null : c[0] === "u" ? q.seen.get(userId, c.slice(1))?.clau : c).filter((c) => !!c)) as Set<string>;
+    const solapats = new Map([...claus].map((c) => solapat(userId, c, now)).filter((s): s is Solapat => !!s).map((s) => [s.clau, s]));
+    for (const [k, amb] of editats) {
+      const s = amb.size && !solapats.has(k) ? solapat(userId, k, now, "hores") : null, altres = s?.altres.filter((x) => amb.has(x.clau)) ?? [];
+      if (s && altres.length) solapats.set(k, { ...s, altres });
+    }
+    return { status: 200, data: { resultats, desats, solapats: [...solapats.values()] } };
   })();
 }

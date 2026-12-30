@@ -85,17 +85,18 @@ test("avisos en directe", async () => {
   await anna.crida("/api/timers/stop", {});
   await tots();
 
-  // el bloc que comença sol quan s'acaba el descans
+  // el descans dura fins que es demana el bloc següent
   await anna.crida("/api/timers/start", { food: "pomodoro", pomodoro: { blocks: 2, minutes: 25, breakMinutes: 5 } });
   await tots();
   db.query("DELETE FROM timer WHERE userId = ? AND endedAt IS NULL").run(anna.id);
-  db.query("UPDATE pomodoro SET done = 1, breakEndsAt = ? WHERE userId = ?").run(Date.now() + 1000, anna.id);
+  db.query("UPDATE pomodoro SET done = 1, breakEndsAt = ? WHERE userId = ?").run(Date.now() - 1000, anna.id);
   avisaAmics(anna.id);
   expect(await deBet.nous()).toEqual(["amics"]);
-  expect(await deBet.nous()).toEqual([]);
-  await espera(300);
+  expect((await bet.crida("/api/friends")).dades.friends[0].live).toBeNull();
+  expect((await anna.crida("/api/timers/block", {})).status).toBe(200);
   expect(await deBet.nous()).toEqual(["amics"]);
   expect((await bet.crida("/api/friends")).dades.friends[0].live).not.toBeNull();
+  expect((await anna.crida("/api/timers/block", {})).status).toBe(409);
 
   // en tancar la pàgina no en queda res, i n'hi ha un màxim per compte
   mobil.tanca(); ordinador.tanca();

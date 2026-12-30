@@ -7,8 +7,8 @@
 //   log instead, so the links can be followed; in production without any, nothing is sent.
 //   Every message uses the same model: the logo on top, the text and one button (and plain text).
 // - Limits (all kept in the database, so restarting the server doesn't reset them):
-//   per address, MAX_PER_ADDRESS messages a day; per IP, MAX_PER_IP requests that send email a day;
-//   in all, DAILY_MAX a day (Gmail lets a normal account send about 500): over 80 %, an alert to
+//   per address, so many messages a day; per IP, so many requests that send email a day;
+//   in all, so many a day (the numbers are in ajustos.ts; Gmail lets a normal account send about 500): over 80 %, an alert to
 //   the sender address and the log, once a day.
 // - Bots: the forms have a hidden field ("web") only bots fill in. An IP that fills it, or that keeps
 //   asking far beyond the limits, is banned for BAN_HOURS: every auth request from it is refused.
@@ -17,11 +17,11 @@
 //   to reset the password of an unknown one answer the same as the rest.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
+import { limit } from "./ajustos";
 import { db } from "./auth";
+import { senseCorreus } from "./registre";
 
-export const DAILY_MAX = 400;
-const MAX_PER_ADDRESS = 3;
-const MAX_PER_IP = 10;
+// (how many emails a day, in all, to an address and per IP: ajustos.ts, changed from the admin panel)
 const BAN_HOURS = 24;
 // requests from one IP in an hour (any of the ones that send email) that only a bot makes
 const BOT_PER_HOUR = 30;
@@ -80,8 +80,13 @@ db.exec(`
 // confirmed (otherwise, now that the address must be confirmed, they couldn't sign in)
 if (firstRun) db.exec("UPDATE user SET emailVerified = 1 WHERE emailVerified = 0");
 
+// failed = why the mail server didn't take it (NULL if it did)
+if (!db.query<{ name: string }, []>("PRAGMA table_info(mail_log)").all().some((c) => c.name === "failed")) db.exec("ALTER TABLE mail_log ADD COLUMN failed TEXT");
+
 const q = {
-  log: db.query<null, [number, string, string, string, number]>("INSERT INTO mail_log (at, kind, toEmail, ip, sent) VALUES (?, ?, ?, ?, ?)"),
+  log: db.query<{ id: number }, [number, string, string, string, number]>("INSERT INTO mail_log (at, kind, toEmail, ip, sent) VALUES (?, ?, ?, ?, ?) RETURNING id"),
+  failed: db.query<null, [string, number]>("UPDATE mail_log SET failed = ? WHERE id = ?"),
+  latest: db.query<{ at: number; kind: string; toEmail: string; sent: number; failed: string | null }, []>("SELECT at, kind, toEmail, sent, failed FROM mail_log ORDER BY id DESC LIMIT 40"),
   sentSince: db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM mail_log WHERE sent = 1 AND at >= ?"),
   toAddressSince: db.query<{ n: number }, [string, number]>("SELECT COUNT(*) AS n FROM mail_log WHERE sent = 1 AND toEmail = ? AND at >= ?"),
   alertSince: db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM mail_log WHERE kind = 'alerta' AND at >= ?"),
@@ -195,17 +200,18 @@ async function send(kind: Kind, to: string, m: Message, req?: Request | null) {
   // the limits: held back without telling anybody (the answer must be the same)
   const today = q.sentSince.get(now - DAY)!.n;
   // (the notice of a changed address only follows a confirmed change: nobody can make it repeat, and it must arrive)
-  const perAddress = kind !== "avis-canvi" && q.toAddressSince.get(to, now - DAY)!.n >= MAX_PER_ADDRESS;
-  if (kind !== "alerta" && kind !== "prova" && (today >= DAILY_MAX || perAddress)) {
-    q.log.run(now, kind, to, ip, 0);
+  const perAddress = kind !== "avis-canvi" && q.toAddressSince.get(to, now - DAY)!.n >= limit("correusAdreca");
+  if (kind !== "alerta" && kind !== "prova" && (today >= limit("correusDia") || perAddress)) {
+    q.log.get(now, kind, to, ip, 0);
     console.warn(`correu: no s'envia (${kind}) a ${to}: límit`);
     return;
   }
-  q.log.run(now, kind, to, ip, 1);
-  if (kind !== "alerta" && today + 1 >= DAILY_MAX * 0.8 && !q.alertSince.get(now - DAY)!.n) alert(today + 1);
+  const { id } = q.log.get(now, kind, to, ip, 1)!;
+  if (kind !== "alerta" && today + 1 >= limit("correusDia") * 0.8 && !q.alertSince.get(now - DAY)!.n) alert(today + 1);
   const { subject, html, text } = render(m), tr = transport();
   if (!tr) {
     if (!production) console.log(`\n---- correu (${kind}) a ${to} ----\n${subject}\n\n${text}\n----\n`);
+    if (production) q.failed.run("no hi ha cap remitent", id);
     if (kind === "prova") throw new Error("No hi ha cap remitent configurat.");
     return;
   }
@@ -213,15 +219,16 @@ async function send(kind: Kind, to: string, m: Message, req?: Request | null) {
     await tr.t.sendMail({ from: { name: "reheated nachos", address: tr.user }, to, subject, text, html,
       attachments: [{ filename: "reheated-nachos.png", path: LOGO, cid: "logo" }] });
   } catch (e) {
+    q.failed.run(senseCorreus((e as Error).message).slice(0, 200), id);
     console.error(`correu: no s'ha pogut enviar (${kind}) a ${to}:`, (e as Error).message);
     if (kind === "prova") throw new Error("Gmail no l'ha volgut enviar: " + (e as Error).message);
   }
 }
 function alert(n: number) {
-  console.error(`correu: avui ja s'han enviat ${n} correus (el límit és ${DAILY_MAX})`);
+  console.error(`correu: avui ja s'han enviat ${n} correus (el límit és ${limit("correusDia")})`);
   const s = sender();
   if (s) send("alerta", s.user, { subject: "reheated nachos: molts correus avui", hello: "Hola:",
-    lines: [`En les últimes 24 hores s'han enviat ${n} correus. A partir de ${DAILY_MAX} ja no se n'enviarà cap més fins l'endemà.`, "Mira el panell d'admin."] }).catch(() => {});
+    lines: [`En les últimes 24 hores s'han enviat ${n} correus. A partir de ${limit("correusDia")} ja no se n'enviarà cap més fins l'endemà.`, "Mira el panell d'admin."] }).catch(() => {});
 }
 
 // the messages
@@ -296,7 +303,7 @@ export function check(ip: string, action: Action, trap: boolean, email?: string)
   if (isBanned(ip)) { note("ban"); return "ban"; }
   if (trap) { note("parany"); banIp(ip, "ha omplert el camp amagat"); return "parany"; }
   if (q.fromIpSince.get(ip, now - 3_600_000)!.n >= BOT_PER_HOUR) { note("limit"); banIp(ip, `més de ${BOT_PER_HOUR} intents en una hora`); return "ban"; }
-  if (q.okFromIpSince.get(ip, now - DAY)!.n >= MAX_PER_IP) { note("limit"); return "limit"; }
+  if (q.okFromIpSince.get(ip, now - DAY)!.n >= limit("correusIp")) { note("limit"); return "limit"; }
   if ((action === "registre" || action === "canvi") && email && isThrowaway(email)) { note("temporal"); return "temporal"; }
   note("ok");
   return null;
@@ -318,33 +325,35 @@ export const isThrowaway = (email: string) => THROWAWAY.has(email.split("@").pop
 // someone opened the app today (server.ts calls it when the app asks for its data)
 export const markSeen = (userId: string) => q.seen.run(userId, new Date().toISOString().slice(0, 10));
 
+// the admin panel: the latest emails (never what they say, and the address half hidden)
+const halfHidden = (a: string) => a.replace(/^(.)[^@]*@/, "$1***@");
+export const latestMail = () => q.latest.all().map((m) => ({ at: m.at, kind: m.kind, to: halfHidden(m.toEmail), state: !m.sent ? "retingut" : m.failed ? "falla" : "enviat", why: m.failed }));
+
 // ---- the admin panel: how the app is doing ----
 export function overview(now = Date.now()) {
   const n = (sql: string, ...args: (string | number)[]) => db.query<{ n: number }, (string | number)[]>(sql).get(...args)!.n;
-  const today = new Date(now).toISOString().slice(0, 10);
   const daysAgo = (d: number) => new Date(now - d * DAY).toISOString().slice(0, 10);
-  // the last 14 days, one row each: who opened the app, new accounts (and how many confirmed), emails
-  const days = Array.from({ length: 14 }, (_, i) => {
-    const day = daysAgo(i), from = Date.parse(day + "T00:00:00Z"), to = from + DAY;   // (activity and the logs: in ms)
-    return {
-      day,
-      actius: n("SELECT COUNT(*) AS n FROM activity WHERE day = ?", day),
-      // (Better Auth keeps createdAt as ISO text: comparing strings works)
-      nous: n("SELECT COUNT(*) AS n FROM user WHERE createdAt >= ? AND createdAt < ? AND email NOT LIKE '%@eliminat.invalid'", day, daysAgo(i - 1)),
-      verificats: n("SELECT COUNT(*) AS n FROM user WHERE createdAt >= ? AND createdAt < ? AND emailVerified = 1 AND email NOT LIKE '%@eliminat.invalid'", day, daysAgo(i - 1)),
-      correus: n("SELECT COUNT(*) AS n FROM mail_log WHERE sent = 1 AND at >= ? AND at < ?", from, to),
-      retinguts: n("SELECT COUNT(*) AS n FROM mail_log WHERE sent = 0 AND at >= ? AND at < ?", from, to),
-      rebutjats: n("SELECT COUNT(*) AS n FROM auth_attempt WHERE outcome <> 'ok' AND at >= ? AND at < ?", from, to),
-    };
+  // the last 90 days, one row each: who opened the app, new accounts, hours heated, emails, refused requests
+  // (Better Auth keeps createdAt as ISO text; activity, days; the rest, ms. All in UTC)
+  const des = daysAgo(89), desMs = Date.parse(des + "T00:00:00Z");
+  const perDia = (sql: string, from: string | number) => new Map(db.query<{ day: string; n: number }, [string | number]>(sql).all(from).map((r) => [r.day, r.n]));
+  const dia = (col: string) => `strftime('%Y-%m-%d', ${col} / 1000, 'unixepoch')`;
+  const actius = perDia("SELECT day, COUNT(*) AS n FROM activity WHERE day >= ? GROUP BY day", des);
+  const nous = perDia("SELECT substr(createdAt, 1, 10) AS day, COUNT(*) AS n FROM user WHERE createdAt >= ? AND email NOT LIKE '%@eliminat.invalid' GROUP BY day", des);
+  const escalfat = perDia(`SELECT ${dia("startedAt")} AS day, SUM(endedAt - startedAt) AS n FROM timer WHERE endedAt IS NOT NULL AND startedAt >= ? GROUP BY day`, desMs);
+  const correus = perDia(`SELECT ${dia("at")} AS day, COUNT(*) AS n FROM mail_log WHERE sent = 1 AND at >= ? GROUP BY day`, desMs);
+  const rebutjats = perDia(`SELECT ${dia("at")} AS day, COUNT(*) AS n FROM auth_attempt WHERE outcome <> 'ok' AND at >= ? GROUP BY day`, desMs);
+  const days = Array.from({ length: 90 }, (_, i) => {
+    const day = daysAgo(89 - i), v = (m: Map<string, number>) => m.get(day) ?? 0;
+    return { day, actius: v(actius), nous: v(nous), ms: v(escalfat), correus: v(correus), rebutjats: v(rebutjats) };
   });
   return {
-    avui: today,
     comptes: n("SELECT COUNT(*) AS n FROM user WHERE email NOT LIKE '%@eliminat.invalid'"),
     senseVerificar: n("SELECT COUNT(*) AS n FROM user WHERE emailVerified = 0 AND email NOT LIKE '%@eliminat.invalid'"),
     actius7: n("SELECT COUNT(DISTINCT userId) AS n FROM activity WHERE day >= ?", daysAgo(6)),
     actius30: n("SELECT COUNT(DISTINCT userId) AS n FROM activity WHERE day >= ?", daysAgo(29)),
     correus24h: q.sentSince.get(now - DAY)!.n,
-    limitDiari: DAILY_MAX,
+    limitDiari: limit("correusDia"),
     smtp: !!sender(),
     perTipus: db.query<{ kind: string; n: number }, [number]>(
       "SELECT kind, COUNT(*) AS n FROM mail_log WHERE sent = 1 AND at >= ? GROUP BY kind ORDER BY n DESC").all(now - 30 * DAY),

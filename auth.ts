@@ -10,11 +10,14 @@ export const PORT = Number(process.env.PORT ?? 3002);
 // the app lives under this prefix (nginx proxies /app/ here unchanged)
 export const BASE = (process.env.BASE_PATH ?? "/app").replace(/\/$/, "");
 export const db = new Database(process.env.DB_PATH ?? new URL("./reheated-nachos.db", import.meta.url).pathname, { create: true });
-db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+// (busy_timeout: si un altre procés hi escriu, com crea-usuari.ts, s'espera en lloc de fallar)
+db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
 
 // public demo account: /app/demo signs visitors in as this user without any password.
 // It is protected in server.ts: its password, email and name can't be changed and it can't be deleted.
 export const DEMO_EMAIL = "demo@microones.cat";
+// (accounts deleted before December 2026 kept their dishes under an address of this domain: see deleteAccount in server.ts)
+export const DELETED_EMAIL_DOMAIN = "eliminat.invalid";
 
 // auth.api.demoSignIn: creates a session for the demo user and sets the signed session cookie,
 // the same way signing in does. SERVER_ONLY: it is not reachable over HTTP, only from server.ts
@@ -36,9 +39,10 @@ const demo = {
   },
 } satisfies BetterAuthPlugin;
 
-// usernames ("nom d'usuari"): unique, always lowercase. Whoever has none picks it the next time they open the
-// app (not when signing up: whether the name got taken would tell if that email already had an account)
+// usernames ("nom d'usuari"): unique, always lowercase. It's chosen when signing up; whoever has none (the accounts from
+// before, or made by an admin) picks it the next time they open the app
 export const USERNAME = /^[a-z0-9._]{3,20}$/;
+export const cleanUsername = (v: unknown) => (typeof v === "string" ? v.trim().replace(/^@/, "").toLowerCase() : "");
 
 export const auth = betterAuth({
   database: db,
@@ -84,6 +88,11 @@ export const auth = betterAuth({
   // username: one can sign in with it as well as with the email
   plugins: [demo, username({ minUsernameLength: 3, maxUsernameLength: 20, displayUsername: false, usernameValidator: (u) => USERNAME.test(u.toLowerCase()) })],
   disabledPaths: ["/is-username-available"],
+  // a suspended account can't open any session, whatever way it signs in (its password is checked before: nobody else learns it)
+  databaseHooks: { session: { create: { before: async (s) => {
+    if (db.query<{ suspes: number }, [string]>("SELECT suspes FROM user WHERE id = ?").get(s.userId)?.suspes) throw new APIError("FORBIDDEN", { code: "COMPTE_SUSPES", message: "Aquest compte està suspès." });
+    claimUsername(s.userId);   // (nobody gets here without having confirmed the address)
+  } } } },
   user: {
     // from the settings page: the link goes to the new address, and the address only changes when it's
     // clicked (so it's always one the user can read). A taken address answers the same and sends nothing.
@@ -93,6 +102,8 @@ export const auth = betterAuth({
       mustChangePassword: { type: "boolean", defaultValue: false, input: false },
       // can open the admin panel (create users, reset passwords, delete users)
       isAdmin: { type: "boolean", defaultValue: false, input: false },
+      // suspended from the admin panel: nothing is lost, but they can't sign in (databaseHooks) nor use their API keys
+      suspes: { type: "boolean", defaultValue: false, input: false },
     },
   },
 });
@@ -131,6 +142,30 @@ if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) =
 // rating = how the session went, 1 to 5 stars (NULL = not rated)
 if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) => c.name === "rating")) {
   db.exec("ALTER TABLE timer ADD COLUMN rating INTEGER");
+}
+
+// ---- the username chosen when signing up ----
+// It's only reserved until the address is confirmed, and also when that address already had an account (userId NULL):
+// if the name stayed free only then, trying it again would tell who has an account. Both are let go on the same day.
+db.exec(`CREATE TABLE IF NOT EXISTS usuari_reservat (
+  username TEXT    PRIMARY KEY,
+  userId   TEXT    REFERENCES user(id) ON DELETE CASCADE,
+  fins     INTEGER NOT NULL
+)`);
+const RESERVED_MS = 7 * 86_400_000;
+export const isReserved = (username: string, userId = "", now = Date.now()) =>
+  !!db.query<{ one: number }, [string, number, string]>("SELECT 1 AS one FROM usuari_reservat WHERE username = ? AND fins > ? AND userId IS NOT ?").get(username, now, userId);
+export const usernameTaken = (username: string, userId = "") =>
+  !!db.query<{ one: number }, [string, string]>("SELECT 1 AS one FROM user WHERE username = ? AND id <> ?").get(username, userId) || isReserved(username, userId);
+export function reserveUsername(username: string, userId: string | null, now = Date.now()) {
+  db.query("DELETE FROM usuari_reservat WHERE fins <= ?").run(now);
+  db.query("INSERT OR IGNORE INTO usuari_reservat (username, userId, fins) VALUES (?, ?, ?)").run(username, userId, now + RESERVED_MS);
+}
+function claimUsername(userId: string, now = Date.now()) {
+  const r = db.query<{ username: string }, [string, number]>("SELECT username FROM usuari_reservat WHERE userId = ? AND fins > ?").get(userId, now);
+  if (!r) return;
+  db.query("UPDATE OR IGNORE user SET username = ? WHERE id = ? AND username IS NULL").run(r.username, userId);
+  db.query("DELETE FROM usuari_reservat WHERE userId = ?").run(userId);
 }
 
 // ---- user management, shared by crea-usuari.ts and the admin panel ----

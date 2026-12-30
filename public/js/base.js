@@ -6,6 +6,8 @@ let enMarxa = null;     // cronòmetre actiu {id, label, food, startedAt, paused
 // Amb un bloc en marxa, enMarxa és el bloc; en un descans, enMarxa és null i breakEndsAt diu quan s'acaba
 let pomodoro = null;
 const enDescans = () => !enMarxa && !!pomodoro;
+// el descans també segueix quan ha passat el seu temps, fins que es torna a escalfar
+const descansPassat = () => enDescans() && Date.now() >= pomodoro.breakEndsAt;
 // allargat: ja ha passat del temps que tenia i compta endavant fins que s'atura (overMs: el temps que tenia)
 const allargat = () => !!enMarxa && enMarxa.overMs != null;
 // quin plat hi ha en marxa, per dir-ho en cada acció (si mentrestant se n'ha començat un altre, no el toca)
@@ -20,6 +22,7 @@ const missatges = {
 	INVALID_USERNAME: "L'usuari o la contrasenya no són correctes.",
 	USERNAME_TOO_SHORT: "L'usuari o la contrasenya no són correctes.",
 	USERNAME_TOO_LONG: "L'usuari o la contrasenya no són correctes.",
+	COMPTE_SUSPES: "Aquest compte està suspès.",
 	EMAIL_NOT_VERIFIED: "Encara no has confirmat el correu: t'hi hem tornat a enviar l'enllaç.",
 	INVALID_TOKEN: "L'enllaç ha caducat o ja s'ha fet servir.",
 	INVALID_EMAIL: "El correu no és vàlid.",
@@ -67,6 +70,10 @@ const ESTRELLA_D = '<path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-
 const ESTRELLA = svg(ESTRELLA_D);
 const ESTRELLA_PLENA = svg(ESTRELLA_D.replace("<path", '<path fill="currentColor"'));
 const LLAPIS = svg('<path d="M11 2.5l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.5 4l2.5 2.5"/>');
+// sense connexió: un wifi fet amb quadrats, ratllat
+const SENSE_WIFI = svg('<path d="M1.5 7V3.5h13V7M4.5 10.5V7.5h7v3"/><path d="M6.8 11h2.4v2.4H6.8z" fill="currentColor" stroke="none"/><path d="M1 1l14 14" stroke="var(--fons)" stroke-width="3.6"/><path d="M1.5 1.5l13 13"/>');
+// ...al costat del text "sense connexió"
+const iconaSenseWifi = () => el("span", { className: "amb-wifi", ariaHidden: "true", innerHTML: SENSE_WIFI });
 const PLAY = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg>';
 // un play dins d'un rellotge que torna enrere
 const REPREN = svg('<path d="M3 5.2A5.8 5.8 0 1 1 2.2 8.6"/><path d="M2.6 1.9v3.5h3.5"/><path d="M6.7 5.9v4.6l3.8-2.3z" fill="currentColor" stroke="none"/>');
@@ -94,6 +101,17 @@ const botoValoracio = (fila, t) => {
 
 // datetime-local vol l'hora local en format AAAA-MM-DDTHH:MM
 const perInput = (ms) => { const d = new Date(ms); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+// un temps en dos camps, hores i minuts (.hores-minuts): en minuts, o NaN si és buit o no val. "85" minuts passen a ser 1 h i 25 min
+const llegeixHM = (caixa) => {
+	const c = [...caixa.querySelectorAll("input")], [h, m] = c.map((x) => Number(x.value));
+	return c.some((x) => x.value) && c.every((x) => !x.validity.badInput) && [h, m].every((n) => Number.isInteger(n) && n >= 0) ? h * 60 + m : NaN;
+};
+function posaHM(caixa, min) {
+	const [h, m] = caixa.querySelectorAll("input");
+	h.value = min >= 60 ? Math.floor(min / 60) : "";
+	m.value = min % 60 || min < 60 ? min % 60 : "";
+}
+const arreglaHM = (caixa) => { const min = llegeixHM(caixa); if (Number.isInteger(min) && Number(caixa.querySelectorAll("input")[1].value) >= 60) posaHM(caixa, min); };
 // "1:02:03", "02:03" o "3" (minuts) -> mil·lisegons
 function llegeixDurada(text) {
 	const p = text.trim().split(":");

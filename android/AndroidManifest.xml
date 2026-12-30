@@ -30,7 +30,7 @@
 				<action android:name="android.intent.action.VIEW" />
 				<category android:name="android.intent.category.DEFAULT" />
 				<category android:name="android.intent.category.BROWSABLE" />
-				<data android:scheme="https" android:host="reheated-nachos.microones.cat" android:pathPrefix="/app/" />
+				<data android:scheme="https" android:host="@DOMINI@" android:pathPrefix="/app/" />
 			</intent-filter>
 		</activity>
 		<!-- els botons de la notificació i les alarmes: només des de la mateixa app -->

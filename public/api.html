@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ca">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>API | reheated nachos</title>
+		<link rel="icon" href="favicon.ico" sizes="any">
+		<meta name="color-scheme" content="light dark">
+		<style>
+			:root { --text: #000; --fons: #fff; --gris: #666; --linia: #ddd; --codi: #f4f4f4; }
+			@media (prefers-color-scheme: dark) { :root { --text: #ececec; --fons: #151515; --gris: #b4b4b4; --linia: #3a3a3a; --codi: #212121; } }
+			body { max-width: 760px; margin: 0 auto; padding: 1.5em 1.2em 3em; font-family: Georgia, serif; line-height: 1.7; color: var(--text); background: var(--fons); }
+			h1 { font-size: 1.6em; }
+			h2 { font-size: 1.25em; margin-top: 2.4em; }
+			h3 { font-size: 1em; margin: 1.8em 0 0.3em; }
+			a { color: inherit; }
+			li { margin: 0.4em 0; }
+			p, li, td { overflow-wrap: anywhere; }
+			.gris { color: var(--gris); }
+			code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.86em; }
+			code { background: var(--codi); padding: 0.1em 0.3em; }
+			pre { background: var(--codi); padding: 0.8em 1em; overflow-x: auto; line-height: 1.5; }
+			pre code { background: none; padding: 0; font-size: 1em; }
+			.taula { overflow-x: auto; }
+			table { border-collapse: collapse; width: 100%; font-size: 0.94em; }
+			td, th { padding: 0.4em 0.8em 0.4em 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--linia); }
+			td:first-child { min-width: 11em; }
+			nav ul { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 1.2em; }
+		</style>
+	</head>
+	<body>
+		<p><a href="./">reheated nachos</a></p>
+		<h1>API</h1>
+		<p>Per fer servir reheated nachos des d'altres programes: un pomodoro físic, una drecera del mòbil, una pantalla a la cuina, el que vulguis. Amb la teva clau pots fer el mateix que a l'app amb els teus plats, el rebost, els preferits i els amics.</p>
+		<nav aria-label="apartats"><ul>
+			<li><a href="#comencar">començar</a></li><li><a href="#normes">normes</a></li><li><a href="#timer">el microones</a></li><li><a href="#events">en directe</a></li><li><a href="#dishes">plats</a></li><li><a href="#stats">estadístiques</a></li><li><a href="#pantry">rebost</a></li><li><a href="#favourites">preferits</a></li><li><a href="#friends">amics</a></li><li><a href="#me">tu</a></li><li><a href="#esp32">un aparell</a></li>
+		</ul></nav>
+
+		<h2 id="comencar">començar</h2>
+		<ol>
+			<li>A l'app, ves a configuració, "claus de l'API", i crea'n una. Tria si només pot llegir o si també pot fer canvis.</li>
+			<li>Copia-la: només es mostra un cop.</li>
+			<li>Envia-la a cada petició, a la capçalera <code>Authorization</code>.</li>
+		</ol>
+		<pre><code>curl -H "Authorization: Bearer rn_LA_TEVA_CLAU" <span class="base">/app/api/v1</span>/timer</code></pre>
+		<p>I per posar uns natxos a escalfar:</p>
+		<pre><code>curl -X POST <span class="base">/app/api/v1</span>/timer/start \
+  -H "Authorization: Bearer rn_LA_TEVA_CLAU" \
+  -H "Content-Type: application/json" \
+  -d '{"food": "natxos", "label": "física"}'</code></pre>
+		<p>La clau és com una contrasenya: no la pengis enlloc. Si es perd, esborra-la a la configuració i deixarà d'anar de seguida.</p>
+
+		<h2 id="normes">normes</h2>
+		<ul>
+			<li>Totes les adreces comencen per <code class="base">/app/api/v1</code>.</li>
+			<li>El que s'envia i el que es rep és JSON. Les hores són mil·lisegons des del 1970 (UTC) i les durades, mil·lisegons.</li>
+			<li>Si alguna cosa falla, la resposta és <code>{"error": "què ha passat"}</code>, amb el codi: <code>400</code> dades no vàlides, <code>401</code> clau que falta o no val, <code>403</code> clau de només llegir, <code>404</code> no existeix, <code>409</code> ara no es pot fer, <code>429</code> massa peticions.</li>
+			<li>Com a molt 120 peticions per minut, comptant totes les teves claus. Si te'n passes, <code>Retry-After</code> diu quants segons has d'esperar. Per saber què canvia no cal anar preguntant: fes servir <a href="#events">/events</a>.</li>
+			<li>Es pot cridar des d'una pàgina web (CORS obert), però qui obri la pàgina veurà la clau si l'hi poses.</li>
+			<li>Amb una clau no es poden tocar ni el correu, ni la contrasenya, ni la privacitat, ni les altres claus, ni eliminar el compte.</li>
+			<li>Es poden afegir camps nous sense avisar: ignora els que no coneguis.</li>
+		</ul>
+
+		<h2 id="timer">el microones</h2>
+		<h3><code>GET /timer</code></h3>
+		<p>Què s'escalfa ara. Totes les accions d'aquest apartat retornen el mateix, tret de <code>stop</code>.</p>
+		<pre><code>{
+  "now": 1798627200000,        // l'hora del servidor
+  "state": "running",          // idle, running, paused o break (descans del pomodoro)
+  "mode": "pomodoro",          // stopwatch, timer o pomodoro
+  "food": "pomodoro",
+  "label": "física",
+  "comment": "",
+  "startedAt": 1798626600000,
+  "elapsedMs": 600000,         // sense les pauses
+  "targetMs": 1500000,         // el temps que ha de durar (null si és un cronòmetre)
+  "remainingMs": 900000,       // el que en queda
+  "overMs": 0,                 // el que ja n'ha passat
+  "endsAt": 1798628100000,     // quan arribarà a zero (null en pausa)
+  "pomodoro": { "block": 1, "blocks": 4, "blockMs": 1500000, "breakMs": 300000 }
+}</code></pre>
+		<p>En arribar a zero, el plat no s'atura: <code>remainingMs</code> es queda a 0 i <code>overMs</code> va sumant. Al descans, <code>block</code> és el bloc que ve després.</p>
+		<div class="taula"><table>
+			<tr><td><code>POST /timer/start</code></td><td>Comença un plat. Tot és opcional: <code>food</code> (natxos, si no es diu), <code>label</code>, i com compta: <code>minutes</code> (temporitzador, d'1 a 240) o <code>pomodoro</code>: <code>{"blocks": 4, "minutes": 25, "breakMinutes": 5}</code>. O <code>{"favourite": 3}</code>, un plat preferit. <code>409</code> si ja n'hi ha un en marxa.</td></tr>
+			<tr><td><code>POST /timer/pause</code></td><td>El posa en pausa. Als descansos no es pot.</td></tr>
+			<tr><td><code>POST /timer/resume</code></td><td>El reprèn.</td></tr>
+			<tr><td><code>POST /timer/stop</code></td><td>L'atura. Retorna <code>{"saved", "dish", "timer"}</code>. Si ha durat menys de 10 segons no es desa (<code>saved: false</code>).</td></tr>
+			<tr><td><code>POST /timer/break</code></td><td>Pomodoro: passa al descans, quan el bloc ja ha fet el seu temps.</td></tr>
+			<tr><td><code>POST /timer/block</code></td><td>Pomodoro: comença el bloc següent.</td></tr>
+			<tr><td><code>POST /timer/label</code></td><td><code>{"label": "física"}</code></td></tr>
+			<tr><td><code>POST /timer/comment</code></td><td><code>{"comment": "en **markdown**"}</code></td></tr>
+		</table></div>
+		<p>Els plats: <code>natxos</code> (cronòmetre), <code>crispetes</code> (temporitzador: cal <code>minutes</code>) i <code>pomodoro</code> (cal <code>pomodoro</code>). Els de temporada es poden escalfar de les tres maneres, i, fins que no els has escalfat algun cop, només els dies que hi són: <a href="#pantry">/pantry</a> diu quins hi ha ara.</p>
+
+		<h2 id="events">en directe</h2>
+		<h3><code>GET /events</code></h3>
+		<p>Una connexió que es queda oberta i avisa quan canvia alguna cosa, des de qualsevol dispositiu (<a href="https://developer.mozilla.org/docs/Web/API/Server-sent_events">Server-Sent Events</a>). Els avisos no porten les dades: quan n'arriba un, demana el que t'interessi.</p>
+		<ul>
+			<li><code>hola</code>: en connectar-se.</li>
+			<li><code>plats</code>: ha canviat el microones o algun plat teu.</li>
+			<li><code>amics</code>: ha canviat alguna cosa dels amics (què escalfen, un dibuixet, una sol·licitud).</li>
+			<li><code>compte</code>: ha canviat la configuració.</li>
+			<li><code>batec</code>: cada 25 segons, per saber que la connexió és viva. Si en fa més de 60 que no n'arriba cap, torna-t'hi a connectar.</li>
+		</ul>
+		<p>Com a molt 4 connexions alhora per persona. L'<code>EventSource</code> dels navegadors no deixa enviar la clau; amb <code>fetch</code>, sí:</p>
+		<pre><code>const API = "<span class="base">/app/api/v1</span>", headers = { Authorization: "Bearer " + CLAU };
+const r = await fetch(API + "/events", { headers });
+const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
+for (let text = "";;) {
+  const { value, done } = await lector.read();
+  if (done) break;                       // s'ha tallat: torna-t'hi a connectar
+  const trossos = (text += value).split("\n\n");
+  text = trossos.pop();                  // el que encara no ha arribat sencer
+  if (trossos.some((t) => t.includes("event: plats")))
+    console.log(await (await fetch(API + "/timer", { headers })).json());
+}</code></pre>
+
+		<h2 id="dishes">plats</h2>
+		<h3><code>GET /dishes</code></h3>
+		<p>Els plats acabats, els més nous primer. Paràmetres, tots opcionals: <code>limit</code> (50; com a molt 200), <code>offset</code>, <code>from</code> i <code>to</code> (hores), <code>label</code> i <code>food</code> (es poden repetir), <code>text</code> (dins del comentari) i <code>order=asc</code>.</p>
+		<pre><code>{
+  "total": 128,                // quants compleixen els filtres
+  "durationMs": 345600000,
+  "dishes": [{
+    "id": "t812", "food": "natxos", "label": "física",
+    "startedAt": 1798620000000, "endedAt": 1798623600000, "durationMs": 3600000,
+    "rating": 4, "comment": ""
+  }]
+}</code></pre>
+		<p>Els pomodoros i els plats que s'han continuat tenen un <code>id</code> que comença per <code>s</code>, i <code>parts</code>: la llista de blocs (<code>block</code>) i descansos (<code>break</code>), amb l'hora de cadascun.</p>
+		<div class="taula"><table>
+			<tr><td><code>GET /dishes/t812</code></td><td>Un plat.</td></tr>
+			<tr><td><code>PATCH /dishes/t812</code></td><td>El canvia: <code>rating</code> (d'1 a 5, o null), <code>comment</code>, <code>label</code>, <code>startedAt</code> i <code>endedAt</code>. Si té parts, les hores es canvien amb <code>{"parts": [{"id": 5, "type": "block", "startedAt": …, "durationMs": …}]}</code>. Si res no val, no canvia res.</td></tr>
+			<tr><td><code>POST /dishes/t812/continue</code></td><td>El torna a posar al microones. Retorna el mateix que <code>/timer</code>.</td></tr>
+			<tr><td><code>DELETE /dishes/t812</code></td><td>L'esborra per sempre.</td></tr>
+		</table></div>
+
+		<h2 id="stats">estadístiques</h2>
+		<h3><code>GET /stats</code></h3>
+		<p>El temps entre <code>from</code> i <code>to</code> (tot, si no es diuen), per etiqueta, per plat i per dia. <code>tz</code> és la zona horària dels dies (<code>Europe/Madrid</code>, si no es diu).</p>
+		<pre><code>{ "dishes": 12, "durationMs": 43200000,
+  "byLabel": [{ "label": "física", "durationMs": 28800000 }],
+  "byFood": [{ "food": "natxos", "durationMs": 43200000 }],
+  "byDay": [{ "day": "2026-12-30", "durationMs": 43200000 }] }</code></pre>
+
+		<h2 id="pantry">rebost</h2>
+		<h3><code>GET /pantry</code></h3>
+		<p>Tots els plats: quan has escalfat cadascun per primer cop (<code>unlockedAt</code>, o null) i si ara es pot escalfar (<code>availableNow</code>). Dels que encara no has desbloquejat i ara no hi són, no es diu quins són.</p>
+		<pre><code>{ "foods": [
+  { "id": "natxos", "name": "natxos", "unlockedAt": 1788000000000, "seasonal": false, "season": null, "availableNow": true },
+  { "id": null, "name": null, "unlockedAt": null, "seasonal": true, "season": null, "availableNow": false }
+] }</code></pre>
+
+		<h2 id="favourites">preferits</h2>
+		<div class="taula"><table>
+			<tr><td><code>GET /favourites</code></td><td><code>{"favourites": [{"id", "food", "label", "minutes", "pomodoro"}]}</code></td></tr>
+			<tr><td><code>POST /favourites</code></td><td>En desa un, amb els mateixos camps que <code>/timer/start</code>. Com a molt 20.</td></tr>
+			<tr><td><code>DELETE /favourites/3</code></td><td>El treu.</td></tr>
+		</table></div>
+
+		<h2 id="friends">amics</h2>
+		<p>Només es veu el que cadascú comparteix: el que no, és <code>null</code>. Els comentaris, les valoracions i els correus dels altres no es veuen mai.</p>
+		<div class="taula"><table>
+			<tr><td><code>GET /friends</code></td><td>Els amics, què escalfen ara (<code>live</code>) i quant han escalfat des de <code>since</code> (7 dies, si no es diu); les sol·licituds (<code>requests</code>) i la gent que potser coneixes (<code>suggested</code>).</td></tr>
+			<tr><td><code>GET /friends/ID</code></td><td>Un amic, amb els seus plats (<code>timers</code>) i el seu rebost (<code>pantry</code>).</td></tr>
+			<tr><td><code>GET /friends/ID/photo</code></td><td>La seva foto.</td></tr>
+			<tr><td><code>GET /friends/ID/friends</code></td><td>Els seus amics.</td></tr>
+			<tr><td><code>POST /friends/ID/nickname</code></td><td><code>{"nickname": "Loles"}</code>. Buit, el treu. Només el veus tu.</td></tr>
+			<tr><td><code>POST /friends/ID/drawing</code></td><td>Li envia un dibuixet mentre escalfa: <code>{"icon": "flama", "message": "ànims!"}</code>. Els dibuixos: <code>cor-verd</code>, <code>cor-vermell</code>, <code>flama</code>, <code>gat-actually</code> i <code>gat-bracos</code>. Un per hora a cada amic.</td></tr>
+			<tr><td><code>DELETE /friends/ID</code></td><td>Deixeu de ser amics.</td></tr>
+			<tr><td><code>POST /friends/search</code></td><td><code>{"name": "dolors"}</code>. Com a molt 40 cerques per hora.</td></tr>
+			<tr><td><code>POST /friends/requests</code></td><td>Envia una sol·licitud d'amistat: <code>{"id": "ID"}</code> o <code>{"username": "dolors"}</code>. Com a molt 30 al dia.</td></tr>
+			<tr><td><code>POST /friends/requests/7/accept</code></td><td>L'accepta. També <code>/reject</code>, i <code>/cancel</code> per a les que has enviat tu.</td></tr>
+			<tr><td><code>GET /drawings</code></td><td>Els dibuixets que t'han enviat, de 30 en 30 (<code>offset</code>).</td></tr>
+			<tr><td><code>POST /drawings/9/seen</code></td><td>El treu de la pàgina principal.</td></tr>
+			<tr><td><code>DELETE /drawings/9</code></td><td>L'esborra per sempre.</td></tr>
+		</table></div>
+
+		<h2 id="me">tu</h2>
+		<div class="taula"><table>
+			<tr><td><code>GET /me</code></td><td>El teu id, el nom, el nom d'usuari, el color del tema (<code>color</code>, <code>colorDark</code>), si tens el "no molestar" i què pot fer la clau.</td></tr>
+			<tr><td><code>POST /me/do-not-disturb</code></td><td><code>{"on": true}</code>. Només mentre s'escalfa un plat; en acabar-lo, es treu sol.</td></tr>
+		</table></div>
+
+		<h2 id="esp32">un aparell: exemple amb un ESP32</h2>
+		<p>Un botó que posa un pomodoro a escalfar i l'atura, i un llum que s'encén mentre n'hi ha un. És un punt de partida per a l'IDE d'Arduino, amb la biblioteca ArduinoJson 7; encara no s'ha provat en una placa de debò.</p>
+		<pre><code>#include &lt;WiFi.h&gt;
+#include &lt;HTTPClient.h&gt;
+#include &lt;WiFiClientSecure.h&gt;
+#include &lt;ArduinoJson.h&gt;
+
+const char* WIFI = "la teva wifi";
+const char* CONTRASENYA = "...";
+const char* CLAU = "rn_LA_TEVA_CLAU";
+const String API = "<span class="base">/app/api/v1</span>";
+const int BOTO = 4, LLUM = 2;
+
+WiFiClientSecure client;
+String estat = "idle";
+unsigned long ultima = 0;
+
+bool demana(const char* metode, const String&amp; ruta, const String&amp; cos = "") {
+  HTTPClient http;
+  http.begin(client, API + ruta);
+  http.addHeader("Authorization", String("Bearer ") + CLAU);
+  http.addHeader("Content-Type", "application/json");
+  int codi = http.sendRequest(metode, cos);
+  JsonDocument d;
+  bool be = codi == 200 &amp;&amp; !deserializeJson(d, http.getString());
+  if (be) {
+    // (stop ho retorna dins de "timer")
+    JsonVariant t = d["timer"].isNull() ? d.as&lt;JsonVariant&gt;() : d["timer"];
+    estat = t["state"].as&lt;String&gt;();
+    digitalWrite(LLUM, estat == "running" ? HIGH : LOW);
+  }
+  http.end();
+  return be;
+}
+
+void setup() {
+  pinMode(BOTO, INPUT_PULLUP);
+  pinMode(LLUM, OUTPUT);
+  WiFi.begin(WIFI, CONTRASENYA);
+  while (WiFi.status() != WL_CONNECTED) delay(300);
+  client.setInsecure();   // per començar; millor posar-hi el certificat arrel amb setCACert()
+}
+
+void loop() {
+  if (digitalRead(BOTO) == LOW) {
+    if (estat == "idle")
+      demana("POST", "/timer/start", "{\"food\":\"pomodoro\",\"pomodoro\":{\"blocks\":4,\"minutes\":25,\"breakMinutes\":5}}");
+    else
+      demana("POST", "/timer/stop", "{}");
+    while (digitalRead(BOTO) == LOW) delay(20);
+    ultima = millis();
+  }
+  if (millis() - ultima &gt; 5000) { demana("GET", "/timer"); ultima = millis(); }
+  delay(20);
+}</code></pre>
+		<p>Per a una pantalla amb el rellotge no cal demanar l'estat cada segon: demana'l de tant en tant i, entremig, vas restant de <code>remainingMs</code> amb <code>millis()</code>.</p>
+		<script>
+			// (l'adreça de qui serveix aquesta pàgina)
+			for (const b of document.querySelectorAll(".base")) b.textContent = location.origin + location.pathname.replace(/\/api\/?$/, "") + "/api/v1";
+		</script>
+	</body>
+</html>

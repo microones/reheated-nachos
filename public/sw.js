@@ -11,7 +11,9 @@ const FITXERS = ["manifest.webmanifest", "so-ding.mp3", "so-acabat.mp3", "favico
 	"crispetes.png", "crispetes-color.png", "crispetes-color-fosc.png", "gat-actually.png", "microones-a-ma-bw-1.webp", "microones-reheating-nachos-a-ma-bw-1.webp",
 	"microones-reheating-pomodoro-a-ma-bw-1.webp", "microones-reheating-crispetes-1.webp", "microones-reheating-crispetes-2.webp", "microones-reheating-crispetes-3.webp",
 	"raim.png", "raim-color.png", "raim-color-fosc.png", "microones-reheating-raim.webp", "raim-fosc.png", "microones-reheating-raim-fosc.webp",
-	"monster.png", "monster-color.png", "monster-color-fosc.png", "microones-reheating-monster.webp"];
+	"monster.png", "monster-color.png", "monster-color-fosc.png", "microones-reheating-monster.webp",
+	"microones-reheating-raim-silueta.webp", "microones-reheating-monster-silueta.webp",
+	"nevera-petita.png", "nevera-tancada.webp", "nevera-mig-oberta.webp", "nevera-oberta.webp", "nevera-zona-llum.png", "nevera-zona-calaix.png", "nevera-zona-dins-calaix.png", "nevera-zona-begudes.png"];
 async function desaFitxers() {
 	const copia = await caches.open(COPIA);
 	await Promise.allSettled([fetch("./").then((r) => r.ok && desaPagina(r)), ...FITXERS.map((f) => copia.add(f))]);
@@ -82,7 +84,7 @@ self.addEventListener("fetch", (e) => {
 	const u = new URL(e.request.url), arrel = new URL(self.registration.scope);
 	if (e.request.method !== "GET" || u.origin !== arrel.origin || !u.pathname.startsWith(arrel.pathname)) return;
 	const ruta = u.pathname.slice(arrel.pathname.length);
-	if (ruta.startsWith("api/") || ruta.startsWith("demo") || ruta === "privacitat") return;
+	if (ruta.startsWith("api/") || ruta.startsWith("demo") || ruta === "privacitat" || ruta === "api") return;
 	if (e.request.mode === "navigate") e.respondWith(pagina(e));
 	else if (u.searchParams.has("v") && /\.(js|css)$/.test(ruta)) e.respondWith(codi(e.request));
 	else if (/^[\w-]+\.\w+$/.test(ruta)) e.respondWith(fitxer(e.request));
@@ -101,7 +103,9 @@ const hora = (ms) => { const d = new Date(ms); return dos(d.getHours()) + ":" + 
 const temps = (ms) => { const m = Math.floor(ms / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + dos(m % 60) + " min"; };
 
 // l'estat que dona api/timers, com el que envia la pàgina: el plat en marxa (amb el pomodoro) o el descans
-const cronoDe = (estat) => estat.running ? { ...estat.running, pomodoro: estat.pomodoro }
+// (un de temporada, fins que no s'ha desbloquejat, no diu què és)
+const DE_TEMPORADA = ["raim", "monster"], esSecret = (estat, food) => DE_TEMPORADA.includes(food) && !(estat.unlocked || []).includes(food);
+const cronoDe = (estat) => estat.running ? { ...estat.running, pomodoro: estat.pomodoro, secret: esSecret(estat, estat.running.food) }
 	: estat.pomodoro ? { descans: true, food: estat.pomodoro.food, label: estat.pomodoro.label, pomodoro: estat.pomodoro } : null;
 
 // avisa = el bloc o les crispetes acaben d'arribar al seu temps, o s'ha acabat el descans: aquest cop amb so
@@ -110,17 +114,18 @@ async function mostra(crono, nomesSiHiEs, avisa) {
 	if (!crono) { for (const n of obertes) n.close(); return; }
 	// si qui la mirava l'ha tancada, només torna a sortir quan el plat canvia d'estat (pausa, continua...)
 	if (nomesSiHiEs && !obertes.length) return;
-	const plat = NOMS[crono.food] || crono.food || "natxos";
+	const plat = crono.secret ? "???" : NOMS[crono.food] || crono.food || "natxos";
 	const p = crono.pomodoro;
 	const comuns = { tag: ETIQUETA, icon: url("icona-192.png"), badge: url("insignia-96.png"), renotify: !!avisa, silent: !avisa, requireInteraction: true };
-	// pomodoro en descans: quan torna a començar; només es pot aturar
+	// pomodoro en descans: fins quan; quan ja ha passat el temps, es pot tornar a escalfar
 	if (crono.descans) {
+		const deMes = Date.now() - p.breakEndsAt, despres = "després, bloc " + (p.done + 1) + " de " + p.blocks;
 		await self.registration.showNotification("descans" + (crono.label ? " | " + crono.label : ""), {
 			...comuns,
-			body: "el bloc " + (p.done + 1) + " de " + p.blocks + " comença a les " + hora(p.breakEndsAt),
+			body: (deMes < 0 ? "fins a les " + hora(p.breakEndsAt) : "+" + temps(deMes)) + " | " + despres,
 			timestamp: p.breakEndsAt,
 			data: { crono },
-			actions: [{ action: "atura", title: "atura" }],
+			actions: [...(deMes < 0 ? [] : [{ action: "escalfa", title: "torna a escalfar" }]), { action: "atura", title: "atura" }],
 		});
 		return;
 	}
@@ -159,7 +164,7 @@ async function avisaPagines() {
 self.addEventListener("notificationclick", (e) => {
 	const n = e.notification;
 	e.waitUntil((async () => {
-		const ruta = { pausa: "api/timers/pause", continua: "api/timers/resume", atura: "api/timers/stop" }[e.action];
+		const ruta = { pausa: "api/timers/pause", continua: "api/timers/resume", atura: "api/timers/stop", escalfa: "api/timers/block" }[e.action];
 		if (!ruta) {
 			// tocar la notificació obre l'app (o la porta al davant si ja és oberta)
 			n.close();

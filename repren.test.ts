@@ -6,7 +6,7 @@ process.env.BETTER_AUTH_SECRET = "nomes-per-a-les-proves-0123456789abcdef";
 process.env.BETTER_AUTH_URL = "http://localhost";
 const { db, createUserWithTempPassword } = await import("./auth");
 const { OPERACIONS: O } = await import("./server");
-const { activeSession, advance, planOf, reopen, stepsOf, takeBreak } = await import("./pomodoro");
+const { activeSession, advance, planOf, reopen, stepsOf, takeBreak, nextBlock } = await import("./pomodoro");
 const { sincronitza } = await import("./sincro");
 const F = require("./public/fora-linia.js");
 const MIN = 60_000, H = 60 * MIN, T0 = 1_700_000_000_000;
@@ -82,20 +82,20 @@ test("pomodoro aturat a mig bloc, al descans (que encara dura o ja no) i a l'úl
   expect(reopen(id, clau, d + H)).toBeNull();
   expect(planOf(id)).toMatchObject({ done: 1, breakEndsAt: null });
   // l'últim bloc, ja amb temps de més
-  advance(id, d + H + 25 * MIN); takeBreak(id, d + H + 25 * MIN); advance(id, d + H + 30 * MIN); advance(id, d + 2 * H);
+  advance(id, d + H + 25 * MIN); takeBreak(id, d + H + 25 * MIN); expect(nextBlock(id, d + H + 32 * MIN)).toBe(true); advance(id, d + 2 * H);
   O.stop(id, undefined, d + 2 * H);
   expect(reopen(id, clau, d + 3 * H)).toBeNull();
   expect(planOf(id)).toMatchObject({ done: 2, breakEndsAt: null });
-  expect(plats(id).at(-1)).toMatchObject({ previMs: 30 * MIN, overMs: 25 * MIN });
+  expect(plats(id).at(-1)).toMatchObject({ previMs: 28 * MIN, overMs: 25 * MIN });
   O.stop(id, undefined, d + 3 * H + MIN);
   expect(stepsOf(s, d + 4 * H).map((x) => [x.tipus, (x.endedAt - x.startedAt) / MIN, x.segueix])).toEqual(
-    [["bloc", 10, 0], ["bloc", 15, 1], ["descans", 3, 0], ["bloc", 25, 0], ["descans", 5, 0], ["bloc", 30, 0], ["bloc", 1, 1]]);
+    [["bloc", 10, 0], ["bloc", 15, 1], ["descans", 3, 0], ["bloc", 25, 0], ["descans", 7, 0], ["bloc", 28, 0], ["bloc", 1, 1]]);
 });
 
 test("editar l'inici i el temps de blocs i descansos, sense incoherències", async () => {
   const id = await compte(); O.start(id, { food: "pomodoro", pomodoro: PLA }, T0);
   const s = planOf(id)!.sessioId;
-  advance(id, T0 + 25 * MIN); takeBreak(id, T0 + 25 * MIN); advance(id, T0 + 30 * MIN); O.stop(id, undefined, T0 + 50 * MIN);
+  advance(id, T0 + 25 * MIN); takeBreak(id, T0 + 25 * MIN); nextBlock(id, T0 + 30 * MIN); O.stop(id, undefined, T0 + 50 * MIN);
   const [b1, d1, b2] = stepsOf(s), now = T0 + 2 * H;
   const edita = (cos: object) => O.item(id, `/api/sessions/${s}/edit`, { label: "e", ...cos }, now)!;
   const abans = passos(s);

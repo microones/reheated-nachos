@@ -11,33 +11,35 @@ const ForaLinia = (() => {
 	const clauDe = (e) => e.pomodoro ? e.pomodoro.clau || "s" + e.pomodoro.sessioId : e.running ? e.running.clau || "t" + e.running.id : null;
 
 	let comptador = 0;
-	const nouBloc = (p, ara) => ({ id: "b" + ++comptador, label: p.label, food: p.food, startedAt: ara, endedAt: null, pausedAt: null, pausedMs: 0, targetMs: null, overMs: null, comment: "" });
+	const nouBloc = (p, ara) => ({ id: "b" + ++comptador, label: p.label, food: p.food, startedAt: ara, endedAt: null, pausedAt: null, pausedMs: 0, targetMs: null, overMs: null, comment: p.comment || "" });
 
 	// quan canviarà sol (o null)
 	function seguentCanvi(e) {
 		const r = e.running, p = e.pomodoro;
-		if (!r) return p ? p.breakEndsAt : null;
+		if (!r) return null;
 		const llargada = r.targetMs ?? (p ? p.blockMs : null);
 		return llargada === null || r.pausedAt || r.overMs != null ? null : r.startedAt + r.pausedMs + llargada;
 	}
-	// un sol pas: el bloc o les crispetes que arriben al seu temps (i segueixen sumant), o el descans que s'acaba
-	function pas(e, t) {
-		const p = e.pomodoro;
-		if (!e.running) { e.running = nouBloc(p, t); p.breakEndsAt = null; }
-		else e.running.overMs = p ? p.blockMs : e.running.targetMs;
-	}
+	// el bloc o les crispetes arriben al seu temps, i segueixen sumant. (El descans també segueix, fins que es torna a escalfar)
+	const pas = (e) => { e.running.overMs = e.pomodoro ? e.pomodoro.blockMs : e.running.targetMs; };
 	function descansa(e, t) {
 		const p = e.pomodoro;
 		if (p.breakMs > 0) {
 			p.breakEndsAt = t + p.breakMs;
-			e.fets.push({ clau: clauDe(e), descans: true, startedAt: t, endedAt: p.breakEndsAt });
+			e.fets.push({ clau: clauDe(e), descans: true, startedAt: t, endedAt: null });
 		} else e.running = nouBloc(p, t);
+	}
+	// el descans que hi ha ara s'acaba (si va començar abans, el servidor ja el té, i aquí només se'n sap el final)
+	function acabaDescans(e, t) {
+		const clau = clauDe(e), startedAt = e.pomodoro.breakEndsAt - e.pomodoro.breakMs;
+		const d = e.fets.find((f) => f.descans && f.clau === clau && f.endedAt === null);
+		if (d) d.endedAt = Math.max(t, startedAt); else e.fets.push({ clau, descans: true, startedAt, endedAt: Math.max(t, startedAt) });
 	}
 	function avanca(e, ara) {
 		for (let i = 0; i < 100; i++) {
 			const t = seguentCanvi(e);
 			if (t === null || t > ara) break;
-			pas(e, t);
+			pas(e);
 		}
 	}
 
@@ -55,7 +57,7 @@ const ForaLinia = (() => {
 		if (a.clau && a.clau !== clauDe(e)) return;
 		if (a.tipus === "stop") {
 			const clau = clauDe(e);
-			if (p) for (const d of e.fets) if (d.descans && d.clau === clau && d.endedAt > ara) d.endedAt = ara;
+			if (p && !r) acabaDescans(e, ara);
 			if (r) {
 				// (un plat que s'havia aturat i continua: el temps que ja tenia és a la seva sessió)
 				const fi = (r.pausedAt ?? ara) - r.pausedMs - (r.previMs || 0), solta = !p && r.sessioId;
@@ -72,6 +74,11 @@ const ForaLinia = (() => {
 			p.done++;
 			p.label = r.label;
 			descansa(e, ara);
+		}
+		else if (a.tipus === "block" && p && !r) {
+			acabaDescans(e, ara);
+			p.breakEndsAt = null;
+			e.running = nouBloc(p, ara);
 		}
 	}
 
@@ -98,7 +105,10 @@ const ForaLinia = (() => {
 			if (!s) { if (f.descans) continue; s = { id: f.clau, sessio: 1, label: f.label, food: f.food, startedAt: f.startedAt, endedAt: f.endedAt, ms: 0, comment: "", rating: null, fil: [], blocks: f.solta ? 0 : null }; recent.push(s); total++; }
 			sessions.set(f.clau, s);
 			s.pendent = true;
-			s.fil.push({ id: f.id, tipus: f.descans ? "descans" : "bloc", startedAt: f.startedAt, endedAt: Math.min(f.endedAt, Math.max(ara, f.startedAt)), segueix: f.segueix || 0 });
+			// (el descans que encara dura, fins ara; el que ja tenia el servidor, amb el final)
+			const fi = Math.min(f.endedAt ?? ara, Math.max(ara, f.startedAt)), ja = f.descans && s.fil.find((x) => x.tipus === "descans" && x.startedAt === f.startedAt);
+			if (ja) ja.endedAt = fi;
+			else s.fil.push({ id: f.id, tipus: f.descans ? "descans" : "bloc", startedAt: f.startedAt, endedAt: fi, segueix: f.segueix || 0 });
 			if (f.solta) s.startedAt = f.startedAt;
 			if (!f.descans) { s.endedAt = f.endedAt; s.label = f.label; s.ms += f.endedAt - f.startedAt; totalMs += f.endedAt - f.startedAt; }
 		}
@@ -136,10 +146,14 @@ const ForaLinia = (() => {
 			}
 			if (m[3] === "edit") for (const t of llista) if (delPlat(t)) { Object.assign(t, cos); fiDe(t); }
 			if (e.running && !sessio && String(e.running.id) === id) Object.assign(e.running, cos);
+			// el comentari d'un pomodoro en marxa és de tota la sessió
+			if (m[3] === "comment" && e.pomodoro && clauDe(e) === (nou ? id : "s" + id) && (nou || sessio)) for (const x of [e.running, e.pomodoro]) if (x) Object.assign(x, cos);
 		}
 		llista.sort((a, b) => a.startedAt - b.startedAt);
 		const unlocked = [...new Set([...(dades.unlocked || []), ...e.fets.filter((f) => !f.descans).map((f) => f.food)])];
-		return { dades: { running: e.running, pomodoro: e.pomodoro, recent, last, total, totalMs, unlocked }, tots: llista };
+		const rebost = { ...(dades.rebost || {}) };
+		for (const f of e.fets) if (!f.descans && !rebost[f.food]) rebost[f.food] = f.startedAt;
+		return { dades: { running: e.running, pomodoro: e.pomodoro, recent, last, total, totalMs, unlocked, rebost, nevera: dades.nevera }, tots: llista };
 	}
 
 	// ---- el guió de la notificació de l'app d'Android ----
@@ -157,7 +171,7 @@ const ForaLinia = (() => {
 		for (let i = 0, t = ara; i < 40; i++) {
 			const r = e.running, p = e.pomodoro, clau = clauDe(e);
 			const canvi = seguentCanvi(e);
-			const nom = (f) => NOMS[f] || f, trossos = p ? Array.from({ length: p.blocks }, (_, j) => j && p.breakMs > 0 ? [p.breakMs, p.blockMs] : [p.blockMs]).flat() : r && r.targetMs != null ? [r.targetMs] : null;
+			const nom = (f) => (dades.secrets || []).includes(f) ? "???" : NOMS[f] || f, trossos = p ? Array.from({ length: p.blocks }, (_, j) => j && p.breakMs > 0 ? [p.breakMs, p.blockMs] : [p.blockMs]).flat() : r && r.targetMs != null ? [r.targetMs] : null;
 			const abansDelBloc = p ? p.done * (p.blockMs + p.breakMs) : 0, // (mai negativa: si el rellotge del mòbil va una mica endarrerit, el plat encara "no ha començat", i l'app no en vol el guió)
 				barra = (fet, corre) => (trossos ? { trossos, fet: Math.max(0, Math.round(fet)), corre } : null);
 			const bloc = p ? "bloc " + (p.done + 1) + " de " + p.blocks : "", canviaSol = !!p || (r && r.targetMs != null);
@@ -197,21 +211,24 @@ const ForaLinia = (() => {
 					f.botons = botonsMarxa;
 				}
 			} else if (p) {
-				f.clau = clau + ".d" + p.breakEndsAt;
+				// el descans: compte enrere i, quan ha passat el temps, segueix fins que es torna a escalfar
+				const passat = t >= p.breakEndsAt;
+				f.clau = clau + ".d" + p.breakEndsAt + (passat ? "+" : "");
 				f.titol = "descans";
 				f.que = p.label || nom(p.food);   // el que dirà l'avís si s'atura ara
-				f.text = "després, " + bloc + (p.label ? " | " + p.label : "");
-				f.barra = barra(abansDelBloc - (p.breakEndsAt - t), true);
-				f.rellotge = "avall";
+				f.text = ["després, " + bloc, passat && "temps de més", p.label].filter(Boolean).join(" | ");
+				f.barra = barra(abansDelBloc - (passat ? 0 : p.breakEndsAt - t), !passat);
+				f.rellotge = passat ? "amunt" : "avall";
 				f.base = p.breakEndsAt;
-				f.botons = [atura];
+				f.botons = [...(passat ? [b("block", "escalfa", "res")] : []), atura];
 			} else break;
 			f.fixa = true;
 			fases.push(f);
-			if (canvi === null) break;
 			// el so amb què comença la fase següent: pips llargs (s'acaba el temps) o ding (s'acaba el descans)
-			so = r ? "acabat" : "ding";
-			pas(e, canvi);
+			if (!r && t < p.breakEndsAt) { so = "ding"; t = p.breakEndsAt; continue; }
+			if (canvi === null) break;
+			so = "acabat";
+			pas(e);
 			t = canvi;
 		}
 		return fases;

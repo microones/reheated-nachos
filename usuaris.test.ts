@@ -17,7 +17,7 @@ async function compte(nom: string) {
     const res = await api(new Request("http://localhost" + path, { headers: { cookie }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) }), path);
     return { status: res.status, dades: (await res.json()) as any };
   };
-  return { id: user.id, password, amics: crida(friendsApi), config: (body?: object) => crida(settingsApi)("/api/account/settings", body) };
+  return { id: user.id, password, amics: crida(friendsApi), config: (body?: object) => crida((req) => settingsApi(req))("/api/account/settings", body) };
 }
 
 test("noms d'usuari", async () => {
@@ -71,4 +71,59 @@ test("noms d'usuari", async () => {
     await bet.amics(`/api/friends/${carla.id}`), await bet.amics("/api/friends/search", { name: "anna" })];
   for (const r of respostes) { expect(r.status).toBe(200); expect(JSON.stringify(r.dades)).not.toContain("prova.cat"); }
   expect(respostes[0]!.dades.friends.map((f: any) => f.username).sort()).toEqual(["carla", "la.bet"]);
+});
+
+test("el nom d'usuari es tria en registrar-se, i no diu si el correu ja tenia compte", async () => {
+  const { respon } = await import("./server");
+  let ip = 0;
+  const crida = async (path: string, body: object, una = `10.0.0.${++ip}`) => {
+    const r = await respon(new Request("http://localhost/app" + path, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": una, origin: "http://localhost" }, body: JSON.stringify(body) }), { timeout() {} });
+    return { status: r.status, dades: (await r.json().catch(() => null)) as any };
+  };
+  const registra = (email: string, username?: string, mes = {}) => crida("/api/auth/sign-up/email", { name: "Nou", email, password: "una-contrasenya", ...(username === undefined ? {} : { username }), ...mes });
+  const usuari = (email: string) => db.query<any, [string]>("SELECT id, username, emailVerified FROM user WHERE email = ?").get(email);
+  const vella = await compte("vella");
+
+  for (const dolent of ["ab", "amb espai", "núria"]) expect((await registra("dolent@prova.cat", dolent)).status).toBe(400);
+  expect((await registra("dolent@prova.cat", "Anna_1")).status).toBe(409);   // (la del test d'abans)
+  // si el registre falla per una altra cosa, el nom queda lliure
+  expect((await registra("dolent@prova.cat", "dora", { password: "curta" })).status).toBe(400);
+  expect(usuari("dolent@prova.cat")).toBeNull();
+
+  // un correu nou i un que ja té compte: el mateix, també en tornar a provar el nom o en voler-hi entrar
+  const [nou, vell] = [await registra("dora@prova.cat", " @Dora "), await registra("vella@prova.cat", "dora2")];
+  expect([nou.status, vell.status]).toEqual([200, 200]);
+  expect(Object.keys(nou.dades).sort()).toEqual(Object.keys(vell.dades).sort());
+  for (const n of ["dora", "dora2"]) {
+    expect((await registra(n + "@altra.cat", n)).status).toBe(409);
+    expect((await crida("/api/auth/sign-in/username", { username: n, password: "una-contrasenya" })).status).toBe(403);
+  }
+  // fins que no es confirma el correu, el compte no el té; i el que ja existia no el rep mai
+  expect(usuari("dora@prova.cat")).toMatchObject({ username: null, emailVerified: 0 });
+  db.query("UPDATE user SET emailVerified = 1 WHERE email = 'dora@prova.cat'").run();
+  await auth.api.signInEmail({ body: { email: "dora@prova.cat", password: "una-contrasenya" } });
+  expect(usuari("dora@prova.cat").username).toBe("dora");
+  await auth.api.signInEmail({ body: { email: "vella@prova.cat", password: vella.password } });
+  expect(usuari("vella@prova.cat").username).toBeNull();
+  // reservat vol dir que tampoc no el pot triar ningú altre, fins que caduca
+  const eli = await compte("eli");
+  expect((await eli.config({ username: "dora2" })).status).toBe(409);
+  db.query("UPDATE usuari_reservat SET fins = 1").run();
+  expect((await eli.config({ username: "dora2" })).dades.username).toBe("dora2");
+  // una pàgina d'abans no l'envia: es demanarà en obrir l'app
+  expect((await registra("fina@prova.cat")).status).toBe(200);
+  // no se'n poden provar sense parar
+  const estats = [];
+  for (let i = 0; i < 41; i++) estats.push((await crida("/api/auth/sign-up/email", { username: "anna_1" }, "10.9.9.9")).status);
+  expect(estats.slice(0, 40).every((s) => s === 409) && estats[40] === 429).toBe(true);
+});
+
+test("el mode nit, i la benvinguda un sol cop", async () => {
+  const nou = await compte("gina");
+  expect((await nou.config()).dades).toMatchObject({ appearance: null, appearanceDark: null, welcomed: false });
+  for (const [k, v] of [["appearance", "gris"], ["appearanceDark", "clar"], ["appearanceDark", null]] as const) expect((await nou.config({ [k]: v })).status).toBe(400);
+  expect((await nou.config({ appearance: "nit" })).dades).toMatchObject({ appearance: "nit", appearanceDark: null, welcomed: false });
+  expect((await nou.config({ appearance: "sistema", appearanceDark: "nit", welcomed: true })).dades).toMatchObject({ appearance: "sistema", appearanceDark: "nit", welcomed: true });
+  // desar una altra cosa no ho toca
+  expect((await nou.config({ theme: "#112233" })).dades).toMatchObject({ appearanceDark: "nit", welcomed: true });
 });

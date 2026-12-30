@@ -116,7 +116,7 @@ test("mil sèries d'accions a l'atzar: el mòbil i el servidor coincideixen", as
       const e = F.repeteix(base, cua, ara), clau = F.clauDe(e);
       if (!clau) break;
       const poden = e.running ? [e.running.pausedAt ? "resume" : "pause", "stop", "label", ...(e.running.overMs != null && e.pomodoro && e.pomodoro.done + 1 < e.pomodoro.blocks ? ["break", "break"] : [])]
-        : ["stop"];
+        : ["block", "block", "stop", "label"];
       const tipus = poden[atzar(poden.length)]!;
       cua.push(acc(tipus, ara, { clau, ...(tipus === "label" ? { label: "l" + k } : {}) }));
     }
@@ -131,14 +131,20 @@ test("mil sèries d'accions a l'atzar: el mòbil i el servidor coincideixen", as
     const temps = (l: any[]) => l.map((f) => [f.startedAt, f.endedAt]).sort((a, b) => a[0] - b[0]);
     // els blocs que ja eren al servidor i el dispositiu torna a comptar surten iguals
     expect([info, temps(local.fets.filter((f: any) => !f.descans))]).toEqual([info, temps(plats(id).filter((p) => p.endedAt !== null))]);
+    // i els descansos també (el que encara dura, al servidor porta el final que havia de tenir). Si no en queda cap bloc, no hi ha sessió
+    const dura = local.pomodoro?.breakEndsAt;
+    const descansos = db.query<any, []>("SELECT startedAt, endedAt FROM descans WHERE sessioId IN (SELECT id FROM sessio)").all();
+    if (descansos.length || plats(id).length) expect([info, temps(local.fets.filter((f: any) => f.descans).map((f: any) => ({ ...f, endedAt: f.endedAt ?? dura })))]).toEqual([info, temps(descansos)]);
   }
 });
 
-test("el guió de la notificació: el bloc arriba al seu temps, sona i segueix; després del descans, el bloc següent", () => {
+test("el guió de la notificació: el bloc arriba al seu temps, sona i segueix; el descans, també", () => {
   const s = acc("start", T0, { food: "pomodoro", label: "x", pomodoro: { blocks: 2, minutes: 25, breakMinutes: 5 } }), clau = "u" + s.uid;
   const fases = (cua: any[], ara: number) => F.guio(F.repeteix({}, cua, ara), ara).map((f: any) => [f.des - T0, f.so, f.rellotge, f.botons.map((b: any) => b.text).join(" ")]);
   expect(fases([s], T0 + MIN)).toEqual([[MIN, null, "avall", "pausa atura"], [25 * MIN, "acabat", "amunt", "pausa descans atura"]]);
-  expect(fases([s, acc("break", T0 + 27 * MIN, { clau })], T0 + 27 * MIN)).toEqual([[27 * MIN, null, "avall", "atura"], [32 * MIN, "ding", "avall", "pausa atura"], [57 * MIN, "acabat", "amunt", "pausa atura"]]);
+  expect(fases([s, acc("break", T0 + 27 * MIN, { clau })], T0 + 27 * MIN)).toEqual([[27 * MIN, null, "avall", "atura"], [32 * MIN, "ding", "amunt", "escalfa atura"]]);
+  expect(fases([s, acc("break", T0 + 27 * MIN, { clau })], T0 + 40 * MIN)).toEqual([[40 * MIN, null, "amunt", "escalfa atura"]]);
+  expect(fases([s, acc("break", T0 + 27 * MIN, { clau }), acc("block", T0 + 40 * MIN, { clau })], T0 + 40 * MIN)).toEqual([[40 * MIN, null, "avall", "pausa atura"], [65 * MIN, "acabat", "amunt", "pausa atura"]]);
 });
 
 test("la notificació: el títol és l'etiqueta, i la barra té un tros per bloc i per descans", () => {
@@ -148,7 +154,8 @@ test("la notificació: el títol és l'etiqueta, i la barra té un tros per bloc
   expect(F.guio(F.repeteix({}, [s], T0 + MIN), T0 + MIN)[0].barra.trossos).toEqual(T);
   expect(fases([s], T0 + 10 * MIN)).toEqual([["física", "tomàquet | bloc 1 de 2", 10, true], ["física", "tomàquet | bloc 1 de 2 | temps de més", 25, false]]);
   expect(fases([s, acc("pause", T0 + 10 * MIN, { clau })], T0 + 12 * MIN)).toEqual([["física", "en pausa | queden 15:00 | bloc 1 de 2", 10, false]]);
-  expect(fases([s, acc("break", T0 + 27 * MIN, { clau })], T0 + 28 * MIN)).toEqual([["descans", "després, bloc 2 de 2 | física", 26, true], ["física", "tomàquet | bloc 2 de 2", 30, true], ["física", "tomàquet | bloc 2 de 2 | temps de més", 55, false]]);
+  expect(fases([s, acc("break", T0 + 27 * MIN, { clau })], T0 + 28 * MIN)).toEqual([["descans", "després, bloc 2 de 2 | física", 26, true], ["descans", "després, bloc 2 de 2 | temps de més | física", 30, false]]);
+  expect(fases([s, acc("break", T0 + 27 * MIN, { clau }), acc("block", T0 + 40 * MIN, { clau })], T0 + 40 * MIN)).toEqual([["física", "tomàquet | bloc 2 de 2", 30, true], ["física", "tomàquet | bloc 2 de 2 | temps de més", 55, false]]);
   const n = acc("start", T0, { food: "natxos" });
   expect(fases([n], T0 + MIN)).toEqual([["natxos", "escalfant", null, undefined]]);
   expect(fases([n, acc("pause", T0 + 3 * MIN, { clau: "u" + n.uid })], T0 + 4 * MIN)).toEqual([["natxos", "en pausa | 3:00", null, undefined]]);

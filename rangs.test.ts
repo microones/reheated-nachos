@@ -1,4 +1,4 @@
-// bun test: els rangs del calendari triats a mà.
+// bun test: el que es desa a la configuració: els rangs del calendari triats a mà i l'aspecte.
 import { expect, test } from "bun:test";
 process.env.DB_PATH = ":memory:";
 process.env.PORT = "0";
@@ -37,4 +37,15 @@ test("rangs del calendari", async () => {
   await anna.config({ shareStats: false });
   expect(await perfil()).toBeNull();
   expect((await anna.config({ heatRanges: null })).dades.heatRanges).toBeNull();
+});
+
+test("l'aspecte: un color per a cada mode, i el mode, són del compte", async () => {
+  const carla = await compte("carla");
+  expect((await carla.config()).dades).toMatchObject({ theme: "#f0302a", themeDark: null, appearance: null });
+  for (const dolent of [{ themeDark: "blau" }, { themeDark: "#FFF" }, { themeDark: null }, { appearance: "auto" }, { appearance: null }, { appearance: 1 }]) expect((await carla.config(dolent)).status).toBe(400);
+  expect((await carla.config({ theme: "#12306b", themeDark: "#7fb3ff" })).dades).toMatchObject({ theme: "#12306b", themeDark: "#7fb3ff", appearance: null });
+  expect((await carla.config({ appearance: "fosc" })).dades).toMatchObject({ theme: "#12306b", themeDark: "#7fb3ff", appearance: "fosc" });
+  await carla.config({ name: "Carla" });   // desar una altra cosa no els toca
+  expect((await carla.config()).dades).toMatchObject({ themeDark: "#7fb3ff", appearance: "fosc" });
+  expect((await carla.config({ themeDark: "", appearance: "sistema" })).dades).toMatchObject({ themeDark: "", appearance: "sistema" });
 });

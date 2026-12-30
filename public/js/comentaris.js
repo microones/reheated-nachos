@@ -81,106 +81,105 @@ function encaixaExtracte(e) {
 }
 // en sortir a la pantalla i cada cop que en canvia l'amplada (girar el mòbil)
 const midaExtractes = new ResizeObserver((canvis) => { for (const c of canvis) encaixaExtracte(c.target); });
+function posaExtracte(e, linia) {
+	extractes.set(e, linia);
+	midaExtractes.observe(e);
+	encaixaExtracte(e);
+	return e;
+}
 function tdExtracte(t) {
 	const linia = primeraLinia(t.comment);
 	if (!linia || !linia.text) return [];
-	const e = td("extracte", linia.text);
-	extractes.set(e, linia);
-	midaExtractes.observe(e);
+	const e = posaExtracte(td("extracte", linia.text), linia);
+	// (als recents, clicar la fila l'obre)
+	e.onclick = () => { if (e.closest("#darrer-plat")) editaComentari(t); };
 	return [e];
 }
 
-// comentari d'un plat. Si encara no en té, s'obre directament el quadre per escriure'l (amb el text
-// ja formatat a sota); si ja en té, es mostra formatat per llegir-lo, amb un llapis per editar-lo.
-// enDesar(nou) es crida quan s'ha desat; enTancar() en tancar-lo sense desar
-function editorComentari(t, enDesar, enTancar) {
-	const caixa = el("div", { className: "editor-comentari" });
-	caixa.dataset.id = clauPlat(t);
-	let text = null;   // el quadre d'escriure, només mentre s'edita
-	caixa.canvis = () => !!text && text.value !== (t.comment || "");
-	caixa.desa = async () => {
-		if (!text) return;
-		error();
-		try {
-			const nou = await canvia(t, "comment", { comment: text.value });
-			t.comment = nou.comment;
-			enDesar(nou);
-		} catch (err) { error(err.message); }
-	};
-
-	function llegeix() {
-		text = null;
-		const llapis = icona(LLAPIS, "edita el comentari", edita);
-		caixa.enfoca = () => llapis.focus();
-		caixa.replaceChildren(el("div", { className: "lectura-comentari" },
-			el("div", { className: "markdown", innerHTML: markdown(t.comment) }), llapis));
-	}
-
-	function edita() {
-		text = el("textarea", { value: t.comment || "", maxLength: 20000, placeholder: "comentari de la sessió (markdown: **negreta**, *cursiva*, # títol, - llista, [enllaç](https://...), `codi`)" });
-		const vista = el("div", { className: "markdown" });
-		const pinta = () => { vista.innerHTML = markdown(text.value); vista.hidden = !text.value.trim(); };
-		text.oninput = pinta;
-		text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) caixa.desa(); };
-		caixa.enfoca = () => text.focus();
-		// si ja tenia comentari, cancel·lar torna a la lectura; si no, tanca el quadre
-		const surt = t.comment ? icona(NO, "cancel·la", llegeix) : icona(NO, "tanca sense desar", enTancar);
-		caixa.replaceChildren(text, vista, el("p", { className: "botons-comentari" }, icona(SI, "desa", caixa.desa), surt));
-		pinta();
-		setTimeout(() => text.focus());
-	}
-
-	if (t.comment && t.comment.trim()) llegeix(); else edita();
-	return caixa;
+// ---- escriure'l: sempre en un pop-up, amb el text ja formatat a sota ----
+// enDesar() es crida quan s'ha desat (t.comment ja és el nou)
+let comentat = null;
+function obreComentari(t, enDesar) {
+	const d = $("comentari"), text = $("text-comentari");
+	comentat = { t, enDesar };
+	$("titol-comentari").textContent = t.label || nomPlat(menjarDe(t.food));
+	$("error-comentari").textContent = "";
+	text.value = t.comment || "";
+	pintaVistaComentari();
+	if (!d.open) d.showModal();
+	text.focus();
+	text.setSelectionRange(text.value.length, text.value.length);
 }
+function pintaVistaComentari() {
+	const v = $("vista-comentari"), text = $("text-comentari").value;
+	v.innerHTML = markdown(text);
+	v.hidden = !text.trim();
+}
+const comentariCanviat = () => !!comentat && $("text-comentari").value !== (comentat.t.comment || "");
+$("text-comentari").oninput = pintaVistaComentari;
+$("text-comentari").onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("form-comentari").requestSubmit(); } };
+$("form-comentari").onsubmit = async (e) => {
+	e.preventDefault();
+	const { t, enDesar } = comentat, comment = $("text-comentari").value.trimEnd(), b = $("form-comentari").querySelector(":scope > button");
+	if (b.disabled) return;
+	b.disabled = true;
+	try {
+		await canvia(t, "comment", { comment });
+		t.comment = comment;
+		$("comentari").close();
+		enDesar();
+	} catch (err) { $("error-comentari").textContent = err.message; }
+	finally { b.disabled = false; }
+};
+// tocar fora o Esc el tanquen, però no si hi ha res a mig escriure (la creu, sempre)
+$("comentari").onclick = (e) => { if (e.target === $("comentari")) { if (comentariCanviat()) $("text-comentari").focus(); else $("comentari").close(); } };
+$("comentari").oncancel = (e) => { if (comentariCanviat()) e.preventDefault(); };
 
-// fila sota un plat acabat, amb l'editor de comentari
+// ---- llegir-lo: formatat, en una fila sota el plat. Clicant-lo (o el llapis), s'edita ----
+function lecturaComentari(t, edita) {
+	const text = el("div", { className: "markdown", innerHTML: markdown(t.comment) });
+	text.onclick = (e) => { if (!e.target.closest("a") && getSelection().isCollapsed) edita(); };
+	return el("div", { className: "lectura-comentari" }, text, icona(LLAPIS, "edita el comentari", edita));
+}
 function filaComentari(t) {
-	const tr = el("tr", { className: "fila-comentari" });
+	const tr = el("tr", { className: "fila-comentari" }, el("td", { colSpan: 5 }, lecturaComentari(t, () => editaComentari(t))));
 	tr.dataset.id = clauPlat(t);
-	const editor = editorComentari(t, () => {
-		// actualitza la icona de la fila de dalt (si no s'està editant)
-		const dalt = tr.previousElementSibling;
-		if (dalt && dalt.classList.contains("plat")) refrescaPlat(t);
-		tr.remove();
-	}, () => tr.remove());
-	tr.canvis = editor.canvis;
-	tr.enfoca = editor.enfoca;
-	tr.append(el("td", { colSpan: 5 }, editor));
 	return tr;
 }
-
-// comentari del plat que s'està escalfant, des de la pantalla d'inici
-const editorActiu = () => $("comentari-actiu").firstChild;
-function tancaComentariActiu() { $("comentari-actiu").replaceChildren(); }
-$("boto-comentari").onclick = () => {
-	if (!enMarxa) return;
-	const obert = editorActiu();
-	if (obert) { if (obert.canvis()) obert.enfoca(); else tancaComentariActiu(); return; }
-	$("comentari-actiu").append(editorComentari({ ...enMarxa }, (nou) => {
-		if (enMarxa && enMarxa.id === nou.id) enMarxa.comment = nou.comment;
-		tancaComentariActiu();
-		mostraComentariActiu();
-	}, tancaComentariActiu));
-};
-function mostraComentariActiu() {
-	$("boto-comentari").disabled = !enMarxa || /^b/.test(enMarxa.id);   // (un bloc començat sense connexió)
-	$("boto-comentari").innerHTML = enMarxa && enMarxa.comment ? COMENTARI_PLE : COMENTARI;
-	$("boto-comentari").title = $("boto-comentari").ariaLabel = enMarxa && enMarxa.comment ? "comentari" : "afegeix un comentari";
-	// si ja no hi ha aquest plat al microones, el quadre es tanca
-	const obert = editorActiu();
-	// (aturat des d'un altre dispositiu amb un comentari a mig escriure: es desa)
-	if (obert && (!enMarxa || obert.dataset.id !== String(enMarxa.id))) { if (obert.canvis()) obert.desa(); tancaComentariActiu(); }
+function editaComentari(t) {
+	obreComentari(t, () => {
+		refrescaPlat(t);
+		for (const tr of document.querySelectorAll(`tr.fila-comentari[data-id="${clauPlat(t)}"]`)) { if (t.comment) tr.replaceWith(filaComentari(t)); else tr.remove(); }
+	});
 }
-
-// la icona de comentari obre o tanca el quadre (si hi ha canvis sense desar, no el tanca)
+// la icona de comentari: si en té, l'obre o el tanca; si no, el pop-up per escriure'l
 function commutaComentari(fila, t) {
 	const obert = fila.nextElementSibling;
-	if (obert && obert.classList.contains("fila-comentari") && obert.dataset.id === clauPlat(t)) {
-		if (obert.canvis()) obert.enfoca(); else obert.remove();
-		return;
-	}
-	fila.after(filaComentari(t));
+	if (obert && obert.classList.contains("fila-comentari")) return obert.remove();
+	if (t.comment && t.comment.trim()) fila.after(filaComentari(t)); else editaComentari(t);
+}
+
+// ---- el del plat que s'està escalfant: la primera línia, sota l'etiqueta. El d'un pomodoro és de tota la sessió ----
+$("comentari-actiu").onclick = $("boto-comentari").onclick = () => {
+	const p = enMarxa || pomodoro;
+	if (!p) return;
+	const clau = clauPlatActual(), { label, food, comment } = p;
+	const t = pomodoro ? { id: pomodoro.clau || pomodoro.sessioId, sessio: 1 } : { id: enMarxa.id };
+	obreComentari(Object.assign(t, { label, food, comment }), () => {
+		if (clauPlatActual() === clau) for (const x of [enMarxa, pomodoro]) if (x) x.comment = t.comment;
+		mostraComentariActiu();
+		// (si mentrestant s'ha aturat, ja és a la llista)
+		if (clauPlatActual() !== clau) carrega(true).catch(() => {});
+	});
+};
+$("comentari-actiu").append(el("span"), el("span", { className: "llapis", innerHTML: LLAPIS }));
+function mostraComentariActiu() {
+	const p = enMarxa || pomodoro, linia = p && primeraLinia(p.comment), hiEs = !!linia && !!linia.text, b = $("boto-comentari");
+	b.disabled = !p;
+	b.innerHTML = p && p.comment ? COMENTARI_PLE : COMENTARI;
+	b.title = b.ariaLabel = p && p.comment ? "edita el comentari" : "afegeix un comentari";
+	$("comentari-actiu").hidden = !hiEs;
+	if (hiEs) posaExtracte($("comentari-actiu").firstChild, linia);
 }
 
 // ---- valoració (1 a 5 estrelles) ----

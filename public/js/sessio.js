@@ -55,39 +55,98 @@ function pintaSessio() {
 	for (const a of APARTATS) $("cap-a-" + a.ruta).hidden = esDemo() && !a.demo;
 }
 
-// ---- nom d'usuari: qui no en té, l'ha de triar en obrir l'app ----
+// ---- la benvinguda: un sol pop-up amb el que cal triar en obrir l'app ----
+// Un compte nou tria com vol l'app (el mode, la notificació i si el troben pel nom). Qui no té nom d'usuari (un compte d'abans, o
+// creat per un admin) l'ha de triar: llavors no es pot tancar. I qui segueix el mode del sistema, el primer cop que el dispositiu
+// és fosc, tria entre fosc i nit. Si coincideixen, surt tot junt.
 // els comptes d'abans d'aquest dia veien els correus dels amics: als nous no cal dir-los que ja no es veuen
 const SENSE_CORREUS = new Date("2027-01-01");
-function demanaUsuari() {
-	const cal = !!soc && !soc.username && !soc.mustChangePassword && !esDemo(), d = $("tria-usuari");
-	if (cal) $("gat-correus").hidden = new Date(soc.createdAt) >= SENSE_CORREUS;
-	if (cal && !d.open) d.showModal();
-	if (!cal && d.open) d.close();
+const calBenvinguda = () => {
+	const c = aspecteCompte;
+	if (!c || c.welcomed === undefined || !soc || soc.mustChangePassword || esDemo() || provisional || !connexio) return null;
+	const cal = { usuari: !c.username, nou: !c.welcomed, fosc: (c.appearance || "sistema") === "sistema" && !c.appearanceDark && esFosc() };
+	return cal.usuari || cal.nou || cal.fosc ? cal : null;
+};
+let benvingudaAra = null;   // el que s'hi demana, mentre és obert
+function benvinguda() {
+	const cal = calBenvinguda(), d = $("benvinguda"), obert = document.querySelector("dialog[open]");
+	if (d.open || !cal || document.visibilityState !== "visible") return;
+	if (obert) { obert.addEventListener("close", () => setTimeout(benvinguda), { once: true }); return; }
+	benvingudaAra = cal;
+	$("error-benvinguda").textContent = "";
+	$("form-benvinguda").reset();
+	$("text-benvinguda").textContent = cal.usuari
+		? "Per seguretat, cal que triïs un nom d'usuari pel teu perfil. Els teus amics podran afegir-te amb aquest nom i serà visible en el teu perfil."
+		: cal.nou ? "abans de començar, tria com vols l'app. ho podràs canviar quan vulguis a la configuració."
+		: "el dispositiu és en mode fosc. com vols l'app: fosca, o en mode nit, d'un gris més clar? ho podràs canviar a la configuració.";
+	$("gat-correus").hidden = !cal.usuari || new Date(soc.createdAt) >= SENSE_CORREUS;
+	$("usuari-benvinguda").hidden = $("surt-usuari").hidden = !cal.usuari;
+	$("form-benvinguda").usuari.required = cal.usuari;
+	$("mode-benvinguda").hidden = $("trobar-benvinguda").hidden = !cal.nou;
+	// (a l'app d'Android, el permís ja es demana en començar el primer plat)
+	$("notifica-benvinguda").hidden = !cal.nou || !!APP || !potNotificar();
+	$("notifica").checked = notificacionsActives();
+	$("trobar").checked = aspecteCompte.findable !== false;
+	d.querySelector(".tanca-popup").hidden = cal.usuari;
+	$("desa-benvinguda").textContent = cal.nou ? "comença" : "desa";
+	pintaBenvinguda();
+	d.showModal();
+	(cal.usuari ? $("form-benvinguda").usuari : $("desa-benvinguda")).focus({ preventScroll: true });
+	d.scrollTop = 0;
+}
+// (quin dels dos foscos només es pregunta si se segueix el sistema)
+function pintaBenvinguda() { $("fosca-benvinguda").hidden = !(benvingudaAra.nou || benvingudaAra.fosc) || !!localStorage.getItem("aparenca"); }
+// el que es tria es veu de seguida, i es desa en acabar
+for (const b of document.querySelectorAll("#benvinguda :is([data-aparenca], [data-fosca])")) b.onclick = () => {
+	posaAparenca(b.dataset.aparenca || "sistema", b.dataset.fosca);
+	pintaBenvinguda();
+};
+$("notifica").onchange = async () => {
+	const falla = await canviaNotificacions($("notifica").checked);
+	$("notifica").checked = notificacionsActives();
+	$("error-benvinguda").textContent = falla;
+};
+async function desaBenvinguda() {
+	const cal = benvingudaAra, f = $("form-benvinguda");
+	const c = await api("api/account/settings", {
+		...(cal.usuari ? { username: f.usuari.value } : {}),
+		...(cal.nou ? { welcomed: true, findable: $("trobar").checked } : {}),
+		...(cal.nou || cal.fosc ? { appearance: localStorage.getItem("aparenca") || "sistema" } : {}),
+		...(!$("fosca-benvinguda").hidden ? { appearanceDark: quinFosc() } : {}) });
+	aspecteCompte = c;
+	soc.username = c.username;
+	await ForaLinia.desa("api/account/settings", { de: soc.id, dades: c });
+	if (apartat === "configuracio") posaDesat(c);
+	return c;
 }
 // (la @ ja hi és: si també s'escriu o s'enganxa, es treu)
 for (const i of document.querySelectorAll(".amb-arrova input")) i.addEventListener("input", () => { if (i.value.includes("@")) i.value = i.value.replace(/^\s*@+/, ""); });
-// (Esc no el tanca; si el navegador el tanca igualment, torna a sortir)
-$("tria-usuari").oncancel = (e) => e.preventDefault();
-$("tria-usuari").onclose = () => { if (connexio) demanaUsuari(); };
-$("form-usuari").onsubmit = async (e) => {
+// (sense nom d'usuari, Esc no el tanca; si el navegador el tanca igualment, torna a sortir)
+$("benvinguda").oncancel = (e) => { if (benvingudaAra && benvingudaAra.usuari) e.preventDefault(); };
+// tancar-lo sense prémer el botó és quedar-se amb el que hi ha triat
+let benvingudaDesada = false;
+$("benvinguda").onclose = async () => {
+	if (benvingudaDesada || !soc) { benvingudaDesada = false; return; }
+	if (benvingudaAra.usuari) return benvinguda();
+	try { await desaBenvinguda(); } catch (err) { diuError(err); }
+};
+$("form-benvinguda").onsubmit = async (e) => {
 	e.preventDefault();
-	const f = e.target, b = f.querySelector("button");
-	$("error-usuari").textContent = "";
+	const b = $("desa-benvinguda"), eraUsuari = benvingudaAra.usuari;
+	$("error-benvinguda").textContent = "";
 	b.disabled = true;
 	try {
-		const c = await api("api/account/settings", { username: f.usuari.value });
-		soc.username = c.username;
-		f.reset();
-		demanaUsuari();
-		if (apartat === "configuracio") await carregaConfiguracio();
-		avis("ja tens nom d'usuari: @" + c.username);
-	} catch (err) { $("error-usuari").textContent = err.message; }
+		const c = await desaBenvinguda();
+		benvingudaDesada = true;
+		$("benvinguda").close();
+		if (eraUsuari) avis("ja tens nom d'usuari: @" + c.username);
+	} catch (err) { $("error-benvinguda").textContent = err.message; }
 	finally { b.disabled = false; }
 };
 $("surt-usuari").onclick = async () => {
-	$("error-usuari").textContent = "";
+	$("error-benvinguda").textContent = "";
 	await $("sortir").onclick();
-	$("error-usuari").textContent = $("error").textContent;
+	$("error-benvinguda").textContent = $("error").textContent;
 };
 
 async function inicia() {
@@ -113,7 +172,6 @@ async function iniciaSessio() {
 			return;
 		}
 		contrasenyaLogin = null;   // ja no cal: no la guardem més del necessari
-		if (connexio) demanaUsuari();
 		// (el servidor ja no serveix /app/admin a qui no és admin; per si de cas)
 		if (apartat === "admin" && !s.user.isAdmin) { apartat = ""; history.replaceState(null, "", "./"); }
 		const pintada = provisional;
@@ -123,8 +181,8 @@ async function iniciaSessio() {
 		await carrega(true);
 		if (!pintada) vesAlsPlats();
 		// el tema desat al compte (el demo, que és de tothom, sempre té el de sempre)
-		if (esDemo()) { if (temaActual.tema !== VERMELL || temaActual.mantenir) aplicaTema(VERMELL, false); }
-		else if (apartat !== "configuracio") api("api/account/settings").then((c) => { recordaRangs(c.heatRanges); recordaGrafiques(c.hiddenCharts); recordaTema(c.theme, c.keepIcon); if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon); }).catch(() => {});
+		if (esDemo()) { if (temaActual.tema !== VERMELL || temaActual.mantenir || temaActual.temaFosc) aplicaTema(VERMELL, false); }
+		else if (apartat !== "configuracio") api("api/account/settings").then((c) => { recordaRangs(c.heatRanges); recordaGrafiques(c.hiddenCharts); posaAspecte(c); }).catch(() => {});
 		if (apartat === "configuracio") altres.push(carregaConfiguracio().catch(diuError));
 		if (apartat === "admin") altres.push(carregaAdmin().catch(diuError));
 		await Promise.all(altres);
@@ -135,12 +193,23 @@ async function iniciaSessio() {
 		soc = enMarxa = pomodoro = amics = null;
 		pintaDibuixets();
 		pintaNoMolestar();
-		demanaUsuari();
+		aspecteCompte = null;
+		if ($("benvinguda").open) $("benvinguda").close();
 		$("qui").hidden = true;
 		$("avis-demo").hidden = true;
 		mostraVista(tokenContrasenya ? "nova-contrasenya" : "login");
+		if (invitacio && !tokenContrasenya) modeLogin("registre");
+		pintaEntrada();
 		atura();
 	}
+}
+
+// a l'entrada, què hi ha obert ara: la demo i qui es pot registrar (es canvia al panell d'admin)
+async function pintaEntrada() {
+	const s = await api("api/estat").catch(() => null);
+	if (!s) return;
+	$("entrada-demo").hidden = !s.demo;
+	$("entrada-registre").hidden = s.registre === "tancat" || (s.registre === "invitacio" && !invitacio);
 }
 
 // ---- registre i contrasenya oblidada ----
@@ -161,7 +230,7 @@ for (const b of document.querySelectorAll("[data-ves]")) b.onclick = () => { err
 // els que envien correu: el que hi hagi al camp parany va en una capçalera (el servidor bloqueja la IP)
 async function apiParany(path, body, parany) {
 	const res = await fetch(path, { method: "POST", credentials: "same-origin",
-		headers: { "content-type": "application/json", ...(parany ? { "x-web": parany } : {}) }, body: JSON.stringify(body) });
+		headers: { "content-type": "application/json", ...(parany ? { "x-web": parany } : {}), ...(invitacio ? { "x-invitacio": invitacio } : {}) }, body: JSON.stringify(body) });
 	const data = await res.json().catch(() => null);
 	if (!res.ok) throw new Error((data && (missatges[data.code] || data.error || data.message)) || "Hi ha hagut un error (" + res.status + ")");
 	return data;
@@ -173,7 +242,8 @@ $("form-registre").onsubmit = async (e) => {
 	error();
 	if (f.password.value !== f.repeteix.value) return error("Les dues contrasenyes no coincideixen.");
 	try {
-		await apiParany("api/auth/sign-up/email", { name: f.nom.value.trim(), email: f.email.value.trim(), password: f.password.value, callbackURL: aqui() }, f.web.value);
+		await apiParany("api/auth/sign-up/email", { name: f.nom.value.trim(), username: f.usuari.value.trim(), email: f.email.value.trim(), password: f.password.value, callbackURL: aqui() }, f.web.value);
+		invitacio = null;
 		// la mateixa resposta tant si el correu ja té compte com si no
 		f.reset();
 		modeLogin("entra");
@@ -194,7 +264,9 @@ $("form-recupera").onsubmit = async (e) => {
 // en tornar dels enllaços del correu: ?token=... (contrasenya nova) o ?error=... (enllaç caducat)
 const tornada = new URLSearchParams(location.search);
 let tokenContrasenya = tornada.get("token");
-if (tornada.has("token") || tornada.has("error") || tornada.has("correu")) {
+// un enllaç d'invitació per crear un compte (?invitacio=...)
+let invitacio = tornada.get("invitacio");
+if (tornada.has("invitacio") || tornada.has("token") || tornada.has("error") || tornada.has("correu")) {
 	history.replaceState(null, "", location.pathname + location.hash);
 	if (tornada.get("error")) setTimeout(() => error(missatges.INVALID_TOKEN));
 	else if (tornada.get("correu") === "canviat") setTimeout(() => avis("Correu canviat."));
@@ -250,5 +322,7 @@ $("sortir").onclick = async () => {
 	recordaTema(VERMELL, false);
 	recordaRangs(null);
 	aplicaTema(VERMELL, false);
+	aspecteCompte = null;
+	posaAparenca("sistema", "fosc");
 	await inicia();
 };

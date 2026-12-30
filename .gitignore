@@ -2,3 +2,7 @@ node_modules/
 .env
 *.db
 *.db-*
+copies/
+.DS_Store
+# les fotos originals dels dibuixos porten la ubicació: les reduïdes són a logos/
+public/nevera-*.jpg

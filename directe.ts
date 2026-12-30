@@ -51,6 +51,11 @@ export function canvia(userId: string, que: Que) {
     for (const canal of [...(canals.get(userId) ?? [])]) envia(userId, canal, que, versio(userId, que));
   }, GROUP_MS[que]);
 }
+// something that everybody sees the same (the seasons)
+export function canviaTothom(que: Que) { for (const userId of [...canals.keys()]) canvia(userId, que); }
+// how many people have it open now, and in how many pages
+export const quiHiHa = () => ({ persones: canals.size, pagines: [...canals.values()].reduce((n, c) => n + c.size, 0) });
+export function tancaTots() { for (const userId of [...canals.keys()]) tancaCanals(userId); }
 export function tancaCanals(userId: string) { for (const canal of [...(canals.get(userId) ?? [])]) tanca(userId, canal); }
 
 setInterval(() => {
@@ -67,17 +72,21 @@ export async function eventsApi(req: Request): Promise<Response> {
   // (the demo is shared by every visitor: each one would make all the others ask again)
   if (u.mustChangePassword || u.email === DEMO_EMAIL) return Response.json({ error: "No disponible" }, { status: 403 });
   if (quantsCanals(u.id) >= MAX_PER_USER) return Response.json({ error: "Massa pàgines obertes" }, { status: 429 });
+  return flux(req, u.id);
+}
+// the open connection of somebody (already checked): a page, or a program with a key (api.ts)
+export function flux(req: Request, userId: string): Response {
   let canal: Canal;
   const stream = new ReadableStream<Uint8Array>({
     start(c) {
       canal = { c, since: Date.now() };
-      if (!canals.has(u.id)) canals.set(u.id, new Set());
-      canals.get(u.id)!.add(canal);
-      envia(u.id, canal, "hola", JSON.stringify({ plats: versio(u.id, "plats"), amics: versio(u.id, "amics"), compte: versio(u.id, "compte"), web: WEB }));
+      if (!canals.has(userId)) canals.set(userId, new Set());
+      canals.get(userId)!.add(canal);
+      envia(userId, canal, "hola", JSON.stringify({ plats: versio(userId, "plats"), amics: versio(userId, "amics"), compte: versio(userId, "compte"), web: WEB }));
     },
-    cancel() { treu(u.id, canal); },
+    cancel() { treu(userId, canal); },
   });
-  req.signal.addEventListener("abort", () => treu(u.id, canal));
+  req.signal.addEventListener("abort", () => treu(userId, canal));
   // (X-Accel-Buffering: nginx has to send each event at once; nothing to change in its configuration)
   return new Response(stream, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });
 }

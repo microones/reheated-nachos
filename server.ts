@@ -1,46 +1,30 @@
-import { auth, db, BASE, PORT, DEMO_EMAIL, createUserWithTempPassword, resetPassword } from "./auth";
-import { banIpByHand, check, clearMailConfig, ipOf, isBanned, logoFile, mailConfig, markSeen, modelMessage, overview, render, sendTest, setMailConfig, unbanIp, type Action } from "./correu";
-import { avatarApi, avatarImage, avisaAmics, friendsApi, settingsApi } from "./social";
+import { adminApi } from "./admin";
+import { actiu, avisPer, gastaInvitacio, invitacioVal, registre } from "./ajustos";
+import { cleanUsername, isReserved, reserveUsername, USERNAME, usernameTaken, auth, db, BASE, PORT, DEMO_EMAIL } from "./auth";
+import { check, ipOf, isBanned, markSeen, type Action } from "./correu";
+import { avatarApi, avatarImage, avisaAmics, BAD_USERNAME, friendsApi, settingsApi, USERNAME_TAKEN } from "./social";
 import { canvia, eventsApi, tancaCanals, versio } from "./directe";
-import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, reopen, startSeries, stepsOf, takeBreak, tidySessions, unwrapSession } from "./pomodoro";
+import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, nextBlock, planOf, readPlan, relabelSeries, reopen, startSeries, stepsOf, takeBreak, tidySessions, unwrapSession } from "./pomodoro";
 
 import { sincronitza, type Resposta } from "./sincro";
 import { codi, pagina } from "./web";
-import { deTemporada, disponible, FOODS, temporada } from "./menjars";
+import { deTemporada, FOODS, temporada } from "./menjars";
+import { mesura } from "./registre";
+import { enEditar, escurca, solapat, type Solapat } from "./solapats";
+import { desaNevera, neveraDe } from "./nevera";
+import { potEscalfar, rebostDe } from "./rebost";
+import { apiV1, clausApi } from "./api";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
 
 // sections of the app, each at /app/<name>: same page, the browser shows the matching view.
 // To add one: put its name here, and a <section id="vista-<name>"> in index.html plus an entry in APARTATS in public/js/pagines.js
-const SECTIONS = ["estadistiques", "amics", "configuracio", "canvia-contrasenya", "admin"];
+const SECTIONS = ["estadistiques", "rebost", "amics", "configuracio", "canvia-contrasenya", "admin"];
 // sections the demo account doesn't have (it is shared by every visitor)
 const NOT_FOR_DEMO = ["amics", "configuracio", "canvia-contrasenya"];
 // (importId and its unique index stay: they belong to the timers imported earlier from focus-backup files)
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS timer_user_import ON timer (userId, importId) WHERE importId IS NOT NULL");
-
-// ---- dishes "unlocked" by each user: the ones they have ever heated (a finished timer of that dish) ----
-// In the selector of the main page they show in colour; the others, in black and white. Kept in a
-// table of their own, filled by the database itself whenever a timer is saved (whatever saves it:
-// stop, a pomodoro block, an import), so nobody has to look through the timers. Deleting the timers
-// doesn't lock the dish again. When it was created, it was filled with what everybody had heated.
-db.exec(`
-  CREATE TABLE IF NOT EXISTS unlocked_food (
-    userId     TEXT    NOT NULL REFERENCES user(id) ON DELETE CASCADE,
-    food       TEXT    NOT NULL,
-    unlockedAt INTEGER NOT NULL,
-    PRIMARY KEY (userId, food)
-  );
-  CREATE TRIGGER IF NOT EXISTS unlock_on_insert AFTER INSERT ON timer WHEN NEW.endedAt IS NOT NULL
-  BEGIN INSERT OR IGNORE INTO unlocked_food (userId, food, unlockedAt) VALUES (NEW.userId, NEW.food, NEW.endedAt); END;
-  CREATE TRIGGER IF NOT EXISTS unlock_on_end AFTER UPDATE OF endedAt ON timer WHEN NEW.endedAt IS NOT NULL
-  BEGIN INSERT OR IGNORE INTO unlocked_food (userId, food, unlockedAt) VALUES (NEW.userId, NEW.food, NEW.endedAt); END;
-`);
-if (!db.query<{ one: number }, []>("SELECT 1 AS one FROM unlocked_food LIMIT 1").get()) {
-  db.exec(`INSERT OR IGNORE INTO unlocked_food (userId, food, unlockedAt)
-           SELECT userId, food, MIN(endedAt) FROM timer WHERE endedAt IS NOT NULL GROUP BY userId, food`);
-}
-const unlockedOf = db.query<{ food: string }, [string]>("SELECT food FROM unlocked_food WHERE userId = ?");
 
 type Timer = { id: number; label: string; startedAt: number; endedAt: number | null };
 // finished timers in the list also carry their private Markdown comment and their rating (1-5)
@@ -79,7 +63,7 @@ const ITEMS = `(
 type Item = Finished & { sessio: 0 | 1; ms: number; blocks?: number; fil?: ReturnType<typeof stepsOf> };
 // a session carries its blocks and breaks (fil), to unfold it in the list, and how many blocks it was planned with
 const planned = db.query<{ blocks: number }, [number]>("SELECT blocks FROM sessio WHERE id = ?");
-const withSteps = (i: Item): Item => (i.sessio ? { ...i, blocks: planned.get(i.id)?.blocks, fil: stepsOf(i.id) } : i);
+export const withSteps = (i: Item): Item => (i.sessio ? { ...i, blocks: planned.get(i.id)?.blocks, fil: stepsOf(i.id) } : i);
 
 type TimerFilter = { where: string[]; args: (string | number)[]; order: string };
 // reads ?sort, ?dir and the filters; returns an error message if anything is not valid
@@ -219,114 +203,6 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
   try { return ((await req.json()) ?? {}) as Record<string, unknown>; } catch { return {}; }
 }
 
-// ---- admin panel API: only for users with isAdmin ----
-// per user: finished dishes (a pomodoro session is one) and their time (total and last 7 days), last dish, whether they are heating one
-// now (paused doesn't count), friends, and when they last used the app. Never comments, ratings or labels
-type AdminUser = {
-  id: string; email: string; name: string; username: string | null; createdAt: string; isAdmin: number; mustChangePassword: number;
-  plats: number; totalMs: number; weekMs: number; lastAt: number | null; running: number; amics: number; lastSeen: string | null;
-  avatar: number | null;
-};
-const listUsers = db.query<AdminUser, [number]>(`
-  SELECT u.id, u.email, u.name, u.username, u.createdAt, u.isAdmin, u.mustChangePassword, u.emailVerified,
-         COUNT(DISTINCT COALESCE('s' || t.sessioId, t.id)) AS plats,
-         COALESCE(SUM(t.endedAt - t.startedAt), 0) AS totalMs,
-         COALESCE(SUM(CASE WHEN t.startedAt >= ?1 THEN t.endedAt - t.startedAt END), 0) AS weekMs,
-         MAX(t.startedAt) AS lastAt,
-         (SELECT COUNT(*) FROM timer r WHERE r.userId = u.id AND r.endedAt IS NULL AND r.pausedAt IS NULL) AS running,
-         (SELECT COUNT(*) FROM friendship f WHERE f.userA = u.id OR f.userB = u.id) AS amics,
-         (SELECT MAX(s.updatedAt) FROM session s WHERE s.userId = u.id) AS lastSeen,
-         (SELECT a.updatedAt FROM avatar a WHERE a.userId = u.id) AS avatar
-  FROM user u LEFT JOIN timer t ON t.userId = u.id AND t.endedAt IS NOT NULL
-  GROUP BY u.id ORDER BY u.createdAt`);
-const findUser = db.query<{ id: string; email: string }, [string]>("SELECT id, email FROM user WHERE id = ?");
-const emailTaken = db.query<{ id: string }, [string, string]>("SELECT id FROM user WHERE lower(email) = ? AND id <> ?");
-
-async function adminApi(req: Request, path: string): Promise<Response> {
-  const session = await auth.api.getSession({ headers: req.headers });
-  if (!session) return json({ error: "No has iniciat sessió" }, 401);
-  const me = session.user as typeof session.user & { isAdmin?: boolean; mustChangePassword?: boolean };
-  if (!me.isAdmin) return json({ error: "No tens permís" }, 403);
-  if (me.mustChangePassword) return json({ error: "Abans has de canviar la contrasenya" }, 403);
-
-  // how the app is doing: visits, new accounts, emails, banned IPs (correu.ts)
-  if (req.method === "GET" && path === "/api/admin/overview") return json(overview());
-  if (req.method === "POST" && path === "/api/admin/ban") {
-    const { ip, hours } = await readBody(req);
-    try { banIpByHand(typeof ip === "string" ? ip : "", Number(hours)); return json({ ok: true }); }
-    catch (e) { return json({ error: (e as Error).message }, 400); }
-  }
-  // the sender of the emails: which address (never its password), set it, remove it, send the model to oneself
-  if (req.method === "GET" && path === "/api/admin/mail") return json(mailConfig());
-  if (req.method === "POST" && path === "/api/admin/mail") {
-    const { user, pass } = await readBody(req);
-    try { await setMailConfig(typeof user === "string" ? user : "", typeof pass === "string" ? pass : ""); return json(mailConfig()); }
-    catch (e) { return json({ error: (e as Error).message }, 400); }
-  }
-  if (req.method === "POST" && path === "/api/admin/mail/remove") { clearMailConfig(); return json(mailConfig()); }
-  const appUrl = (process.env.BETTER_AUTH_URL ?? `http://localhost:${PORT}`) + BASE + "/";
-  if (req.method === "POST" && path === "/api/admin/mail/test") {
-    try { await sendTest(me.email, me.name, appUrl); return json({ ok: true, to: me.email }); }
-    catch (e) { return json({ error: (e as Error).message }, 400); }
-  }
-  // the model as a page (the logo from the next route instead of the attachment)
-  if (req.method === "GET" && path === "/api/admin/mail/preview") {
-    const html = render(modelMessage(me.name, appUrl)).html.replace("cid:logo", `${BASE}/api/admin/mail/logo`);
-    return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
-  }
-  if (req.method === "GET" && path === "/api/admin/mail/logo") return new Response(logoFile(), { headers: { "content-type": "image/png" } });
-  if (req.method === "POST" && path === "/api/admin/unban") {
-    const { ip } = await readBody(req);
-    if (typeof ip !== "string" || ip.length > 100) return json({ error: "Falta la IP" }, 400);
-    unbanIp(ip);
-    return json({ ok: true });
-  }
-  if (req.method === "GET" && path === "/api/admin/users") { advanceEveryone(); return json(listUsers.all(Date.now() - 7 * 86_400_000)); }
-  if (req.method === "POST" && path === "/api/admin/users") {
-    const { email, name } = await readBody(req);
-    if (typeof email !== "string") return json({ error: "Falta el correu" }, 400);
-    try {
-      const { user, password } = await createUserWithTempPassword(email, typeof name === "string" ? name : "");
-      return json({ email: user.email, password }, 201);
-    } catch (e) {
-      return json({ error: (e as Error).message }, 400);
-    }
-  }
-  // change somebody's name and email (also one's own; not the demo account's, nor a deleted one's)
-  const e = path.match(/^\/api\/admin\/users\/([\w-]+)\/edit$/);
-  if (req.method === "POST" && e) {
-    const id = e[1]!;
-    const target = findUser.get(id);
-    if (!target) return json({ error: "Aquest usuari no existeix" }, 404);
-    if (target.email === DEMO_EMAIL) return json({ error: "El compte demo està protegit" }, 403);
-    if (target.email.endsWith("@" + DELETED_EMAIL_DOMAIN)) return json({ error: "Aquest compte està eliminat" }, 400);
-    const body = await readBody(req);
-    const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    if (!name) return json({ error: "El nom no pot quedar buit" }, 400);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return json({ error: "El correu no és vàlid" }, 400);
-    if (email === DEMO_EMAIL || email.endsWith("@" + DELETED_EMAIL_DOMAIN)) return json({ error: "Aquest correu no es pot fer servir" }, 400);
-    if (emailTaken.get(email, id)) return json({ error: "Aquest correu ja és d'un altre usuari" }, 409);
-    const ctx = await auth.$context;
-    // (the friend requests sent to the old address follow it: a trigger in correu.ts)
-    await ctx.internalAdapter.updateUser(id, { name, email });
-    return json({ ok: true, name, email });
-  }
-  const m = path.match(/^\/api\/admin\/users\/([\w-]+)\/(reset|delete)$/);
-  if (req.method === "POST" && m) {
-    const [, id, action] = m as unknown as [string, string, string];
-    const target = findUser.get(id);
-    if (!target) return json({ error: "Aquest usuari no existeix" }, 404);
-    if (id === me.id) return json({ error: "No ho pots fer amb el teu propi compte" }, 400);
-    if (target.email === DEMO_EMAIL) return json({ error: "El compte demo està protegit" }, 403);
-    if (action === "reset" && target.email.endsWith("@" + DELETED_EMAIL_DOMAIN)) return json({ error: "Aquest compte està eliminat" }, 400);
-    if (action === "reset") return json({ password: await resetPassword(id) });
-    deleteAccount(id);
-    return json({ ok: true });
-  }
-  return json({ error: "No trobat" }, 404);
-}
-
 // change the password (needs the current one) and clear the "must change password" mark
 async function passwordApi(req: Request): Promise<Response> {
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
@@ -374,7 +250,7 @@ db.exec(`
     deletedAt INTEGER NOT NULL
   );
 `);
-export const DELETED_EMAIL_DOMAIN = "eliminat.invalid";
+const emailTaken = db.query<{ id: string }, [string, string]>("SELECT id FROM user WHERE lower(email) = ? AND id <> ?");
 export const deleteAccount = db.transaction((id: string) => {
   const emails = db.query<{ email: string }, [string]>(
     `SELECT lower(email) AS email FROM user WHERE id = ?1 UNION SELECT oldEmail FROM email_change WHERE userId = ?1 UNION SELECT newEmail FROM email_change WHERE userId = ?1`).all(id);
@@ -416,10 +292,12 @@ const recipesOf = db.query<Recipe, [string]>("SELECT id, food, label, blocks, mi
 async function recipesApi(req: Request, path: string): Promise<Response> {
   const session = await auth.api.getSession({ headers: req.headers });
   if (!session) return json({ error: "Cal iniciar sessió" }, 401);
-  const userId = session.user.id;
+  if (req.method === "POST" && session.user.email === DEMO_EMAIL) return json({ error: "Al compte demo no es poden desar plats preferits" }, 403);
+  return recipesFor(req, path, session.user.id);
+}
+async function recipesFor(req: Request, path: string, userId: string): Promise<Response> {
   if (req.method === "GET" && path === "/api/recipes") return json(recipesOf.all(userId));
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
-  if (session.user.email === DEMO_EMAIL) return json({ error: "Al compte demo no es poden desar plats preferits" }, 403);
   const del = path.match(/^\/api\/recipes\/(\d+)\/delete$/);
   if (del) {
     db.query("DELETE FROM recipe WHERE id = ? AND userId = ?").run(Number(del[1]), userId);
@@ -430,7 +308,7 @@ async function recipesApi(req: Request, path: string): Promise<Response> {
   // the same checks as starting the dish
   const body = await readBody(req);
   const { food } = body;
-  const no = foodError(food, body, Date.now());
+  const no = foodError(userId, food, body, Date.now());
   if (no) return json({ error: no }, 400);
   let blocks: number | null = null, minutes: number | null = null, breakMinutes: number | null = null;
   if (body.pomodoro !== undefined) {
@@ -481,11 +359,12 @@ const send = (r: Resposta) => json(r.data, r.status);
 
 // what is wrong with a dish that somebody wants to start (or keep as a favourite), if anything. The usual dishes have
 // their own way of counting: the pomodoro always comes with its blocks, the popcorn with its minutes, and the nachos
-// with nothing. The seasonal ones take any of the three, but only on their days (`today`: always the server's clock)
-function foodError(food: unknown, body: Record<string, unknown>, today: number): string | null {
+// with nothing. The seasonal ones take any of the three, but only on their days (`today`: always the server's clock) or, once
+// unlocked, whenever (rebost.ts)
+function foodError(userId: string, food: unknown, body: Record<string, unknown>, today: number): string | null {
   if (typeof food !== "string" || !FOODS.includes(food)) return "Aquest menjar no existeix";
   if (deTemporada(food)) {
-    if (!disponible(food, today)) return "Aquest plat ara no és de temporada";
+    if (!potEscalfar(userId, food, today)) return "Aquest plat ara no és de temporada";
     return body.pomodoro !== undefined && body.minutes !== undefined ? "Un plat no pot anar per blocs i amb temporitzador alhora" : null;
   }
   if (food !== POMODORO_FOOD && body.pomodoro !== undefined) return "Aquest menjar no va per blocs";
@@ -499,7 +378,7 @@ function foodError(food: unknown, body: Record<string, unknown>, today: number):
 function startPlat(userId: string, body: Record<string, unknown>, now: number, today = Date.now()): Resposta {
   if (q.running.get(userId) || planOf(userId)) return res({ error: "Ja hi ha un cronòmetre en marxa" }, 409);
   const { label, food = "natxos" } = body;
-  const no = foodError(food, body, today);
+  const no = foodError(userId, food, body, today);
   if (no || typeof food !== "string") return res({ error: no }, 400);
   if (body.minutes !== undefined) {
     const ms = readMinutes(body.minutes);
@@ -664,7 +543,75 @@ function itemApi(userId: string, path: string, body: Record<string, unknown>, no
   return null;
 }
 
+// ---- the hours changed by hand, and the dishes that overlap (solapats.ts) ----
+class Falla extends Error {}
+// an edit, as the page would send it: { ruta: "/api/timers/<id>/edit" | "/api/sessions/<id>/edit", cos }
+function edicio(userId: string, v: unknown, now: number): { clau: string; fes: () => void } {
+  const { ruta, cos } = (v && typeof v === "object" ? v : {}) as { ruta?: unknown; cos?: unknown };
+  const m = typeof ruta === "string" ? /^\/api\/(timers|sessions)\/(\d{1,15})\/edit$/.exec(ruta) : null;
+  if (!m || !cos || typeof cos !== "object") throw new Falla("L'edició no és vàlida");
+  return { clau: (m[1] === "sessions" ? "s" : "t") + m[2], fes: () => {
+    const r = itemApi(userId, ruta as string, cos as Record<string, unknown>, now);
+    if (!r || r.status >= 300) throw new Falla((r?.data as { error?: string })?.error ?? "No s'ha trobat el plat");
+  } };
+}
+// what it would overlap once edited, without saving anything
+function provaEdicio(userId: string, body: Record<string, unknown>, now = Date.now()): Solapat | null {
+  const torna = new Error();
+  let s: Solapat | null = null;
+  try {
+    db.transaction(() => {
+      const e = edicio(userId, body, now);
+      s = enEditar(userId, e.clau, now, e.fes);
+      throw torna;
+    })();
+  } catch (e) { if (e !== torna) throw e; }
+  return s;
+}
+// what was chosen, all or nothing: { edita?, passos: [{ clau, respecte } (shorten the first one) | { esborra } (delete it)] }
+const resol = (userId: string, body: Record<string, unknown>, now = Date.now()) => db.transaction(() => {
+  const { edita, passos = [] } = body;
+  if (!Array.isArray(passos) || passos.length > 100) throw new Falla("Petició no vàlida");
+  if (edita !== undefined) edicio(userId, edita, now).fes();
+  for (const p of passos as ({ clau?: unknown; respecte?: unknown; esborra?: unknown } | null)[]) {
+    if (p?.esborra !== undefined) {
+      const m = typeof p.esborra === "string" ? /^([ts])(\d{1,15})$/.exec(p.esborra) : null;
+      const r = m && itemApi(userId, `/api/${m[1] === "s" ? "sessions" : "timers"}/${m[2]}/delete`, {}, now);
+      if (!r || r.status >= 300) throw new Falla((r?.data as { error?: string })?.error ?? "No s'ha trobat el plat");
+    } else {
+      const no = escurca(userId, p?.clau, now, p?.respecte);
+      if (no) throw new Falla(no);
+    }
+  }
+})();
+
 export const OPERACIONS = { start: startPlat, stop: stopPlat, pause: pausePlat, label: labelPlat, item: itemApi };
+
+// what the public API (api.ts) uses from here
+const EINES = {
+  ...OPERACIONS,
+  running: (userId: string) => q.running.get(userId),
+  // the comment of the pomodoro going on (also during its breaks)
+  comment: (sessioId: number) => sq.commentOf.get(sessioId)?.comment ?? "",
+  timers: (userId: string) => q.all.all(userId),
+  rebost: rebostDe,
+  recipes: recipesFor,
+  // finished dishes, with the same filters and order as the list of the page; an error message if one isn't valid
+  dishes(userId: string, params: URLSearchParams, limit: number, offset: number): { items: Item[]; total: number; ms: number } | string {
+    const f = timerFilter(params);
+    if (typeof f === "string") return f;
+    const where = f.where.length ? "WHERE " + f.where.join(" AND ") : "", args = [userId, ...f.args];
+    const sum = db.query<{ n: number; ms: number | null }, (string | number)[]>(`SELECT COUNT(*) AS n, SUM(ms) AS ms FROM ${ITEMS} ${where}`).get(...args)!;
+    return { total: sum.n, ms: sum.ms ?? 0, items: db.query<Item, (string | number)[]>(
+      `SELECT * FROM ${ITEMS} ${where} ORDER BY ${f.order}, startedAt DESC LIMIT ? OFFSET ?`).all(...args, limit, offset).map(withSteps) };
+  },
+  dish(userId: string, sessio: 0 | 1, id: number): Item | null {
+    const i = db.query<Item, [string, number, number]>(`SELECT * FROM ${ITEMS} WHERE sessio = ?2 AND id = ?3`).get(userId, sessio, id);
+    return i && withSteps(i);
+  },
+};
+export type Eines = typeof EINES;
+export type { Item };
 
 async function timersApi(req: Request, path: string): Promise<Response> {
   const session = await auth.api.getSession({ headers: req.headers });
@@ -673,19 +620,20 @@ async function timersApi(req: Request, path: string): Promise<Response> {
   if ((session.user as { mustChangePassword?: boolean }).mustChangePassword) {
     return json({ error: "Abans has de canviar la contrasenya" }, 403);
   }
-  const r = await timersOf(req, path, userId);
+  const r = await timersOf(req, path, userId, !!(session.user as { isAdmin?: boolean }).isAdmin);
   // my other devices and my friends (what they can see of it), at once
-  if (req.method === "POST" && r.ok && session.user.email !== DEMO_EMAIL) { canvia(userId, "plats"); avisaAmics(userId); }
+  if (req.method === "POST" && r.ok && path !== "/api/timers/overlap" && session.user.email !== DEMO_EMAIL) { canvia(userId, "plats"); avisaAmics(userId); }
   return r;
 }
 
-async function timersOf(req: Request, path: string, userId: string): Promise<Response> {
+async function timersOf(req: Request, path: string, userId: string, admin: boolean): Promise<Response> {
   // the app asks for its timers every time it opens: that's a visit (one a day per user, for the admin panel)
   if (req.method === "GET" && path === "/api/timers") markSeen(userId);
-  // a pomodoro going on: the next block starts when the break has ended, before anything else
+  // what has reached its length goes on, before anything else
   advance(userId);
-  // the series, if there is one: { blocks, blockMs, breakMs, done, label, food, breakEndsAt } (breakEndsAt: in a break)
-  const pomodoro = () => planOf(userId) ?? null;
+  // the series, if there is one: { blocks, blockMs, breakMs, done, label, food, breakEndsAt } (breakEndsAt: in a break; past that, it goes on)
+  // and the comment of its session, also during the breaks
+  const pomodoro = () => { const p = planOf(userId); return p ? { ...p, comment: (p.sessioId && sq.commentOf.get(p.sessioId)?.comment) || "" } : null; };
 
   // every finished timer, for the stats (grouped in the browser, in the viewer's time zone)
   // every finished timer (for the charts); with the same filters as /api/timers, only the ones that match
@@ -712,13 +660,18 @@ async function timersOf(req: Request, path: string, userId: string): Promise<Res
     const where = f.where.length ? "WHERE " + f.where.join(" AND ") : "";
     const args = [userId, ...f.args];
     const recent = db.query<Item, (string | number)[]>(
-      `SELECT * FROM ${ITEMS} ${where} ORDER BY ${f.order}, startedAt DESC LIMIT ?`).all(...args, limit).map(withSteps);
+      `SELECT * FROM ${ITEMS} ${where} ORDER BY ${f.order}, startedAt DESC LIMIT ?`).all(...args, limit).map((i) => withSteps(i));
     // how many match and their time in total (for "mostra'n més" and the summary of the filters)
     const sum = db.query<{ n: number; ms: number | null }, (string | number)[]>(
       `SELECT COUNT(*) AS n, SUM(ms) AS ms FROM ${ITEMS} ${where}`).get(...args);
-    const last = q.last.get(userId);
+    const last = q.last.get(userId), rebost = rebostDe(userId);
     return json({ versio: versio(userId, "plats"), running: q.running.get(userId), pomodoro: pomodoro(), recent, last: last ? withSteps(last) : null, total: sum?.n ?? 0, totalMs: sum?.ms ?? 0,
-      unlocked: unlockedOf.all(userId).map((u) => u.food), temporada: temporada(Date.now()) });
+      unlocked: Object.keys(rebost), rebost, nevera: neveraDe(userId, rebost), temporada: temporada(Date.now()), avis: avisPer(admin) });
+  }
+  // the pantry's fridge: the whole of it, as it should be (nevera.ts)
+  if (req.method === "POST" && path === "/api/timers/fridge") {
+    const rebost = rebostDe(userId), no = desaNevera(userId, await readBody(req), rebost);
+    return no ? json({ error: no }, 400) : json({ nevera: neveraDe(userId, rebost) });
   }
   if (req.method === "POST" && path === "/api/timers/start") return send(startPlat(userId, await readBody(req), Date.now()));
   // what was done on a device, with the time of each thing (also without a connection): see sincro.ts
@@ -730,9 +683,22 @@ async function timersOf(req: Request, path: string, userId: string): Promise<Res
     const no = reopen(userId, (await readBody(req)).clau);
     return no ? json({ error: no }, 409) : json({ ok: true });
   }
+  // two dishes that overlap: what it would be with these hours (POST, nothing is saved), what a dish still overlaps (GET ?clau=;
+  // null: nothing), and what to do about it
+  if (path === "/api/timers/overlap" || path === "/api/timers/resolve") {
+    const params = new URL(req.url).searchParams, clau = params.get("clau") ?? "";
+    if (req.method === "GET") return json(/^[ts]\d{1,15}$/.test(clau) ? solapat(userId, clau, Date.now(), params.get("motiu") === "hores" ? "hores" : "xarxa") : null);
+    const body = await readBody(req);
+    try { return json(path.endsWith("overlap") ? provaEdicio(userId, body) : (resol(userId, body), { ok: true })); }
+    catch (e) { if (e instanceof Falla) return json({ error: e.message }, 409); throw e; }
+  }
   // from an extended block to its break (or to the next block, without breaks)
   if (req.method === "POST" && path === "/api/timers/break") {
     return takeBreak(userId) ? json({ pomodoro: pomodoro() }) : json({ error: "Ara no toca cap descans" }, 409);
+  }
+  // from the break to the next block
+  if (req.method === "POST" && path === "/api/timers/block") {
+    return nextBlock(userId) ? json({ pomodoro: pomodoro() }) : json({ error: "Ara no hi ha cap descans" }, 409);
   }
   if (req.method === "POST" && path === "/api/timers/stop") {
     const { label } = await readBody(req);
@@ -771,6 +737,7 @@ const sq = {
   item: db.query<Item, [string, number]>(`SELECT * FROM ${ITEMS} WHERE sessio = 1 AND id = ?2`),
   rate: db.query<null, [number | null, number]>("UPDATE sessio SET rating = ? WHERE id = ?"),
   comment: db.query<null, [string, number]>("UPDATE sessio SET comment = ? WHERE id = ?"),
+  commentOf: db.query<{ comment: string }, [number]>("SELECT comment FROM sessio WHERE id = ?"),
   relabel: db.query<null, [string, number]>("UPDATE sessio SET label = ? WHERE id = ?"),
   relabelBlocks: db.query<null, [string, number]>("UPDATE timer SET label = ? WHERE sessioId = ?"),
   sessionOf: db.query<{ sessioId: number | null; startedAt: number; endedAt: number | null }, [number, string]>("SELECT sessioId, startedAt, endedAt FROM timer WHERE id = ? AND userId = ?"),
@@ -795,26 +762,31 @@ function withClientIp(req: Request): Request {
 // Better Auth endpoints that would change or delete the account: refused for the demo user
 const ACCOUNT_CHANGES = /^\/api\/auth\/(change-password|set-password|change-email|update-user|delete-user|unlink-account)\/?$/;
 
+const isAdmin = async (req: Request) => !!((await auth.api.getSession({ headers: req.headers }))?.user as { isAdmin?: boolean } | undefined)?.isAdmin;
 const isDemo = async (req: Request) => (await auth.api.getSession({ headers: req.headers }))?.user.email === DEMO_EMAIL;
 
 // each visit to /app/demo creates a session: at most DEMO_LIMIT per IP and minute
 const DEMO_LIMIT = 10;
-const demoVisits = new Map<string, { n: number; until: number }>();
-function demoAllowed(req: Request): boolean {
+// ...and to sign up, at most NAME_LIMIT usernames tried per IP and hour (so that nobody goes through them all)
+const NAME_LIMIT = 40;
+type Visits = Map<string, { n: number; until: number }>;
+const demoVisits: Visits = new Map(), namesTried: Visits = new Map();
+function allowed(req: Request, visits: Visits, limit: number, ms: number): boolean {
   const ip = withClientIp(req).headers.get("x-forwarded-for") ?? "local";
   const now = Date.now();
-  for (const [k, v] of demoVisits) if (v.until < now) demoVisits.delete(k);
-  const v = demoVisits.get(ip) ?? { n: 0, until: now + 60_000 };
+  for (const [k, v] of visits) if (v.until < now) visits.delete(k);
+  const v = visits.get(ip) ?? { n: 0, until: now + ms };
   v.n++;
-  demoVisits.set(ip, v);
-  return v.n <= DEMO_LIMIT;
+  visits.set(ip, v);
+  return v.n <= limit;
 }
 
 // signs in as the demo user and goes to the app. Someone already signed in keeps their own session.
 async function demoSignIn(req: Request): Promise<Response> {
   const home = new Response(null, { status: 302, headers: { location: `${BASE}/`, "cache-control": "no-store" } });
   if (await auth.api.getSession({ headers: req.headers })) return home;
-  if (!demoAllowed(req)) return new Response("Massa intents seguits. Espera una mica i torna-ho a provar.", { status: 429 });
+  if (!actiu("demo")) return new Response("Ara la demo està tancada.", { status: 403 });
+  if (!allowed(req, demoVisits, DEMO_LIMIT, 60_000)) return new Response("Massa intents seguits. Espera una mica i torna-ho a provar.", { status: 429 });
   try {
     const { headers } = await auth.api.demoSignIn({ headers: req.headers, returnHeaders: true });
     for (const c of headers.getSetCookie()) home.headers.append("set-cookie", c);
@@ -834,13 +806,25 @@ const SENDS_EMAIL: Record<string, Action> = {
 };
 // the forms send what's in their hidden field (only bots fill it in) in this header
 const TRAP_HEADER = "x-web";
+// and the code of the invitation they came with, if any, in this one
+const INVITE_HEADER = "x-invitacio";
 const same = () => json({ status: true });   // what a request that sends email answers when it worked
 async function guardEmail(req: Request, path: string): Promise<Response | null> {
   const ip = ipOf(req);
   if (isBanned(ip)) return json({ error: "No és possible ara mateix." }, 403);
   const action = SENDS_EMAIL[path.replace(/\/$/, "")];
   if (!action || req.method !== "POST") return null;
-  const body = await req.clone().json().catch(() => ({}));
+  const body = await req.clone().json().catch(() => ({})) as Record<string, unknown>;
+  // who can sign up is chosen in the admin panel (ajustos.ts)
+  if (action === "registre" && registre() !== "obert" && !(registre() === "invitacio" && invitacioVal(req.headers.get(INVITE_HEADER))))
+    return json({ error: registre() === "tancat" ? "Ara no s'hi poden crear comptes nous." : "Ara cal una invitació per crear un compte, o la que tens ha caducat." }, 403);
+  // the username chosen when signing up (a page from before doesn't send it: then it's asked for when opening the app)
+  if (action === "registre" && body?.username !== undefined && !req.headers.get(TRAP_HEADER)) {
+    if (!allowed(req, namesTried, NAME_LIMIT, 3_600_000)) return json({ error: "Massa intents. Torna-ho a provar d'aquí a una hora." }, 429);
+    const username = cleanUsername(body.username);
+    if (!USERNAME.test(username)) return json({ error: BAD_USERNAME }, 400);
+    if (usernameTaken(username)) return json({ error: USERNAME_TAKEN }, 409);
+  }
   const raw = body?.email ?? body?.newEmail;
   const email = typeof raw === "string" ? raw.trim().toLowerCase() : undefined;
   switch (check(ip, action, !!req.headers.get(TRAP_HEADER), email)) {
@@ -853,64 +837,106 @@ async function guardEmail(req: Request, path: string): Promise<Response | null> 
   }
 }
 
+// signing up: Better Auth creates the account without the username, which is reserved until the address is confirmed
+// (the same if the address already had an account: auth.ts)
+async function signUp(req: Request): Promise<Response> {
+  const { username, ...body } = await req.clone().json().catch(() => ({})) as Record<string, unknown>;
+  const userOf = () => db.query<{ id: string }, [string]>("SELECT id FROM user WHERE email = ?").get(String(body.email ?? "").trim().toLowerCase())?.id ?? null;
+  const before = userOf(), headers = new Headers(req.headers);
+  headers.delete("content-length");
+  const res = await auth.handler(new Request(req.url, { method: "POST", headers, body: JSON.stringify(body) }));
+  if (res.ok && username !== undefined) reserveUsername(cleanUsername(username), before ? null : userOf());
+  return res;
+}
+// a username that is still waiting for its address to be confirmed (it can't be told whether there is an account behind)
+async function waitingUsername(req: Request) {
+  const { username } = await req.clone().json().catch(() => ({})) as Record<string, unknown>;
+  return isReserved(cleanUsername(username)) ? json({ error: "Encara no has confirmat el correu. Si no trobes l'enllaç, entra amb el correu en lloc del nom d'usuari i te'l tornarem a enviar." }, 403) : null;
+}
+
+const docsApi = Bun.file(new URL("./public/api.html", import.meta.url));
 const privacy = Bun.file(new URL("./public/privacitat.html", import.meta.url));
+
+export async function respon(req: Request, server: Pick<Bun.Server<undefined>, "timeout">): Promise<Response> {
+  const full = new URL(req.url).pathname;
+  if (full === OLD_BASE || full.startsWith(`${OLD_BASE}/`)) return Response.redirect(`${BASE}/`, 301);
+  if (full === BASE) return Response.redirect(`${BASE}/`, 301);
+  if (!full.startsWith(`${BASE}/`)) return new Response("No trobat", { status: 404 });
+  const path = full.slice(BASE.length);
+  if (path.startsWith("/api/auth/")) {
+    if (ACCOUNT_CHANGES.test(path) && (await isDemo(req))) return json({ error: "El compte demo no es pot modificar" }, 403);
+    const blocked = await guardEmail(withClientIp(req), path);
+    if (blocked) return blocked;
+    const signsUp = req.method === "POST" && /^\/api\/auth\/sign-up\/email\/?$/.test(path);
+    if (req.method === "POST" && /^\/api\/auth\/sign-in\/username\/?$/.test(path)) { const no = await waitingUsername(req); if (no) return no; }
+    const invite = signsUp ? req.headers.get(INVITE_HEADER) : null, res = await (signsUp ? signUp(withClientIp(req)) : auth.handler(withClientIp(req)));
+    if (invite && res.ok) gastaInvitacio(invite);
+    return res;
+  }
+  // maintenance (from the admin panel): only the admins can use it. For the others, the app goes on as without a connection
+  if (path.startsWith("/api/") && !path.startsWith("/api/admin/") && actiu("manteniment") && !(await isAdmin(req))) return json({ error: "L'app és en manteniment. Torna-ho a provar més tard.", manteniment: true }, 503);
+  // public: what the sign-in page has to know
+  if (path === "/api/estat") return json({ registre: registre(), demo: actiu("demo") });
+  // public: the privacy page, and how to delete the account
+  if (path === "/privacitat") return new Response(privacy, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+  if (path === "/demo" || path === "/demo/") return demoSignIn(req);
+  if (path.startsWith("/api/admin/")) return adminApi(req, path, { deleteAccount });
+  // (it stays open: without its usual limit of seconds without sending anything)
+  if (path === "/api/events" && req.method === "GET") { server.timeout(req, 0); return eventsApi(req); }
+  if (path.startsWith("/api/timers") || path.startsWith("/api/sessions/")) return timersApi(req, path);
+  if (path === "/api/account/password") return passwordApi(req);
+  if (path === "/api/account/delete") return deleteAccountApi(req);
+  if (path === "/api/account/settings") return settingsApi(req);
+  if (path === "/api/account/keys" || path.startsWith("/api/account/keys/")) return clausApi(req, path);
+  // the public API, with a key of each user (api.ts), and its documentation
+  if (path === "/api/v1" || path.startsWith("/api/v1/")) { if (path === "/api/v1/events") server.timeout(req, 0); return apiV1(req, path.slice("/api/v1".length), EINES); }
+  if (path === "/api" || path === "/api/") return new Response(docsApi, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+  if (path === "/api/recipes" || path.startsWith("/api/recipes/")) return recipesApi(req, path);
+  if (path === "/api/account/avatar") return avatarApi(req);
+  const avatar = path.match(/^\/api\/avatar\/([\w-]+)$/);
+  if (avatar && req.method === "GET") return avatarImage(req, avatar[1]!);
+  if (path === "/api/friends" || path.startsWith("/api/friends/")) return friendsApi(req, path);
+  if (path === "/") return pagina(req);
+  const section = path.match(/^\/([\w-]+)\/?$/)?.[1];
+  if (section && SECTIONS.includes(section)) {
+    // sections need a session: without one, go to the main page, which shows the sign-in form
+    const session = await auth.api.getSession({ headers: req.headers });
+    if (!session) return Response.redirect(`${BASE}/`, 302);
+    if (NOT_FOR_DEMO.includes(section) && session.user.email === DEMO_EMAIL) return Response.redirect(`${BASE}/`, 302);
+    // the admin panel, only for admins (who have already chosen their own password)
+    const me = session.user as typeof session.user & { isAdmin?: boolean; mustChangePassword?: boolean };
+    if (section === "admin" && (!me.isAdmin || me.mustChangePassword)) return Response.redirect(`${BASE}/`, 302);
+    if (path.endsWith("/")) return Response.redirect(`${BASE}/${section}`, 301);
+    return pagina(req);
+  }
+  const code = codi(req, path.slice(1));
+  if (code) return code;
+  // installable web app (PWA): manifest and service worker, never cached so updates show up at once
+  if (path === "/manifest.webmanifest" || path === "/sw.js") {
+    const type = path.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/manifest+json";
+    return new Response(Bun.file(new URL(`./public${path}`, import.meta.url)), { headers: { "content-type": type, "cache-control": "no-cache" } });
+  }
+  // images next to the page (only plain file names, no subfolders)
+  if (/^\/[\w-]+\.(webp|png|ico|svg|mp3)$/.test(path)) {
+    const img = Bun.file(new URL(`./public${path}`, import.meta.url));
+    if (await img.exists()) return new Response(img, { headers: { "cache-control": "public, max-age=86400" } });
+  }
+  return new Response("No trobat", { status: 404 });
+}
 
 Bun.serve({
   port: PORT,
   hostname: process.env.HOST ?? "127.0.0.1",
   async fetch(req, server) {
-    const full = new URL(req.url).pathname;
-    if (full === OLD_BASE || full.startsWith(`${OLD_BASE}/`)) return Response.redirect(`${BASE}/`, 301);
-    if (full === BASE) return Response.redirect(`${BASE}/`, 301);
-    if (!full.startsWith(`${BASE}/`)) return new Response("No trobat", { status: 404 });
-    const path = full.slice(BASE.length);
-    if (path.startsWith("/api/auth/")) {
-      if (ACCOUNT_CHANGES.test(path) && (await isDemo(req))) return json({ error: "El compte demo no es pot modificar" }, 403);
-      const blocked = await guardEmail(withClientIp(req), path);
-      if (blocked) return blocked;
-      return auth.handler(withClientIp(req));
+    const t = performance.now();
+    try {
+      const r = await respon(req, server);
+      mesura(performance.now() - t);
+      return r;
+    } catch (e) {
+      console.error(req.method, new URL(req.url).pathname, e);
+      return json({ error: "Hi ha hagut un error" }, 500);
     }
-    // public: the privacy page, and how to delete the account
-    if (path === "/privacitat") return new Response(privacy, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
-    if (path === "/demo" || path === "/demo/") return demoSignIn(req);
-    if (path.startsWith("/api/admin/")) return adminApi(req, path);
-    // (it stays open: without its usual limit of seconds without sending anything)
-    if (path === "/api/events" && req.method === "GET") { server.timeout(req, 0); return eventsApi(req); }
-    if (path.startsWith("/api/timers") || path.startsWith("/api/sessions/")) return timersApi(req, path);
-    if (path === "/api/account/password") return passwordApi(req);
-    if (path === "/api/account/delete") return deleteAccountApi(req);
-    if (path === "/api/account/settings") return settingsApi(req);
-    if (path === "/api/recipes" || path.startsWith("/api/recipes/")) return recipesApi(req, path);
-    if (path === "/api/account/avatar") return avatarApi(req);
-    const avatar = path.match(/^\/api\/avatar\/([\w-]+)$/);
-    if (avatar && req.method === "GET") return avatarImage(req, avatar[1]!);
-    if (path === "/api/friends" || path.startsWith("/api/friends/")) return friendsApi(req, path);
-    if (path === "/") return pagina(req);
-    const section = path.match(/^\/([\w-]+)\/?$/)?.[1];
-    if (section && SECTIONS.includes(section)) {
-      // sections need a session: without one, go to the main page, which shows the sign-in form
-      const session = await auth.api.getSession({ headers: req.headers });
-      if (!session) return Response.redirect(`${BASE}/`, 302);
-      if (NOT_FOR_DEMO.includes(section) && session.user.email === DEMO_EMAIL) return Response.redirect(`${BASE}/`, 302);
-      // the admin panel, only for admins (who have already chosen their own password)
-      const me = session.user as typeof session.user & { isAdmin?: boolean; mustChangePassword?: boolean };
-      if (section === "admin" && (!me.isAdmin || me.mustChangePassword)) return Response.redirect(`${BASE}/`, 302);
-      if (path.endsWith("/")) return Response.redirect(`${BASE}/${section}`, 301);
-      return pagina(req);
-    }
-    const code = codi(req, path.slice(1));
-    if (code) return code;
-    // installable web app (PWA): manifest and service worker, never cached so updates show up at once
-    if (path === "/manifest.webmanifest" || path === "/sw.js") {
-      const type = path.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/manifest+json";
-      return new Response(Bun.file(new URL(`./public${path}`, import.meta.url)), { headers: { "content-type": type, "cache-control": "no-cache" } });
-    }
-    // images next to the page (only plain file names, no subfolders)
-    if (/^\/[\w-]+\.(webp|png|ico|svg|mp3)$/.test(path)) {
-      const img = Bun.file(new URL(`./public${path}`, import.meta.url));
-      if (await img.exists()) return new Response(img, { headers: { "cache-control": "public, max-age=86400" } });
-    }
-    return new Response("No trobat", { status: 404 });
   },
 });
 

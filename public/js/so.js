@@ -27,11 +27,6 @@ function sonaFinal(final, nom) {
 }
 // si el final ha passat sense que la pàgina el veiés (en segon pla, els temporitzadors van tard), sona en
 // saber-ho: el que hi havia abans s'ha acabat sol, i no perquè s'hagi aturat
-function sonaSiHaAcabat(abans, descansAbans) {
-	const fa = (final) => Date.now() - final < RECENT_MS;
-	if (abans && abans.overMs == null) {
-		if (enMarxa && enMarxa.id === abans.id && allargat() && fa(enMarxa.startedAt + enMarxa.pausedMs + enMarxa.overMs)) sonaFinal("bloc " + abans.startedAt, "acabat");
-	} else if (!abans && descansAbans && enMarxa && enMarxa.startedAt === descansAbans.breakEndsAt && fa(descansAbans.breakEndsAt)) {
-		sonaFinal("descans " + descansAbans.breakEndsAt, "ding");
-	}
+function sonaSiHaAcabat(abans) {
+	if (abans && abans.overMs == null && enMarxa && enMarxa.id === abans.id && allargat() && Date.now() - enMarxa.startedAt - enMarxa.pausedMs - enMarxa.overMs < RECENT_MS) sonaFinal("bloc " + abans.startedAt, "acabat");
 }

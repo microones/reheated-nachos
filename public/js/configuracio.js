@@ -8,7 +8,7 @@ function mostraFotoMeva(versio) {
 
 // la foto a la configuració: el quadret (buit si no n'hi ha) i els botons
 // ---- configuració: cada opció es desa sola; el perfil (nom, usuari, correu i foto), amb "desa el perfil" ----
-const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"], ["es-pot-trobar", "findable"]];
+const COMPARTITS = [["comparteix-estad", "shareStats"], ["comparteix-etiquetes", "shareLabels"], ["comparteix-viu", "shareLive"], ["comparteix-rebost", "shareRebost"], ["es-pot-trobar", "findable"]];
 let desat = null;          // el perfil tal com és al servidor
 let fotoNova;              // undefined = sense canvis; null = treure-la; { blob, url } = la que s'ha triat
 
@@ -21,13 +21,27 @@ const temaTriat = () => $("color-tema").value.toLowerCase();
 // en moure el selector es veu de seguida; es desa quan es tanca
 function canviTema() {
 	const t = temaTriat();
+	pintaTema();
+	aplicaTema(t, iconaTriada(), foscTriat);
+}
+let foscTriat = "";   // el del mode fosc (buit = el mateix que en mode clar, adaptat)
+const senseVermell = () => temaTriat() !== VERMELL || (!!foscTriat && foscTriat !== VERMELL);
+const iconaTriada = () => senseVermell() && $("mantenir-icona").checked;
+function pintaTema() {
+	const t = temaTriat();
 	$("codi-tema").textContent = t;
-	// "mantenir icona original" i "torna al vermell" només tenen sentit si el color no és el vermell
-	$("fila-mantenir").hidden = $("tema-original").hidden = t === VERMELL;
-	aplicaTema(t, t !== VERMELL && $("mantenir-icona").checked);
+	$("tema-original").hidden = t === VERMELL;
+	$("color-tema-fosc").value = $("codi-tema-fosc").textContent = foscTriat || colorFosc(t);
+	$("fosc-igual").hidden = !foscTriat;
+	// (deixar la icona vermella només té sentit si algun color no ho és)
+	$("fila-mantenir").hidden = !senseVermell();
 }
 $("color-tema").oninput = canviTema;
-const desaTema = (fila) => desaOpcio(fila, { theme: temaTriat(), keepIcon: temaTriat() !== VERMELL && $("mantenir-icona").checked });
+const desaTema = (fila) => desaOpcio(fila, { theme: temaTriat(), themeDark: foscTriat, keepIcon: iconaTriada() });
+$("color-tema-fosc").oninput = () => { foscTriat = $("color-tema-fosc").value.toLowerCase(); canviTema(); };
+// (si no es veuria sobre el fons fosc, s'aclareix)
+$("color-tema-fosc").onchange = () => { foscTriat = colorFosc($("color-tema-fosc").value.toLowerCase()); canviTema(); desaTema($("fila-tema-fosc")); };
+$("fosc-igual").onclick = () => { foscTriat = ""; canviTema(); desaTema($("fila-tema-fosc")); };
 $("color-tema").onchange = () => { canviTema(); desaTema($("fila-tema")); };
 $("tema-original").onclick = () => { $("color-tema").value = VERMELL; canviTema(); desaTema($("fila-tema")); };
 $("mantenir-icona").onchange = () => { canviTema(); desaTema($("fila-mantenir")); };
@@ -54,7 +68,8 @@ function desaOpcio(fila, camps) {
 		opcionsPendents--;
 		if (c) {
 			if (amics) amics.drawingPopup = c.drawingPopup;
-			recordaTema(c.theme, c.keepIcon);
+			recordaTema(c.theme, c.keepIcon, c.themeDark);
+			aspecteCompte = c;
 			recordaGrafiques(c.hiddenCharts);
 			opcionsDesades = c;
 			await ForaLinia.desa("api/account/settings", { de: soc.id, dades: c });
@@ -142,12 +157,34 @@ function formatgetExemple(T, parts) {
 	});
 	return r;
 }
-function mostraGrafica(id) {
-	const [text, dibuixa] = EXEMPLES[id];
-	$("titol-info").textContent = GRAFIQUES.find((g) => g[0] === id)[1];
+const svgExemple = (id) => '<svg viewBox="0 0 254 110">' + EXEMPLES[id][1]([COLOR_ACTUAL, barreja(COLOR_ACTUAL, COLOR_FONS, 0.45), barreja(COLOR_ACTUAL, COLOR_FONS, 0.75)]) + "</svg>";
+// el pop-up del botó (i): què és, amb un exemple (un text amb HTML o elements)
+function mostraInfo(titol, text, ...exemple) {
+	$("titol-info").textContent = titol;
 	$("text-info").textContent = text;
-	$("mostra-grafica").innerHTML = '<svg viewBox="0 0 254 110">' + dibuixa([COLOR_ACTUAL, barreja(COLOR_ACTUAL, COLOR_FONS, 0.45), barreja(COLOR_ACTUAL, COLOR_FONS, 0.75)]) + "</svg>";
+	if (typeof exemple[0] === "string") $("mostra-grafica").innerHTML = exemple[0]; else $("mostra-grafica").replaceChildren(...exemple);
 	$("info-grafica").showModal();
+}
+const mostraGrafica = (id) => mostraInfo(GRAFIQUES.find((g) => g[0] === id)[1], EXEMPLES[id][0], svgExemple(id));
+// i què veuen els amics de cada cosa que es comparteix
+const filaExemple = (...que) => el("div", { className: "fila-exemple" }, ...que);
+const COM_ES_VEU = {
+	"comparteix-estad": ["les gràfiques del teu perfil i el temps que has escalfat aquesta setmana. els comentaris i les valoracions no es veuen mai.", () => [svgExemple("temps")]],
+	"comparteix-etiquetes": ["el nom que has posat a cada plat, a les estadístiques i al plat que escalfes ara mateix. si no, només se'n veu el temps.", () => [
+		filaExemple(el("strong", {}, "física"), el("span", {}, "2 h 10")), filaExemple(el("strong", {}, "llegir"), el("span", {}, "45 min"))]],
+	"comparteix-viu": ["quin plat tens al microones i quanta estona fa. mentre hi és, també et poden enviar dibuixets.", () => [
+		filaExemple(el("span", { className: "amb-foto" }, inicialDe("exemple", soc.name, 36), imgFum()), el("strong", {}, soc.name), el("span", { className: "viu" }, "natxos | 12:34"))]],
+	"comparteix-rebost": ["la teva nevera i quins plats has escalfat alguna vegada, amb el dia del primer cop. els que et falten surten com una silueta.", () => {
+		const v = el("ul", { className: "vitrina" });
+		pintaVitrina(v, { natxos: 1, crispetes: 1 }, () => {}, MENJARS.slice(0, 3));
+		for (const b of v.querySelectorAll("button")) b.disabled = true;
+		return [v];
+	}],
+};
+for (const [id, [text, exemple]] of Object.entries(COM_ES_VEU)) {
+	const nom = document.querySelector(`label[for="${id}"]`).textContent, b = icona(INFO, "com es veu: " + nom, () => mostraInfo(nom, text, ...exemple()));
+	b.classList.add("info");
+	$(id).before(b);
 }
 $("info-grafica").onclick = (e) => { if (e.target === $("info-grafica")) $("info-grafica").close(); };
 
@@ -172,7 +209,13 @@ $("so").onchange = () => {
 };
 // les notificacions: cal el permís del navegador (o del mòbil)
 $("notificacions").onchange = async () => {
-	const si = $("notificacions").checked, fila = $("notificacions").closest(".op");
+	const falla = await canviaNotificacions($("notificacions").checked);
+	$("notificacions").checked = notificacionsActives();
+	diuDesat($("notificacions").closest(".op"), falla);
+	pintaAjustosApp();
+};
+// (retorna per què no s'han pogut activar, o "")
+async function canviaNotificacions(si) {
 	let falla = "";
 	if (APP) {
 		if (si) localStorage.removeItem("notificacions"); else localStorage.setItem("notificacions", "0");
@@ -183,12 +226,10 @@ $("notificacions").onchange = async () => {
 		if (permis === "granted") localStorage.setItem("notificacions", "1");
 		else falla = permis === "denied" ? "el navegador té les notificacions bloquejades per a aquesta web. les pots permetre a la configuració del navegador." : "cal permetre les notificacions.";
 	}
-	$("notificacions").checked = notificacionsActives();
-	diuDesat(fila, falla);
-	pintaAjustosApp();
 	// sense esperar: el service worker pot trigar a estar a punt
 	enviaNotificacio(false).catch(() => {});
-};
+	return falla;
+}
 
 $("desa-config").onclick = async () => {
 	const diu = (text, falla) => { $("estat-perfil").textContent = text; $("estat-perfil").classList.toggle("falla", !!falla); };
@@ -237,12 +278,12 @@ function posaPerfil(c) {
 let opcionsDesades = null;
 function posaOpcions(c) {
 	opcionsDesades = c;
-	for (const [id, camp] of COMPARTITS) $(id).checked = c[camp];
+	for (const [id, camp] of COMPARTITS) $(id).checked = c[camp] !== false;
 	$("color-tema").value = c.theme;
-	$("codi-tema").textContent = c.theme;
+	foscTriat = c.themeDark || "";
 	$("mantenir-icona").checked = c.keepIcon;
-	$("fila-mantenir").hidden = $("tema-original").hidden = c.theme === VERMELL;
-	if (c.theme !== temaActual.tema || c.keepIcon !== temaActual.mantenir) aplicaTema(c.theme, c.keepIcon);
+	pintaTema();
+	posaAspecte(c);
 	$("notificacions").checked = notificacionsActives();
 	pintaAjustosApp();
 	$("so").checked = soActiu();
@@ -256,7 +297,7 @@ function posaOpcions(c) {
 // (sense trepitjar el que s'està escrivint ni el que s'està desant)
 function posaDesat(c) {
 	if (!hiHaCanvis()) posaPerfil(c);
-	if (!opcionsPendents && document.activeElement !== $("color-tema")) posaOpcions(c);
+	if (!opcionsPendents && document.activeElement !== $("color-tema") && document.activeElement !== $("color-tema-fosc")) posaOpcions(c);
 }
 
 async function carregaConfiguracio() {

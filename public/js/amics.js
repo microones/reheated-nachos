@@ -39,7 +39,7 @@ function insignia(n) {
 }
 
 async function carregaAmics() {
-	const canvis = canvisMolestar, desant = $("no-molestar").disabled, nous = await api("api/friends?since=" + dilluns(new Date()).getTime());
+	const canvis = canvisMolestar, desant = desantMolestar, nous = await api("api/friends?since=" + dilluns(new Date()).getTime());
 	// (si mentrestant s'ha premut el botó de no molestar, o encara s'estava desant, val el botó)
 	if ((desant || canvis !== canvisMolestar) && amics) nous.dnd = amics.dnd;
 	amics = nous;
@@ -55,7 +55,7 @@ async function carregaAmics() {
 // ---- no molestar: els amics no et poden enviar dibuixets, i ho veuen a la teva foto ----
 // es desa al compte i val per al plat que hi ha en marxa: en acabar-lo, es desactiva sol (també al servidor)
 const NO_MOLESTAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M7 12h10" stroke-width="2.8"/></svg>';
-let canvisMolestar = 0, hiHaviaPlat = false;
+let canvisMolestar = 0, desantMolestar = false, hiHaviaPlat = false;
 function pintaNoMolestar() {
 	const hiHaPlat = !!(enMarxa || pomodoro);
 	if (hiHaviaPlat && !hiHaPlat && amics) amics.dnd = false;
@@ -64,18 +64,22 @@ function pintaNoMolestar() {
 	// només mentre hi ha un plat al microones (també en pausa o al descans) i si hi ha amics que en puguin enviar
 	b.hidden = !amics || !amics.friends.length || !hiHaPlat || esDemo();
 	b.ariaPressed = String(si);
-	b.innerHTML = NO_MOLESTAR + "<span>" + (si ? "desactivar" : "activar") + " mode no molestar</span>";
+	// (a la fila del plat, al lloc de l'estrella dels preferits, que mentre s'escalfa no es pot fer servir)
+	$("boto-preferit").hidden = esDemo() || !b.hidden;
 }
 $("no-molestar").onclick = async () => {
+	if (desantMolestar) return;
 	const vol = !amics.dnd;
 	const posa = (si) => { canvisMolestar++; if (amics) amics.dnd = si; pintaNoMolestar(); };
 	error();
-	$("no-molestar").disabled = true;
+	desantMolestar = true;
 	posa(vol);
+	if (vol) diuElGat("tutorial-no-molestar", "mentre escalfes aquest plat, els teus amics no et podran enviar dibuixets, perquè no et distreguis. quan l'aturis, es desactiva sol.");
 	try { posa((await api("api/account/settings", { dnd: vol })).dnd); }
 	catch (err) { posa(!vol); error(err.message); }
-	finally { $("no-molestar").disabled = false; }
+	finally { desantMolestar = false; }
 };
+$("no-molestar").innerHTML = NO_MOLESTAR;
 const segellMolestar = (f) => f.dnd ? [el("span", { className: "segell-molestar", title: "no molestar", role: "img", ariaLabel: "no molestar", innerHTML: NO_MOLESTAR })] : [];
 
 // la foto d'algú en un quadret de `mida` px
@@ -143,7 +147,7 @@ function pintaAmics() {
 	// qui està escalfant ara mateix i, al final, qui ho té en pausa (si hi són tots, sense el quadret que batega)
 	$("ara-mateix").hidden = vius.length === 0;
 	$("directe-amics").hidden = escalfen.length === 0;
-	$("llista-vius").replaceChildren(...vius.map((f) => { const li = filaAmic(f, false); if (!f.dnd) li.append(botoAvio(f)); return li; }));
+	$("llista-vius").replaceChildren(...vius.map((f) => { const li = filaAmic(f, false); if (!f.dnd && amics.canDraw !== false) li.append(botoAvio(f)); return li; }));
 
 	// actius recentment: han escalfat alguna cosa els darrers 8 dies (els que escalfen ara ja surten a dalt)
 	// primer, qui ha acabat un plat fa menys
@@ -251,7 +255,7 @@ let confirmantDeixar = null;   // id de l'amic del qual es pregunta si vols deix
 // en obrir un perfil sense recarregar, res del que es va veure abans
 function buidaPerfil() {
 	for (const i of ["foto-perfil", "nom-amic", "estat-amic", "deixa-amic", "usuari-amic"]) $(i).replaceChildren();
-	for (const i of ["nom-real-amic", "compte-amics-amic", "llista-amics-amic", "relacio-perfil", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
+	for (const i of ["nom-real-amic", "compte-amics-amic", "llista-amics-amic", "relacio-perfil", "no-comparteix", "lloc-estad-amic", "rebost-amic"]) $(i).hidden = true;
 }
 async function obrePerfil(id) {
 	const f = amics.friends.find((x) => x.id === id);
@@ -266,7 +270,7 @@ async function obrePerfil(id) {
 		$("llista-amics-amic").hidden = true;
 		$("estat-amic").replaceChildren();
 		$("no-comparteix").hidden = true;
-		$("lloc-estad-amic").hidden = true;
+		$("lloc-estad-amic").hidden = $("rebost-amic").hidden = true;
 		let rebut;
 		try { rebut = await api("api/friends/" + encodeURIComponent(id)); }
 		catch (err) { return error(err.message); }
@@ -280,6 +284,8 @@ async function obrePerfil(id) {
 			mostraEstadistiques();
 		}
 		$("no-comparteix").hidden = obert.shareStats;
+		$("rebost-amic").hidden = !obert.rebost;
+		if (obert.rebost) pintaRebostAmic();
 		$("n-amics-amic").textContent = obert.friendCount + (obert.friendCount === 1 ? " amic" : " amics");
 		$("compte-amics-amic").hidden = false;
 		$("boto-amics-amic").ariaExpanded = "false";
@@ -371,7 +377,7 @@ function accioRelacio(p, enCanvi, ambText) {
 // Ni els seus amics, ni estadístiques
 async function obrePerfilReduit(id) {
 	if (!obert || obert.id !== id) {
-		for (const i of ["compte-amics-amic", "llista-amics-amic", "no-comparteix", "lloc-estad-amic"]) $(i).hidden = true;
+		for (const i of ["compte-amics-amic", "llista-amics-amic", "no-comparteix", "lloc-estad-amic", "rebost-amic"]) $(i).hidden = true;
 		$("usuari-amic").textContent = "";
 		$("estat-amic").replaceChildren();
 		$("deixa-amic").replaceChildren();

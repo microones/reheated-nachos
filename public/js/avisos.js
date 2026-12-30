@@ -14,13 +14,14 @@ const enviaApp = (m) => { if (canal) canal.postMessage(JSON.stringify({ vist: bo
 const dibuixosGuio = {};
 async function dibuixGuio(food) {
 	if (!food) return "";
-	const m = menjarDe(food), src = m.iconaFosc ? m.color : m.colorFosc || m.color;   // (el raïm, el del mode d'ara)
-	return dibuixosGuio[src] ??= await (async () => {
+	const m = menjarDe(food), secret = esSecret(m), src = m.iconaFosc && !secret ? m.color : m.colorFosc || m.color;   // (el raïm, el del mode d'ara)
+	return dibuixosGuio[src + secret] ??= await (async () => {
 		const i = new Image();
 		i.src = src;
 		await i.decode();
 		const c = el("canvas", { width: 144, height: 144 }), k = Math.min(144 / i.width, 144 / i.height);
 		c.getContext("2d").drawImage(i, (144 - i.width * k) / 2, (144 - i.height * k) / 2, i.width * k, i.height * k);
+		if (secret) { const x = c.getContext("2d"); x.globalCompositeOperation = "source-in"; x.fillStyle = COLOR_ACTUAL; x.fillRect(0, 0, 144, 144); }   // (només la silueta)
 		return c.toDataURL("image/png").split(",")[1];
 	})().catch(() => undefined) ?? "";
 }
@@ -29,8 +30,8 @@ async function enviaGuio() {
 	const pendents = (await ForaLinia.accions(soc.id)).length;   // si en queden, l'app obrirà la pàgina en segon pla quan hi hagi xarxa
 	const plat = (enMarxa || pomodoro)?.food, dibuix = await dibuixGuio(plat);
 	if (plat !== (enMarxa || pomodoro)?.food) return enviaGuio();   // ha canviat mentrestant
-	enviaApp({ tipus: "guio", dibuix, color: temaActual.tema, so: soActiu(), pendents,
-		fases: notificacionsActives() ? ForaLinia.guio({ running: enMarxa, pomodoro }, Date.now()) : [] });
+	enviaApp({ tipus: "guio", dibuix, color: COLOR_ACTUAL, so: soActiu(), pendents,
+		fases: notificacionsActives() ? ForaLinia.guio({ running: enMarxa, pomodoro, secrets: MENJARS.filter(esSecret).map((m) => m.id) }, Date.now()) : [] });
 }
 // el primer cop que s'engega un plat, el permís de les notificacions
 function demanaPermisApp() {
@@ -83,7 +84,7 @@ const potNotificar = () => !!APP || "Notification" in window && "serviceWorker" 
 const notificacionsActives = () => APP ? localStorage.getItem("notificacions") !== "0" && permisosApp.notificacions : potNotificar() && localStorage.getItem("notificacions") === "1" && Notification.permission === "granted";
 let estatNotificat = null;   // id del plat i si està en pausa, tal com es va enviar l'últim cop
 // el que es mostra a la notificació: el plat en marxa (amb el pomodoro, si en forma part) o el descans
-const cronoNotificacio = () => enMarxa ? { ...enMarxa, pomodoro } : pomodoro ? { descans: true, food: pomodoro.food, label: pomodoro.label, pomodoro } : null;
+const cronoNotificacio = () => enMarxa ? { ...enMarxa, pomodoro, secret: esSecret(menjarDe(enMarxa.food)) } : pomodoro ? { descans: true, food: pomodoro.food, label: pomodoro.label, pomodoro } : null;
 async function enviaNotificacio(nomesSiHiEs, avisa = false) {
 	if (APP) return enviaGuio();
 	if (!potNotificar()) return;
@@ -94,11 +95,11 @@ async function enviaNotificacio(nomesSiHiEs, avisa = false) {
 // En obrir la pàgina només es refresca si ja hi era (si l'havies tancat, no torna a sortir)
 function actualitzaNotificacio() {
 	if (APP) return enviaGuio();
-	const clau = enMarxa ? enMarxa.id + (enMarxa.pausedAt ? "p" : "r") + (allargat() ? "+" : "") : pomodoro ? "descans" + pomodoro.done : "";
+	const clau = enMarxa ? enMarxa.id + (enMarxa.pausedAt ? "p" : "r") + (allargat() ? "+" : "") : pomodoro ? "descans" + pomodoro.done + (descansPassat() ? "+" : "") : "";
 	const primer = estatNotificat === null;
 	if (!primer && clau === estatNotificat) return;
-	// quan un bloc o les crispetes arriben al seu temps (i segueixen) o s'acaba el descans, la notificació avisa (amb so)
-	const haAcabat = !primer && clau !== "" && (clau === estatNotificat + "+" || (!!pomodoro && /^\d+r$|^descans/.test(estatNotificat)));
+	// quan un bloc, les crispetes o el descans arriben al seu temps (i segueixen), la notificació avisa (amb so)
+	const haAcabat = !primer && clau !== "" && clau === estatNotificat + "+";
 	estatNotificat = clau;
 	enviaNotificacio(primer && !!(enMarxa || pomodoro), haAcabat && document.visibilityState !== "visible").catch(() => {});
 }
@@ -118,3 +119,14 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 // (en perdre la xarxa també: la petició falla i de seguida es veu que no n'hi ha)
 for (const que of ["online", "offline"]) addEventListener(que, () => { if (soc) carrega(true).catch(() => {}); });
 setInterval(() => { if (!connexio && soc && document.visibilityState === "visible") carrega(true).catch(() => {}); }, 20000);
+
+// ---- l'avís dels admins per a tothom: una línia a dalt, fins que s'acaba o es tanca (en aquest dispositiu) ----
+let fiAvis = null;
+function pintaAvisGeneral(a) {
+	const p = $("avis-general"), si = !!a && a.fins > Date.now() && localStorage.getItem("avis-tancat") !== a.id;
+	clearTimeout(fiAvis);
+	p.hidden = !si;
+	if (!si) return;
+	p.replaceChildren(el("span", {}, a.text), icona(NO, "tanca", () => { localStorage.setItem("avis-tancat", a.id); p.hidden = true; }));
+	fiAvis = setTimeout(() => { p.hidden = true; }, Math.min(a.fins - Date.now(), 2 ** 31 - 1));
+}

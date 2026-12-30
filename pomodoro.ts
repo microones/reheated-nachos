@@ -8,13 +8,13 @@
 // the session went. A session with no block saved (stopped in the first seconds) is thrown away.
 //
 // While a block runs there is a running timer row (endedAt NULL), and pauses work as usual.
-// During a break there is no running row: breakEndsAt says when the next block starts.
-// Nothing needs to be awake for the series to go on: advance() works out, from the clock, whether the
-// block has reached its length and whether the break has ended (and starts the next block). It is called
-// before anything reads or changes the running timer, so the state is always up to date.
+// During a break there is no running row: breakEndsAt says how long it was meant to be. Nothing needs to be
+// awake for the series to go on: advance() works out, from the clock, whether the block has reached its
+// length. It is called before anything reads or changes the running timer, so the state is always up to date.
 //
 // A block that reaches its length doesn't end: it goes on adding minutes (timer.overMs says how long it
 // was meant to be, and the time beyond that is the extra) until the break is asked for or it is stopped.
+// The same goes for the break: it goes on past breakEndsAt until the next block is asked for (nextBlock).
 //
 // (The seasonal dishes, menjars.ts, can be heated in any of these ways too: what counts is the plan or the minutes, not the food.)
 // Popcorn ("crispetes") is a single timer with a length (timer.targetMs), a countdown. It does the same as a
@@ -92,8 +92,8 @@ const q = {
     "INSERT INTO sessio (userId, food, label, blocks, blockMs, breakMs) VALUES (?, ?, ?, ?, ?, ?) RETURNING id"),
   relabelSession: db.query<null, [string, number]>("UPDATE sessio SET label = ? WHERE id = ?"),
   breakStart: db.query<null, [number, number, number]>("INSERT INTO descans (sessioId, startedAt, endedAt) VALUES (?, ?, ?)"),
-  // stopped during a break: the break ends now
-  breakCut: db.query<null, [number, number, number]>("UPDATE descans SET endedAt = ? WHERE sessioId = ? AND endedAt > ?"),
+  // the break going on (saved with the end it was meant to have) ends now
+  breakEnd: db.query<null, [number, number, number]>("UPDATE descans SET endedAt = MAX(?, startedAt) WHERE sessioId = ? AND endedAt = ?"),
   // sessions left without any block (and that are not going on)
   tidy: db.query<null, [string]>(`DELETE FROM sessio WHERE userId = ?1
     AND NOT EXISTS (SELECT 1 FROM timer t WHERE t.sessioId = sessio.id)
@@ -143,6 +143,16 @@ export const takeBreak = db.transaction((userId: string, now = Date.now()): bool
   return true;
 });
 
+// ends the break, whenever it is asked for, and starts the next block
+export const nextBlock = db.transaction((userId: string, now = Date.now()): boolean => {
+  const p = q.plan.get(userId);
+  if (!p || p.breakEndsAt === null || q.running.get(userId)) return false;
+  q.breakEnd.run(now, p.sessioId, p.breakEndsAt);
+  q.progress.run(p.done, null, p.label, userId);
+  q.start.run(userId, p.label, p.food, now, p.sessioId);
+  return true;
+});
+
 // starts a series: its session, its plan and its first block (returned)
 export const startSeries = db.transaction((userId: string, plan: { blocks: number; blockMs: number; breakMs: number }, label: string, food: string, now = Date.now()) => {
   const { id } = q.session.get(userId, food, label, plan.blocks, plan.blockMs, plan.breakMs)!;
@@ -153,7 +163,7 @@ export const startSeries = db.transaction((userId: string, plan: { blocks: numbe
 // thrown away by the caller, which then calls tidySessions
 export function endSeries(userId: string, now = Date.now()) {
   const p = q.plan.get(userId);
-  if (p?.sessioId) q.breakCut.run(now, p.sessioId, now);
+  if (p?.sessioId && p.breakEndsAt !== null) q.breakEnd.run(now, p.sessioId, p.breakEndsAt);
   q.remove.run(userId);
 }
 export const tidySessions = (userId: string) => q.tidy.run(userId);
@@ -186,6 +196,8 @@ const ro = {
   goOn: db.query<null, [string, string, string, number, number, number | null, number | null, number]>(
     "INSERT INTO timer (userId, label, food, startedAt, sessioId, targetMs, overMs, previMs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
 };
+// a dish becomes the first part of a session (returned)
+export function wrapDish(id: number): number { const s = ro.wrap.get(id)!.id; ro.wrapped.run(s, id); return s; }
 export function unwrapSession(userId: string, id: number) { ro.unwrap.run(id); q.tidy.run(userId); }
 // clau: "t<id>" a dish (or any timer of a session), "s<id>" a session. Returns what is wrong, if anything
 export const reopen = db.transaction((userId: string, clau: unknown, now = Date.now()): string | null => {
@@ -196,7 +208,7 @@ export const reopen = db.transaction((userId: string, clau: unknown, now = Date.
   const parts = id !== null ? ro.parts.all(id, userId) : dish ? [dish] : [], last = parts[0];
   if (!last) return "No s'ha trobat el plat";
   if (last.endedAt > now) return "Aquest plat acaba en el futur: no es pot continuar";
-  if (id === null) { id = ro.wrap.get(last.id)!.id; ro.wrapped.run(id, last.id); }
+  if (id === null) id = wrapDish(last.id);
   const s = ro.session.get(id)!;
   if (s.blocks > 0) {
     const done = Math.min(parts.filter((p) => !p.previMs).length, s.blocks), b = ro.lastBreak.get(id);
@@ -218,29 +230,17 @@ export const reopen = db.transaction((userId: string, clau: unknown, now = Date.
   return null;
 });
 
-// brings everything up to `now`: lets the block or the popcorn that has reached its length go on, and starts
-// the next block when the break has ended
+// brings everything up to `now`: lets the block or the popcorn that has reached its length go on
 export const advance = db.transaction((userId: string, now = Date.now()) => {
-  // twice at most: a break that ended starts a block, which may have reached its length too
-  for (let guard = 0; guard < 2; guard++) {
-    const p = q.plan.get(userId), r = q.running.get(userId);
-    if (r) {
-      const length = p ? p.blockMs : r.targetMs;
-      // paused or already extended: nothing to do until something is asked
-      if (length !== null && r.pausedAt === null && r.overMs === null && now >= r.startedAt + r.pausedMs - r.previMs + length) q.extend.run(length, r.id);
-      return;
-    }
-    if (!p) return;
-    if (p.breakEndsAt !== null) {
-      if (now < p.breakEndsAt) return;
-      q.start.run(userId, p.label, p.food, p.breakEndsAt, p.sessioId);
-      q.progress.run(p.done, null, p.label, userId);
-    } else {
-      // the block was stopped or thrown away some other way: the series is over
-      q.remove.run(userId);
-      q.tidy.run(userId);
-      return;
-    }
+  const p = q.plan.get(userId), r = q.running.get(userId);
+  if (r) {
+    const length = p ? p.blockMs : r.targetMs;
+    // paused or already extended: nothing to do until something is asked
+    if (length !== null && r.pausedAt === null && r.overMs === null && now >= r.startedAt + r.pausedMs - r.previMs + length) q.extend.run(length, r.id);
+  } else if (p && p.breakEndsAt === null) {
+    // the block was stopped or thrown away some other way: the series is over
+    q.remove.run(userId);
+    q.tidy.run(userId);
   }
 });
 
@@ -253,10 +253,12 @@ export function advanceEveryone(now = Date.now()) {
 // (id: of the block's timer, or of the break)
 // segueix: it goes on with the block before it, which had been stopped
 export type Step = { id: number; tipus: "bloc" | "descans"; startedAt: number; endedAt: number; segueix: 0 | 1 };
+// (a break going on, up to now: its end is still the one it was meant to have)
 const steps = db.query<Step, [number, number, number, number]>(`
   SELECT id, 'bloc' AS tipus, startedAt, endedAt, previMs > 0 AS segueix FROM timer WHERE sessioId = ?1 AND endedAt IS NOT NULL
   UNION ALL
-  SELECT id, 'descans', startedAt, MIN(endedAt, ?2), 0 FROM descans WHERE sessioId = ?3 AND startedAt < ?4
+  SELECT id, 'descans', startedAt, CASE WHEN endedAt = (SELECT breakEndsAt FROM pomodoro p WHERE p.sessioId = ?3) THEN ?2 ELSE MIN(endedAt, ?2) END, 0
+    FROM descans WHERE sessioId = ?3 AND startedAt < ?4
   ORDER BY startedAt, endedAt`);
 // its blocks and breaks, in order (a break going on, up to now)
 export const stepsOf = (sessioId: number, now = Date.now()) => steps.all(sessioId, now, sessioId, now);

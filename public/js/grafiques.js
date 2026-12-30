@@ -31,13 +31,20 @@ function recordaRangs(rangs) {
 	if (veuGrafiques()) mostraEstadistiques();
 }
 let llindarsPintats = [];
-// els colors per a n tons (sense el buit): els quatre de sempre o, si s'han triat més rangs, repartits entre ells
+// els colors per a n tons (sense el buit): els quatre de sempre o, si s'han triat més rangs, repartits en una escala
+// més ampla: en mode clar comença gairebé blanca, i en mode fosc hi acaba (allà, com més clar, més temps)
 const MIN_COLORS = 4, MAX_COLORS = 8;
 function tonsCalor(n) {
-	if (n <= 4) return CALOR.slice(1);
+	const quatre = CALOR.slice(1);
+	if (n <= 4) return quatre;
+	const fosc = esFosc(), canals = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+	// tan a prop del blanc com es pugui, mentre no es confongui amb els dies buits (amb un tema gris o negre, menys)
+	const lluny = (c) => Math.max(...canals(c).map((x, i) => Math.abs(x - canals(COLOR_BUIT)[i]))) >= 18;
+	const clar = [0.65, 0.5, 0.35, 0.2].map((t) => barreja(quatre[0], "#ffffff", t)).find(lluny) || quatre[0];
+	const escala = fosc ? [...quatre, ...(claror(quatre[3]) < 0.9 ? [barreja(quatre[3], "#ffffff", 0.6)] : [])] : [clar, ...quatre], trams = escala.length - 1;
 	return Array.from({ length: n }, (_, i) => {
-		const p = i * 3 / (n - 1), k = Math.min(2, Math.floor(p));
-		return p === k ? CALOR[1 + k] : p === k + 1 ? CALOR[2 + k] : barreja(CALOR[1 + k], CALOR[2 + k], p - k);
+		const p = i * trams / (n - 1), k = Math.min(trams - 1, Math.floor(p));
+		return barreja(escala[k], escala[k + 1], p - k);
 	});
 }
 function obreRangs() {
@@ -47,10 +54,7 @@ function obreRangs() {
 }
 // una fila per color; els que passen de quatre es poden treure
 // (cada tall s'escriu en hores i minuts; aquí, en minuts, o NaN si és buit)
-const valorsRangs = () => [...document.querySelectorAll("#files-rangs label")].map((f) => {
-	const [h, m] = f.querySelectorAll("input");
-	return h.value || m.value ? Number(h.value) * 60 + Number(m.value) : NaN;
-});
+const valorsRangs = () => [...document.querySelectorAll("#files-rangs label")].map(llegeixHM);
 function pintaRangs(talls) {
 	const n = talls.length + 1, tons = tonsCalor(n), darrer = el("span");
 	const mostra = (i) => el("i", { style: "background:" + tons[i] });
@@ -58,11 +62,10 @@ function pintaRangs(talls) {
 	const camp = (max, i, que) => el("input", { type: "number", min: 0, max, step: 1, inputMode: "numeric", placeholder: "0", ariaLabel: "tall " + (i + 1) + ", " + que, oninput: pintaDarrer });
 	$("files-rangs").replaceChildren(...talls.map((v, i) => {
 		const h = camp(24, i, "hores"), m = camp(59, i, "minuts");
-		const posa = (x) => { h.value = x >= 60 ? Math.floor(x / 60) : ""; m.value = x % 60 || x < 60 ? x % 60 : ""; };
-		if (Number.isInteger(v)) posa(v);
-		// 85 min són 1 h i 25 min
-		m.onchange = () => { const x = valorsRangs()[i]; if (Number(m.value) >= 60 && Number.isInteger(x)) posa(x); };
-		return el("div", { className: "fila-rang" }, el("label", {}, mostra(i), "menys de", el("span", { className: "tall" }, h, "h", m, "min")),
+		const tall = el("span", { className: "tall" }, h, "h", m, "min");
+		if (Number.isInteger(v)) posaHM(tall, v);
+		tall.onchange = () => arreglaHM(tall);
+		return el("div", { className: "fila-rang" }, el("label", {}, mostra(i), "menys de", tall),
 			...(n > MIN_COLORS ? [icona(NO, "treu aquest color", () => pintaRangs(valorsRangs().filter((_, k) => k !== i)))] : []));
 	}), el("div", { className: "fila-rang" }, el("span", { className: "darrer-rang" }, mostra(n - 1), darrer)));
 	pintaDarrer();
@@ -379,13 +382,14 @@ const MAX_PORCIONS = 5;
 // d'un de mitjà, alternant (així dues porcions del costat no s'assemblen)
 const tonsFormatget = () => {
 	const c = COLOR_ACTUAL, ll = claror(c), blanc = (t) => barreja(c, "#ffffff", t), negre = (t) => barreja(c, "#000000", t);
-	// (en mode fosc, els tons foscos es perdrien sobre el fons: sempre cap al clar)
+	// (en mode fosc, els tons foscos es perdrien sobre el fons: cap al clar, si el color no ho és ja)
+	if (esFosc() && ll > 0.75) return [c, negre(0.2), negre(0.35), negre(0.48), negre(0.6)];
 	if (ll < 0.3 || esFosc()) return [c, blanc(0.3), blanc(0.5), blanc(0.64), blanc(0.76)];
 	if (ll > 0.75) return [c, negre(0.25), negre(0.45), negre(0.62), negre(0.78)];
 	return [c, negre(0.5), blanc(0.5), negre(0.78), blanc(0.72)];
 };
 // (cap al fons: en mode fosc, foscos)
-const colorAltres = () => barreja(COLOR_ACTUAL, COLOR_FONS, esFosc() ? 0.6 : 0.8), colorSenseEtiqueta = () => barreja(COLOR_ACTUAL, COLOR_FONS, esFosc() ? 0.75 : 0.9);
+const colorAltres = () => barreja(COLOR_ACTUAL, COLOR_FONS, !esFosc() ? 0.8 : claror(COLOR_ACTUAL) > 0.75 ? 0.74 : 0.6), colorSenseEtiqueta = () => barreja(COLOR_ACTUAL, COLOR_FONS, !esFosc() ? 0.9 : claror(COLOR_ACTUAL) > 0.75 ? 0.84 : 0.75);
 const percent = (ms, total) => { const p = (ms / total) * 100; return p < 1 ? "<1 %" : Math.round(p) + " %"; };
 // el temps de cada cosa (clau(t) → { nom, ms }) dels plats que comencen dins el període
 function repartiment(ini, fi, clau, nom, filtre = () => true) {

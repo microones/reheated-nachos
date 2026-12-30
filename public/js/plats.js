@@ -59,7 +59,8 @@ function filaNormal(t) {
 	tr.dataset.id = clauPlat(t);
 	const etiqueta = td(t.label ? "etiqueta" : "etiqueta gris", el("span", { className: "nom-etiqueta" }, t.label || "—"));
 	if (t.sessio) etiqueta.append(" ", botoFil(t));
-	if (t.pendent && !connexio) etiqueta.append(" ", el("small", {}, "pendent"));
+	// (fet sense connexió: fins que és al servidor. Només ho veu qui l'ha fet)
+	if (t.pendent) etiqueta.append(" ", el("span", { className: "sense-pujar", innerHTML: SENSE_WIFI, title: "encara no s'ha pujat", role: "img", ariaLabel: "encara no s'ha pujat" }));
 	// als recents de la principal, la fletxa que l'obre (a la resta de llocs no es veu)
 	const obert = recentObert === clauPlat(t);
 	tr.classList.toggle("oberta", obert);
@@ -140,10 +141,11 @@ function filaEdicio(t) {
 		const ms = llegeixDurada(durada.value);
 		if (!startedAt || ms === null) return error("La data o el temps no són vàlids (temps: h:mm:ss).");
 		const keepMs = durada.value.trim() === duracio(t.endedAt - t.startedAt) ? t.endedAt - t.startedAt : ms;
+		const cos = { label: etiqueta.value, startedAt, endedAt: startedAt + keepMs };
 		try {
-			const nou = await canvia(t, "edit", { label: etiqueta.value, startedAt, endedAt: startedAt + keepMs });
+			if (startedAt === t.startedAt && cos.endedAt === t.endedAt) await canvia(t, "edit", cos); else if (!(await desaHores(t, cos))) return;
 			// la data o el temps poden haver canviat: es torna a carregar tot (llista, darrer plat, gràfiques)
-			tr.replaceWith(filaNormal(nou));
+			tr.replaceWith(filaNormal({ ...t, ...cos, ms: undefined }));
 			await carrega();
 		} catch (err) { error(err.message); }
 	};
@@ -207,7 +209,8 @@ function filaEdicioSessio(t) {
 		const malament = canviats.length ? incoherencia() : null;
 		if (malament) return error(malament);
 		const de = (tipus) => canviats.filter((x) => x.p.tipus === tipus).map((x) => ({ id: x.p.id, startedAt: x.startedAt, ms: x.ms }));
-		try { await canvia(t, "edit", { label: etiqueta.value, blocks: de("bloc"), descansos: de("descans") }); tr.replaceWith(filaNormal(t)); await carrega(); }
+		const cos = { label: etiqueta.value, blocks: de("bloc"), descansos: de("descans") };
+		try { if (!canviats.length) await canvia(t, "edit", cos); else if (!(await desaHores(t, cos))) return; tr.replaceWith(filaNormal(t)); await carrega(); }
 		catch (err) { error(err.message); }
 	};
 	for (const x of passos) x.inici.onchange = x.durada.onchange = llegeix;
@@ -288,9 +291,7 @@ function mostraRecents(timers, darrer, total) {
 $("llista-recents").onclick = (e) => {
 	const tr = e.target.closest("tr.plat");
 	if (!tr || tr.classList.contains("a-esborrar") || e.target.closest("td.accions, .fil-boto")) return;
-	// un comentari a mig escriure no es tanca
-	const comentari = $("llista-recents").querySelector("tr.fila-comentari");
-	if (comentari) { if (comentari.canvis()) return comentari.enfoca(); comentari.remove(); }
+	$("llista-recents").querySelector("tr.fila-comentari")?.remove();
 	recentObert = recentObert === tr.dataset.id ? null : tr.dataset.id;
 	for (const x of $("llista-recents").querySelectorAll("tr.plat")) {
 		const obert = x.dataset.id === recentObert;
@@ -318,7 +319,7 @@ function mostraLlista(timers, total, totalMs) {
 // `suau`: en segon pla; si no hi ha res de nou, les llistes no es tornen a pintar (i no es perd el que s'hi edita)
 let nCarrega = 0, carregaPintada = 0, signatura = null;
 let llistesPendents = false;
-const editantLlistes = () => !!document.querySelector(":is(#darrer-plat, #llista-recents, #llista) :is(input, textarea, .a-esborrar)");
+const editantLlistes = () => $("comentari").open || !!document.querySelector(":is(#darrer-plat, #llista-recents, #llista) :is(input, textarea, .a-esborrar)");
 async function carrega(suau = false) {
 	const torn = ++nCarrega;
 	// amb filtres, les gràfiques es fan només amb els plats que hi passen (totsElsCronos són sempre tots:
@@ -360,9 +361,18 @@ function pintaDades({ estat, tots, filtrats, perData }, suau) {
 	const abans = enMarxa, descansAbans = pomodoro;
 	enMarxa = running;
 	pomodoro = serie;
+	const plat = menjarDe((abans || descansAbans || {}).food), nou = esSecret(plat) && (unlocked || []).includes(plat.id);
 	desaDesbloquejats(unlocked || []);
+	if (nou) revela(plat);
+	// (una còpia desada per una versió d'abans no diu quan)
+	rebostMeu = estat.rebost || Object.fromEntries((unlocked || []).map((f) => [f, 0]));
+	neveraMeva = estat.nevera || null;
+	if (apartat === "rebost") pintaMeuRebost();
+	pintaAvisGeneral(estat.avis);
 	if (connexio && !deCopia && estat.temporada) desaTemporada(estat.temporada);
-	if (!deCopia && !eraCopia) sonaSiHaAcabat(abans, descansAbans);
+	if (!deCopia && !eraCopia) sonaSiHaAcabat(abans);
+	// (un descans que ja havia passat del seu temps quan s'ha obert la pàgina no sona)
+	if (descansPassat() && descansAbans?.breakEndsAt !== pomodoro.breakEndsAt) sonatPer = clauFinal();
 	// (el que s'ha escrit per al plat següent no s'esborra)
 	if (!running && !serie && (abans || descansAbans)) $("etiqueta").value = "";
 	totsElsCronos = tots;
@@ -384,4 +394,5 @@ function pintaDades({ estat, tots, filtrats, perData }, suau) {
 	signatura = nova;
 	if (!deCopia) actualitzaNotificacio();
 	directe();
+	preguntaSolapat();
 }

@@ -4,6 +4,7 @@
 // si la xarxa falla (o nginx diu que l'app no hi és), no vol dir que la sessió hagi caducat: es continua amb
 // el que hi ha desat en aquest dispositiu (fora-linia.js), i els canvis s'envien en tornar la connexió
 let connexio = true;
+let manteniment = false;   // (el servidor hi és, però de moment no hi deixa entrar: es continua igual que sense connexió)
 // el que ja s'ha demanat (versions del servidor, vegeu "en directe"), quan, i si hi ha una versió nova de la web
 const versions = {};
 let amicsDemanats = 0, webNova = false;
@@ -22,7 +23,7 @@ function posaConnexio(si) {
 async function pintaConnexio() {
 	const n = soc ? (await ForaLinia.accions(soc.id)).length : 0;
 	$("avis-xarxa").hidden = connexio;
-	$("avis-xarxa").textContent = "sense connexió" + (n ? " | " + n + (n === 1 ? " canvi pendent" : " canvis pendents") : "");
+	$("avis-xarxa").replaceChildren(...(manteniment ? ["l'app és en manteniment"] : [iconaSenseWifi(), "sense connexió"]), n ? " | " + n + (n === 1 ? " canvi pendent" : " canvis pendents") : "");
 }
 // el que es desa per quan no hi ha connexió (la llista de plats, només sense filtres)
 const COPIES = ["api/auth/get-session", "api/timers/all", "api/recipes", "api/account/settings"];
@@ -59,7 +60,10 @@ async function api(path, body) {
 		? { credentials: "same-origin" }
 		: { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 	if (!res || (res.status >= 502 && res.status <= 504)) {
+		const abans = manteniment;
+		try { manteniment = !!res && JSON.parse(res.text).manteniment === true; } catch { manteniment = false; }
 		posaConnexio(false);
+		if (abans !== manteniment) pintaConnexio();
 		const c = copia && await ForaLinia.llegeix(copia);
 		if (c && (!soc || c.de === soc.id)) return c.dades;
 		throw new SenseXarxa();
@@ -120,8 +124,9 @@ function sincronitza() {
 				for (const x of r.resultats) fetes.set(x.uid, x);
 				// un de temporada que ha arribat quan ja no n'era
 				const canviat = r.resultats.find((x) => x.data && x.data.canviat);
-				if (canviat) avis(menjarDe(canviat.data.canviat).nom + ": ja no és de temporada. El temps es desa amb un plat de sempre.");
+				if (canviat) avis(nomPlat(menjarDe(canviat.data.canviat)) + ": ja no és de temporada. El temps es desa amb un plat de sempre.");
 				if (r.desats) avis("hi havia un altre plat en marxa: el d'aquest dispositiu s'ha desat.");
+				if (r.solapats && r.solapats.length && !esDemo()) { llegeixSolapats(); recordaSolapats(r.solapats); setTimeout(preguntaSolapat, 600); }
 			}
 		} catch (err) { if (!(err instanceof SenseXarxa)) throw err; }
 		finally { sincronitzant = null; pintaConnexio(); }
