@@ -3,10 +3,10 @@ self.addEventListener("install", (e) => e.waitUntil(desaFitxers().then(() => sel
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 // ---- sense internet ----
-// Es desa la pàgina, les imatges i els sons. Amb connexió, sempre primer la xarxa (es veu la versió nova); la còpia
+// Es desa la pàgina (amb l'estil i el codi), les imatges i els sons. Amb connexió, sempre primer la xarxa (es veu la versió nova); la còpia
 // només surt si la xarxa falla. Les respostes de l'API no es desen mai aquí: les dades, les desa la pàgina (fora-linia.js).
 const COPIA = "app";
-const FITXERS = ["./", "fora-linia.js", "manifest.webmanifest", "so-ding.mp3", "so-acabat.mp3", "favicon.png", "favicon.ico", "icona-192.png",
+const FITXERS = ["manifest.webmanifest", "so-ding.mp3", "so-acabat.mp3", "favicon.png", "favicon.ico", "icona-192.png",
 	"fum.svg", "natxo.svg", "icona.svg", "natxos.png", "natxos-color.png", "natxos-color-fosc.png", "tomaquet.png", "tomaquet-color.png",
 	"crispetes.png", "crispetes-color.png", "crispetes-color-fosc.png", "gat-actually.png", "microones-a-ma-bw-1.webp", "microones-reheating-nachos-a-ma-bw-1.webp",
 	"microones-reheating-pomodoro-a-ma-bw-1.webp", "microones-reheating-crispetes-1.webp", "microones-reheating-crispetes-2.webp", "microones-reheating-crispetes-3.webp",
@@ -14,19 +14,48 @@ const FITXERS = ["./", "fora-linia.js", "manifest.webmanifest", "so-ding.mp3", "
 	"monster.png", "monster-color.png", "monster-color-fosc.png", "microones-reheating-monster.webp"];
 async function desaFitxers() {
 	const copia = await caches.open(COPIA);
-	await Promise.allSettled(FITXERS.map((f) => copia.add(f)));
+	await Promise.allSettled([fetch("./").then((r) => r.ok && desaPagina(r)), ...FITXERS.map((f) => copia.add(f))]);
+}
+// L'estil i el codi porten la versió a l'adreça (?v=...; web.ts). La pàgina només es desa quan ja els té tots, i així la
+// còpia sempre és sencera i d'una sola versió. Es treuen els d'abans, menys els de la pàgina que hi havia: pot ser oberta
+const codiDe = (html) => [...html.matchAll(/(?:src|href)="([\w/-]+\.(?:js|css)(?:\?v=\w+)?)"/g)].map((m) => url(m[1]));
+async function desaPagina(r) {
+	const copia = await caches.open(COPIA), vella = await copia.match("./");
+	const nous = codiDe(await r.clone().text()), abans = vella ? codiDe(await vella.text()) : [];
+	await Promise.all(nous.map(async (u) => {
+		if (await copia.match(u, { ignoreVary: true })) return;
+		const c = await fetch(u);
+		if (!c.ok) throw new Error("no hi ha " + u);
+		await copia.put(u, c);
+	}));
+	await copia.put("./", r);
+	for (const k of await copia.keys()) if (/\.(js|css)$/.test(new URL(k.url).pathname) && !nous.includes(k.url) && !abans.includes(k.url)) await copia.delete(k);
+}
+let trencada = 0;   // quan ha faltat un fitxer del codi: la pàgina es torna a carregar (index.html), i llavors surt la còpia
+async function codi(req) {
+	const copia = await caches.open(COPIA), guardat = await copia.match(req, { ignoreVary: true });
+	if (guardat) return guardat;
+	try {
+		// (si no contesta i hi ha una pàgina desada, no s'espera més)
+		const massa = (await copia.match("./")) ? [new Promise((si) => setTimeout(si, 8000))] : [];
+		const r = await Promise.race([fetch(req), ...massa]);
+		if (r && r.ok) return r;
+	} catch {}
+	trencada = Date.now();
+	return Response.error();
 }
 const caiguda = (r) => r.status >= 502 && r.status <= 504;   // nginx hi és, però l'app no
 let deCopia = 0;   // quan s'ha servit la pàgina desada: els seus fitxers també surten de la còpia, sense tornar a esperar la xarxa
-async function pagina(req) {
-	const copia = await caches.open(COPIA), guardada = await copia.match("./");
+async function pagina(e) {
+	const req = e.request, copia = await caches.open(COPIA), guardada = await copia.match("./");
+	if (guardada && Date.now() - trencada < 10000) { deCopia = Date.now(); return guardada; }
 	// una connexió que no contesta: al cap de 4 segons, la còpia
 	const massa = guardada && new Promise((si) => setTimeout(() => si(null), 4000));
 	try {
-		const xarxa = fetch(req).then((r) => {
-			if (r.ok && !r.redirected && (r.headers.get("content-type") || "").startsWith("text/html")) copia.put("./", r.clone());
-			return r;
-		});
+		const xarxa = fetch(req);
+		e.waitUntil(xarxa.then((r) => {
+			if (r.ok && !r.redirected && (r.headers.get("content-type") || "").startsWith("text/html")) return desaPagina(r.clone());
+		}).catch(() => {}));
 		const r = await (massa ? Promise.race([xarxa, massa.then((x) => { xarxa.catch(() => {}); return x; })]) : xarxa);
 		if (r && !(guardada && caiguda(r))) return r;
 		deCopia = Date.now();
@@ -54,7 +83,8 @@ self.addEventListener("fetch", (e) => {
 	if (e.request.method !== "GET" || u.origin !== arrel.origin || !u.pathname.startsWith(arrel.pathname)) return;
 	const ruta = u.pathname.slice(arrel.pathname.length);
 	if (ruta.startsWith("api/") || ruta.startsWith("demo") || ruta === "privacitat") return;
-	if (e.request.mode === "navigate") e.respondWith(pagina(e.request));
+	if (e.request.mode === "navigate") e.respondWith(pagina(e));
+	else if (u.searchParams.has("v") && /\.(js|css)$/.test(ruta)) e.respondWith(codi(e.request));
 	else if (/^[\w-]+\.\w+$/.test(ruta)) e.respondWith(fitxer(e.request));
 });
 

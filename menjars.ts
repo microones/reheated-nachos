@@ -4,7 +4,7 @@
 // Els dies els decideix sempre el rellotge del servidor, amb l'hora de Barcelona: el que digui el dispositiu (l'hora de les
 // accions fetes sense connexió, per exemple) aquí no compta.
 //
-// Per afegir-ne un: una línia a TEMPORADES, els dibuixos (logos/temporada.py), una entrada a MENJARS (public/index.html) i
+// Per afegir-ne un: una línia a TEMPORADES, els dibuixos (logos/temporada.py), una entrada a MENJARS (public/js/menjar.js) i
 // el nom a NOMS (public/fora-linia.js i public/sw.js).
 import { POMODORO_FOOD, POPCORN_FOOD } from "./pomodoro";
 

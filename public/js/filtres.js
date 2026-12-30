@@ -1,0 +1,127 @@
+// Els filtres de "tots els plats"
+
+// ---- filtres de "tots els plats" (els valida també el servidor) ----
+// els camps d'un filtre (n'hi pot haver diversos: n'hi ha prou que se'n compleixi un)
+const campsDe = (filtre) => [...document.querySelectorAll(`#form-filtres .camps[data-filtre="${filtre}"] > .camp-filtre`)];
+const MAX_CAMPS = 10;   // com el servidor
+const campPle = (c) => [...c.querySelectorAll("input, select")].some((x) => x.value !== "");
+// el + surt a l'últim camp quan és ple; la creu, a tots menys el primer
+function botonsCamps() {
+	for (const caixa of document.querySelectorAll("#form-filtres .camps")) {
+		const camps = [...caixa.children];
+		camps.forEach((c, i) => {
+			let b = c.querySelector(".botons-camp");
+			if (!b) { b = el("span", { className: "botons-camp" }); c.append(b); }
+			b.replaceChildren(
+				...(i === camps.length - 1 && campPle(c) && camps.length < MAX_CAMPS ? [icona(MES, "afegeix-ne un altre", () => afegeixCamp(caixa))] : []),
+				...(i > 0 ? [icona(NO, "treu-lo", () => { c.remove(); botonsCamps(); aplicaFiltres(); })] : []));
+		});
+	}
+}
+function afegeixCamp(caixa) {
+	const nou = caixa.firstElementChild.cloneNode(true);
+	nou.querySelector(".botons-camp")?.remove();
+	for (const x of nou.querySelectorAll("input, select")) { x.removeAttribute("id"); x.value = ""; }
+	caixa.append(nou);
+	botonsCamps();
+	nou.querySelector("input, select").focus();
+}
+// treure els filtres també treu els camps de més
+function treuCampsDeMes() {
+	for (const caixa of document.querySelectorAll("#form-filtres .camps")) while (caixa.children.length > 1) caixa.lastElementChild.remove();
+	botonsCamps();
+}
+
+let etiquetesFiltre = [];   // les etiquetes que surten a la llista; cada <select> en guarda la posició
+// les teves etiquetes (de més a menys usada), sense perdre les que hi ha triades
+function omplEtiquetesFiltre() {
+	const sels = campsDe("etiqueta").map((c) => c.querySelector("select"));
+	const triades = sels.map((sel) => sel.value === "" ? null : etiquetesFiltre[Number(sel.value)]);
+	const usos = new Map();
+	for (const t of totsElsCronos) usos.set(t.label, (usos.get(t.label) || 0) + 1);
+	etiquetesFiltre = [...usos.keys()].sort((a, b) => (a === "") - (b === "") || usos.get(b) - usos.get(a) || a.localeCompare(b, "ca"));
+	for (const t of triades) if (t !== null && !etiquetesFiltre.includes(t)) etiquetesFiltre.push(t);
+	sels.forEach((sel, i) => {
+		sel.replaceChildren(el("option", { value: "" }, "totes"),
+			...etiquetesFiltre.map((e, j) => el("option", { value: String(j) }, e || "sense etiqueta")));
+		sel.value = triades[i] === null ? "" : String(etiquetesFiltre.indexOf(triades[i]));
+	});
+}
+$("filtre-plat").replaceChildren(el("option", { value: "" }, "tots"), ...MENJARS.map((m) => el("option", { value: m.id }, m.nom)));
+// mitjanit (hora local) d'un dia "aaaa-mm-dd", més `dies`
+const migNit = (valor, dies = 0) => { const [a, m, d] = valor.split("-").map(Number); return new Date(a, m - 1, d + dies).getTime(); };
+const diaInput = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+// els paràmetres dels filtres per a l'API (només els que tenen valor; els d'un mateix filtre, repetits)
+function parametresFiltres() {
+	const f = $("form-filtres"), p = new URLSearchParams();
+	if (!connexio) return p;   // els filtres els fa el servidor
+	const valor = (c, nom) => c.querySelector(`[name="${nom}"]`).value;
+	for (const c of campsDe("data")) {
+		const des = valor(c, "des"), fins = valor(c, "fins");
+		// el dia de "fins a" hi és inclòs
+		if (des || fins) p.append("periode", (des ? migNit(des) : "") + "~" + (fins ? migNit(fins, 1) : ""));
+	}
+	for (const c of campsDe("etiqueta")) { const v = valor(c, "etiqueta"); if (v !== "") p.append("etiqueta", etiquetesFiltre[Number(v)] ?? ""); }
+	for (const c of campsDe("plat")) { const v = valor(c, "plat"); if (v) p.append("plat", v); }
+	for (const c of campsDe("temps")) {
+		const mes = valor(c, "mesDe"), menys = valor(c, "menysDe");
+		if (mes !== "" || menys !== "") p.append("temps", mes + "~" + menys);
+	}
+	for (const c of campsDe("estrelles")) { const v = valor(c, "estrelles"); if (v) p.append("estrelles", v); }
+	if (f.comentari.value) p.set("comentari", f.comentari.value);
+	if (f.text.value.trim()) p.set("text", f.text.value.trim());
+	return p;
+}
+// quants filtres hi ha (els camps d'un mateix filtre compten com un de sol)
+function filtresActius() {
+	const p = parametresFiltres();
+	return ["periode", "etiqueta", "plat", "temps", "estrelles", "comentari", "text"].filter((k) => p.has(k)).length;
+}
+// filtrar torna a començar per les 10 primeres
+const aplicaFiltres = () => { quants = PLATS_DE_PRIMER; carrega().catch((err) => error(err.message)); };
+let esperaText;
+$("form-filtres").addEventListener("change", () => { botonsCamps(); aplicaFiltres(); });
+$("form-filtres").addEventListener("input", (e) => {
+	botonsCamps();
+	if (e.target.name !== "text") return;
+	clearTimeout(esperaText);
+	esperaText = setTimeout(aplicaFiltres, 350);
+});
+$("form-filtres").addEventListener("submit", (e) => e.preventDefault());
+$("form-filtres").addEventListener("reset", () => setTimeout(() => { treuCampsDeMes(); aplicaFiltres(); }));
+botonsCamps();
+$("treu-filtres-dalt").onclick = () => $("form-filtres").reset();
+// dreceres de període
+for (const b of document.querySelectorAll("#form-filtres [data-periode]")) {
+	b.onclick = () => {
+		// (el període de la drecera substitueix els que hi hagi)
+		const inici = iniciPeriode(b.dataset.periode), caixa = campsDe("data")[0];
+		while (caixa.nextElementSibling) caixa.nextElementSibling.remove();
+		// "tot": sense límits de data
+		caixa.querySelector('[name="des"]').value = inici ? diaInput(inici) : "";
+		caixa.querySelector('[name="fins"]').value = inici ? diaInput(new Date()) : "";
+		botonsCamps();
+		aplicaFiltres();
+	};
+}
+function iniciPeriode(nom) {
+	const avui = new Date();
+	return { sempre: null, avui: avui, setmana: dilluns(avui), mes: new Date(avui.getFullYear(), avui.getMonth(), 1), any: new Date(avui.getFullYear(), 0, 1) }[nom];
+}
+// la drecera que correspon a les dates triades surt marcada
+function marcaDrecera() {
+	const avui = diaInput(new Date()), camps = campsDe("data");
+	// amb diversos períodes, cap drecera
+	const f = camps.length === 1 ? { des: camps[0].querySelector('[name="des"]'), fins: camps[0].querySelector('[name="fins"]') } : { des: { value: "x" }, fins: { value: "y" } };
+	let trobada = false;   // només una (un dilluns, "avui" i "aquesta setmana" són el mateix dia: guanya la primera)
+	for (const b of document.querySelectorAll("#form-filtres [data-periode]")) {
+		const inici = iniciPeriode(b.dataset.periode);
+		const actiu = !trobada && (inici ? f.des.value === diaInput(inici) && f.fins.value === avui : !f.des.value && !f.fins.value);
+		trobada ||= actiu;
+		b.classList.toggle("actiu", actiu);
+		b.setAttribute("aria-pressed", actiu);
+	}
+}
+
+$("mostra-mes").onclick = () => { quants = (quants || PLATS_DE_PRIMER) + 10; carrega().catch((err) => error(err.message)); };
+$("mostra-tots").onclick = () => { quants = 0; carrega().catch((err) => error(err.message)); };

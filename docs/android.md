@@ -5,11 +5,11 @@ L'app és la mateixa web (`public/index.html`) dins d'una finestra pròpia (un *
 | què canvies | què cal fer |
 | --- | --- |
 | pantalles, textos, plats, temes, gràfiques, estadístiques | desplegar la web |
-| textos, botons, fases i color de la notificació; com funciona el pomodoro; el mode sense internet | desplegar la web (`public/fora-linia.js`, `index.html`) |
+| textos, botons, fases i color de la notificació; com funciona el pomodoro; el mode sense internet | desplegar la web (`public/fora-linia.js`, `public/js/avisos.js`) |
 | els **sons** de la notificació, la icona i el nom de l'app, els permisos, el domini | versió nova a Google Play |
 | la versió d'Android que exigeix Google (un cop l'any) | versió nova a Google Play |
 
-Una versió nova de la web ha de funcionar amb les apps ja instal·lades. Si mai no pot ser, s'apuja `VERSIO` a `Pagina.java` i `APP_MINIMA` a `index.html`: a qui tingui l'app vella li surt "actualitza l'app".
+Una versió nova de la web ha de funcionar amb les apps ja instal·lades. Si mai no pot ser, s'apuja `VERSIO` a `Pagina.java` i `APP_MINIMA` a `public/js/avisos.js`: a qui tingui l'app vella li surt "actualitza l'app".
 
 ## Com funciona
 - **El guió.** La pàgina envia a l'app una llista de fases amb l'hora de cadascuna ("escalfant fins a les 10:25", "a partir de les 10:25, temps de més") amb el títol, els botons i el so. L'app les segueix sola, amb alarmes del sistema. No sap què és un pomodoro. Amb l'app oberta sona la pàgina (els pips comencen 2 segons abans); tancada, la notificació, just al final.

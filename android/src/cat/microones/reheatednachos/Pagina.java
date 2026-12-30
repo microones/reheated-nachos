@@ -12,7 +12,7 @@ import org.json.*;
 /**
  * La web de l'app dins d'un WebView, i el canal per parlar-hi. La fan servir la pantalla (Principal) i, amb l'app
  * tancada, els botons de la notificació i l'enviament de canvis pendents, que l'obren un moment sense ensenyar-la.
- * El canal (postWebMessage) només s'entrega a una pàgina del nostre domini. Els missatges són a index.html, "l'app d'Android".
+ * El canal (postWebMessage) només s'entrega a una pàgina del nostre domini. Els missatges són a public/js/avisos.js.
  */
 class Pagina {
 	/** Versió del canal: s'apuja quan se n'afegeix un missatge. La web la llegeix al nom del navegador. */

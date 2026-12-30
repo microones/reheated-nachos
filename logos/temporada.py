@@ -5,7 +5,7 @@
 #   public/microones-reheating-<plat>.webp
 #                                  el microones escalfant-lo: tot en vermell (el tema el repinta) i amb el fum dels natxos
 # Ús: python3 -I logos/temporada.py [plat...]   (des de l'arrel del repo)
-# Per afegir-ne un: la foto a logos/<plat>-original.jpg, una línia a PLATS i, després, MENJARS (index.html) i menjars.ts.
+# Per afegir-ne un: la foto a logos/<plat>-original.jpg, una línia a PLATS i, després, MENJARS (public/js/menjar.js) i menjars.ts.
 import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageMath, ImageOps
 

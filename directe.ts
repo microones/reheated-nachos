@@ -4,9 +4,8 @@
 // The events never carry data, only what has changed ("plats": my dishes; "amics": what the friends page shows;
 // "compte": my settings and favourites) and its version; the page then asks for it as always, with the same checks.
 // The versions are only in memory: after a restart they are all different, and the pages ask for everything once.
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { auth, DEMO_EMAIL } from "./auth";
+import { versioWeb } from "./web";
 
 export type Que = "plats" | "amics" | "compte";
 const BEAT_MS = 25_000;                 // under the 60 s after which nginx closes a silent connection
@@ -16,7 +15,7 @@ const GROUP_MS: Record<Que, number> = { plats: 50, amics: 400, compte: 400 };   
 
 const START = Date.now().toString(36);
 // the page that is being served: whoever has an older one open will load it again when it doesn't bother
-const WEB = createHash("sha256").update(["index.html", "fora-linia.js"].map((f) => readFileSync(new URL(`./public/${f}`, import.meta.url), "utf8")).join("\0")).digest("hex").slice(0, 12);
+const WEB = versioWeb();
 
 const versions = new Map<string, number>();
 export const versio = (userId: string, que: Que) => `${START}.${versions.get(`${que} ${userId}`) ?? 0}`;

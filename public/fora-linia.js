@@ -1,4 +1,4 @@
-// El que cal per fer servir l'app sense internet, sense tocar la pàgina (index.html fa la resta):
+// El que cal per fer servir l'app sense internet, sense tocar la pàgina (public/js/ fa la resta):
 // - les accions pendents d'enviar i la còpia de les dades ja carregades (IndexedDB, de cada compte);
 // - el mateix que fan pomodoro.ts i server.ts amb el plat en marxa, per saber com està sense preguntar-ho;
 // - el "guió" de la notificació de l'app d'Android: què ha de mostrar, a quina hora i amb quins botons.

@@ -5,13 +5,14 @@ import { canvia, eventsApi, tancaCanals, versio } from "./directe";
 import { POMODORO_FOOD, POPCORN_FOOD, readMinutes, startPopcorn, activeSession, advance, advanceEveryone, endSeries, planOf, readPlan, relabelSeries, reopen, startSeries, stepsOf, takeBreak, tidySessions, unwrapSession } from "./pomodoro";
 
 import { sincronitza, type Resposta } from "./sincro";
+import { codi, pagina } from "./web";
 import { deTemporada, disponible, FOODS, temporada } from "./menjars";
 
 // old address of the app, redirected to BASE
 const OLD_BASE = "/demo";
 
 // sections of the app, each at /app/<name>: same page, the browser shows the matching view.
-// To add one: put its name here, and a <section id="vista-<name>"> plus an entry in APARTATS in index.html
+// To add one: put its name here, and a <section id="vista-<name>"> in index.html plus an entry in APARTATS in public/js/pagines.js
 const SECTIONS = ["estadistiques", "amics", "configuracio", "canvia-contrasenya", "admin"];
 // sections the demo account doesn't have (it is shared by every visitor)
 const NOT_FOR_DEMO = ["amics", "configuracio", "canvia-contrasenya"];
@@ -852,8 +853,6 @@ async function guardEmail(req: Request, path: string): Promise<Response | null> 
   }
 }
 
-const page = Bun.file(new URL("./public/index.html", import.meta.url));
-
 const privacy = Bun.file(new URL("./public/privacitat.html", import.meta.url));
 
 Bun.serve({
@@ -886,8 +885,7 @@ Bun.serve({
     const avatar = path.match(/^\/api\/avatar\/([\w-]+)$/);
     if (avatar && req.method === "GET") return avatarImage(req, avatar[1]!);
     if (path === "/api/friends" || path.startsWith("/api/friends/")) return friendsApi(req, path);
-    // no-cache: the browser always checks for a newer page (otherwise phones keep showing old versions)
-    if (path === "/") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+    if (path === "/") return pagina(req);
     const section = path.match(/^\/([\w-]+)\/?$/)?.[1];
     if (section && SECTIONS.includes(section)) {
       // sections need a session: without one, go to the main page, which shows the sign-in form
@@ -898,10 +896,12 @@ Bun.serve({
       const me = session.user as typeof session.user & { isAdmin?: boolean; mustChangePassword?: boolean };
       if (section === "admin" && (!me.isAdmin || me.mustChangePassword)) return Response.redirect(`${BASE}/`, 302);
       if (path.endsWith("/")) return Response.redirect(`${BASE}/${section}`, 301);
-      return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+      return pagina(req);
     }
+    const code = codi(req, path.slice(1));
+    if (code) return code;
     // installable web app (PWA): manifest and service worker, never cached so updates show up at once
-    if (path === "/manifest.webmanifest" || path === "/sw.js" || path === "/fora-linia.js") {
+    if (path === "/manifest.webmanifest" || path === "/sw.js") {
       const type = path.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/manifest+json";
       return new Response(Bun.file(new URL(`./public${path}`, import.meta.url)), { headers: { "content-type": type, "cache-control": "no-cache" } });
     }
