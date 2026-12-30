@@ -1,6 +1,7 @@
 // El que ha passat, per al panell d'admin: què han fet els admins, els errors del servidor i quant triga a contestar.
 // Aquí no s'hi desa cap nom ni cap correu: només els id, que s'esborren amb el compte.
 import { db } from "./auth";
+const Noms = require("./public/js/noms.js") as Record<"amb" | "de" | "a", (nom: string, genere: string | null) => string>;
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS admin_log (
@@ -16,7 +17,7 @@ db.exec(`
 const MAX_ERRORS = 200;
 const q = {
   apunta: db.query<null, [number, string, string | null, string]>("INSERT INTO admin_log (at, adminId, userId, text) VALUES (?, ?, ?, ?)"),
-  registre: db.query<{ at: number; admin: string | null; usuari: string | null; text: string }, []>(`SELECT l.at, a.name AS admin, u.name AS usuari, l.text
+  registre: db.query<{ at: number; admin: string | null; gAdmin: string | null; usuari: string | null; gUsuari: string | null; text: string }, []>(`SELECT l.at, a.name AS admin, a.gender AS gAdmin, u.name AS usuari, u.gender AS gUsuari, l.text
     FROM admin_log l LEFT JOIN user a ON a.id = l.adminId LEFT JOIN user u ON u.id = l.userId ORDER BY l.id DESC LIMIT 200`),
   error: db.query<null, [number, string]>("INSERT INTO error_log (at, text) VALUES (?, ?)"),
   poda: db.query<null, [number]>("DELETE FROM error_log WHERE id <= (SELECT MAX(id) FROM error_log) - ?"),
@@ -24,7 +25,7 @@ const q = {
   neteja: db.query<null, []>("DELETE FROM error_log"),
 };
 export const apunta = (adminId: string, text: string, userId: string | null = null) => { q.apunta.run(Date.now(), adminId, userId, text); };
-export const registreAdmin = () => q.registre.all().map((l) => ({ at: l.at, admin: l.admin, text: l.usuari === null ? l.text.replace("de {u}", "d'algú que ja no hi és").replace("{u}", "algú que ja no hi és") : l.text.replace("{u}", () => l.usuari!) }));
+export const registreAdmin = () => q.registre.all().map((l) => ({ at: l.at, admin: l.admin && Noms.amb(l.admin, l.gAdmin), text: l.usuari === null ? l.text.replace("de {u}", "d'algú que ja no hi és").replace("{u}", "algú que ja no hi és") : l.text.replace(/\b(de|a) \{u\}/, (_, p: "de" | "a") => Noms[p](l.usuari!, l.gUsuari)).replace("{u}", () => Noms.amb(l.usuari!, l.gUsuari)) }));
 export const errors = () => q.errors.all();
 export const netejaErrors = () => { q.neteja.run(); };
 

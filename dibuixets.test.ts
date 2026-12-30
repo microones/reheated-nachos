@@ -20,7 +20,7 @@ async function compte(nom: string) {
     return { status: res.status, dades: (await res.json()) as any };
   };
   return { id: user.id, crida, envia: async (a: string, icon: unknown, message?: unknown) => (await crida(`/api/friends/${a}/drawing`, { icon, message })).status,
-    rebuts: async () => (await crida("/api/friends")).dades.drawings as { id: number; name: string; icon: string; message: string; sentAt: number }[] };
+    rebuts: async () => (await crida("/api/friends")).dades.drawings as { id: number; name: string; gender: string | null; icon: string; message: string; sentAt: number }[] };
 }
 const amics = (a: string, b: string) => db.query("INSERT INTO friendship VALUES (?, ?, 1)").run(...([a, b].sort() as [string, string]));
 const escalfa = (id: string) => db.query("INSERT INTO timer (userId, startedAt, food) VALUES (?, ?, 'natxos')").run(id, Date.now() - 60_000);
@@ -78,7 +78,7 @@ test("dibuixets", async () => {
   // el missatge arriba tal com és (la pàgina el posa com a text), sense caràcters de control ni que girin el text
   const html = "<img src=x onerror=alert(1)>\n'); DROP TABLE drawing;--";
   expect(await anna.envia(bet.id, "cor-verd", `  ${html}\u0000\u202e  `)).toBe(200);
-  expect(await bet.rebuts()).toEqual([{ id: expect.any(Number), name: "anna", icon: "cor-verd", message: html, sentAt: expect.any(Number) }]);
+  expect(await bet.rebuts()).toEqual([{ id: expect.any(Number), name: "anna", gender: null, icon: "cor-verd", message: html, sentAt: expect.any(Number) }]);
 
   // un per hora a cada amic, encara que ja l'hagi vist; els altres no hi compten
   expect(await anna.envia(bet.id, "flama")).toBe(409);

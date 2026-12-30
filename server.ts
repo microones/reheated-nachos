@@ -1,6 +1,6 @@
 import { adminApi } from "./admin";
 import { actiu, avisPer, gastaInvitacio, invitacioVal, registre } from "./ajustos";
-import { cleanUsername, isReserved, reserveUsername, USERNAME, usernameTaken, auth, db, BASE, PORT, DEMO_EMAIL } from "./auth";
+import { BAD_GENDER, cleanUsername, GENDERS, isReserved, reserveUsername, setGender, USERNAME, usernameTaken, auth, db, BASE, PORT, DEMO_EMAIL } from "./auth";
 import { check, ipOf, isBanned, markSeen, type Action } from "./correu";
 import { avatarApi, avatarImage, avisaAmics, BAD_USERNAME, friendsApi, settingsApi, USERNAME_TAKEN } from "./social";
 import { canvia, eventsApi, tancaCanals, versio } from "./directe";
@@ -818,6 +818,7 @@ async function guardEmail(req: Request, path: string): Promise<Response | null> 
   // who can sign up is chosen in the admin panel (ajustos.ts)
   if (action === "registre" && registre() !== "obert" && !(registre() === "invitacio" && invitacioVal(req.headers.get(INVITE_HEADER))))
     return json({ error: registre() === "tancat" ? "Ara no s'hi poden crear comptes nous." : "Ara cal una invitació per crear un compte, o la que tens ha caducat." }, 403);
+  if (action === "registre" && body?.gender !== undefined && !GENDERS.includes(body.gender as string)) return json({ error: BAD_GENDER }, 400);
   // the username chosen when signing up (a page from before doesn't send it: then it's asked for when opening the app)
   if (action === "registre" && body?.username !== undefined && !req.headers.get(TRAP_HEADER)) {
     if (!allowed(req, namesTried, NAME_LIMIT, 3_600_000)) return json({ error: "Massa intents. Torna-ho a provar d'aquí a una hora." }, 429);
@@ -840,12 +841,15 @@ async function guardEmail(req: Request, path: string): Promise<Response | null> 
 // signing up: Better Auth creates the account without the username, which is reserved until the address is confirmed
 // (the same if the address already had an account: auth.ts)
 async function signUp(req: Request): Promise<Response> {
-  const { username, ...body } = await req.clone().json().catch(() => ({})) as Record<string, unknown>;
+  const { username, gender, ...body } = await req.clone().json().catch(() => ({})) as Record<string, unknown>;
   const userOf = () => db.query<{ id: string }, [string]>("SELECT id FROM user WHERE email = ?").get(String(body.email ?? "").trim().toLowerCase())?.id ?? null;
   const before = userOf(), headers = new Headers(req.headers);
   headers.delete("content-length");
   const res = await auth.handler(new Request(req.url, { method: "POST", headers, body: JSON.stringify(body) }));
   if (res.ok && username !== undefined) reserveUsername(cleanUsername(username), before ? null : userOf());
+  // (never on an account that was already there)
+  const created = res.ok && !before && gender !== undefined ? userOf() : null;
+  if (created) setGender(created, gender as string);
   return res;
 }
 // a username that is still waiting for its address to be confirmed (it can't be told whether there is an account behind)

@@ -18,7 +18,7 @@
 //   in the history of whoever received them, until they delete them (then so is the message) or they stop being friends.
 // - The demo account has no friends section.
 import { actiu, limit } from "./ajustos";
-import { auth, cleanUsername, db, DEMO_EMAIL, USERNAME, usernameTaken } from "./auth";
+import { auth, BAD_GENDER, cleanUsername, db, DEMO_EMAIL, GENDERS, setGender, USERNAME, usernameTaken } from "./auth";
 import { activeSession, advance } from "./pomodoro";
 import { canvia, versio } from "./directe";
 import { neveraDe } from "./nevera";
@@ -148,7 +148,7 @@ const cleanMessage = (v: string) => v.replace(/\r\n?/g, "\n").replace(/[\u0000-\
 if (!hasColumn("friend_request", "viaId")) db.exec("ALTER TABLE friend_request ADD COLUMN viaId TEXT");
 export type Me = { id: string; email: string; name: string };
 // (the email only to know which requests are theirs: it is never sent to anybody else)
-type Person = { id: string; name: string; username: string | null; email: string };
+type Person = { id: string; name: string; username: string | null; email: string; gender?: string | null };
 
 const MAX_SUGGESTED = 5;
 // search by name: at least this many letters, this many results, and this many searches per user in an
@@ -183,10 +183,10 @@ const q = {
   runningId: db.query<{ id: number }, [string]>("SELECT id FROM timer WHERE userId = ? AND endedAt IS NULL LIMIT 1"),
   rename: db.query<null, [string, number, string]>("UPDATE user SET name = ?, updatedAt = ? WHERE id = ?"),
   setUsername: db.query<null, [string, number, string]>("UPDATE user SET username = ?, updatedAt = ? WHERE id = ?"),
-  userByUsername: db.query<Person, [string]>("SELECT id, name, username, email FROM user WHERE username = ?"),
-  userById: db.query<Person, [string]>("SELECT id, name, username, email FROM user WHERE id = ?"),
+  userByUsername: db.query<Person, [string]>("SELECT id, name, username, email, gender FROM user WHERE username = ?"),
+  userById: db.query<Person, [string]>("SELECT id, name, username, email, gender FROM user WHERE id = ?"),
   friends: db.query<Person & { since: number }, [string]>(`
-    SELECT u.id, u.name, u.username, u.email, f.createdAt AS since FROM friendship f
+    SELECT u.id, u.name, u.username, u.email, u.gender, f.createdAt AS since FROM friendship f
     JOIN user u ON u.id = CASE WHEN f.userA = ?1 THEN f.userB ELSE f.userA END
     WHERE f.userA = ?1 OR f.userB = ?1 ORDER BY u.name COLLATE NOCASE`),
   areFriends: db.query<{ n: number }, [string, string]>("SELECT COUNT(*) AS n FROM friendship WHERE userA = ? AND userB = ?"),
@@ -238,12 +238,12 @@ const q = {
     "SELECT SUM(endedAt - startedAt) AS ms FROM timer WHERE userId = ? AND endedAt IS NOT NULL AND startedAt >= ?"),
   finished: db.query<{ n: number; ms: number | null; last: number | null }, [string]>(
     "SELECT COUNT(*) AS n, SUM(endedAt - startedAt) AS ms, MAX(endedAt) AS last FROM timer WHERE userId = ? AND endedAt IS NOT NULL"),
-  drawings: db.query<{ id: number; fromId: string; name: string; icon: string; message: string; sentAt: number }, [string, number]>(`
-    SELECT d.id, d.fromId, u.name, d.icon, d.message, d.sentAt FROM drawing d JOIN user u ON u.id = d.fromId
+  drawings: db.query<{ id: number; fromId: string; name: string; gender: string | null; icon: string; message: string; sentAt: number }, [string, number]>(`
+    SELECT d.id, d.fromId, u.name, u.gender, d.icon, d.message, d.sentAt FROM drawing d JOIN user u ON u.id = d.fromId
     WHERE d.toId = ? AND d.seenAt IS NULL ORDER BY d.sentAt DESC, d.id DESC LIMIT ?`),
   idByEmail: db.query<{ id: string }, [string]>("SELECT id FROM user WHERE email = ? COLLATE NOCASE"),
-  drawingHistory: db.query<{ id: number; fromId: string; name: string; icon: string; message: string; sentAt: number }, [string, number, number]>(`
-    SELECT d.id, d.fromId, u.name, d.icon, d.message, d.sentAt FROM drawing d JOIN user u ON u.id = d.fromId
+  drawingHistory: db.query<{ id: number; fromId: string; name: string; gender: string | null; icon: string; message: string; sentAt: number }, [string, number, number]>(`
+    SELECT d.id, d.fromId, u.name, u.gender, d.icon, d.message, d.sentAt FROM drawing d JOIN user u ON u.id = d.fromId
     WHERE d.toId = ? AND d.deletedAt IS NULL ORDER BY d.sentAt DESC, d.id DESC LIMIT ? OFFSET ?`),
   lastDrawing: db.query<{ at: number | null }, [string, string]>("SELECT MAX(sentAt) AS at FROM drawing WHERE fromId = ? AND toId = ?"),
   sendDrawing: db.query<null, [string, string, string, string, number]>("INSERT INTO drawing (fromId, toId, icon, message, sentAt) VALUES (?, ?, ?, ?, ?)"),
@@ -416,7 +416,7 @@ export const USERNAME_TAKEN = "Aquest nom d'usuari ja està agafat.";
 export async function settingsApi(req: Request, who?: Me): Promise<Response> {
   const u = who ?? await me(req);
   if (u instanceof Response) return u;
-  if (req.method === "GET") return json({ name: u.name, username: q.userById.get(u.id)?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id), drawingPopup: drawingPopupOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
+  if (req.method === "GET") return json({ name: u.name, username: q.userById.get(u.id)?.username ?? null, gender: q.userById.get(u.id)?.gender ?? null, email: u.email, avatar: avatarOf(u.id), ...settingsOf(u.id), ...themeOf(u.id), drawingPopup: drawingPopupOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
   if (req.method !== "POST") return json({ error: "No trobat" }, 404);
   const body = await readBody(req);
   if (body.theme !== undefined && !isThemeColour(body.theme)) return json({ error: "Color no vàlid" }, 400);
@@ -429,12 +429,14 @@ export async function settingsApi(req: Request, who?: Me): Promise<Response> {
   // (null = back to the default ones)
   if (body.heatRanges !== undefined && body.heatRanges !== null && !isHeatRanges(body.heatRanges))
     return json({ error: "Els rangs han de ser minuts, de menys a més (com a molt, 1440)." }, 400);
+  if (body.gender !== undefined && !GENDERS.includes(body.gender as string)) return json({ error: BAD_GENDER }, 400);
   if (body.username !== undefined) {
     const username = cleanUsername(body.username);
     if (!USERNAME.test(username)) return json({ error: BAD_USERNAME }, 400);
     if (usernameTaken(username, u.id)) return json({ error: USERNAME_TAKEN }, 409);
     if (q.userById.get(u.id)?.username !== username) q.setUsername.run(username, Date.now(), u.id);
   }
+  if (typeof body.gender === "string") setGender(u.id, body.gender);
   if (body.name !== undefined) {
     const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
     if (!name) return json({ error: "El nom no pot quedar buit" }, 400);
@@ -464,7 +466,7 @@ export async function settingsApi(req: Request, who?: Me): Promise<Response> {
   canvia(u.id, "compte");
   canvia(u.id, "amics");
   avisaAmics(u.id, true);
-  return json({ name: now?.name ?? u.name, username: now?.username ?? null, email: u.email, avatar: avatarOf(u.id), ...s, ...t, drawingPopup: drawingPopupOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
+  return json({ name: now?.name ?? u.name, username: now?.username ?? null, gender: now?.gender ?? null, email: u.email, avatar: avatarOf(u.id), ...s, ...t, drawingPopup: drawingPopupOf(u.id), heatRanges: heatRangesOf(u.id), dnd: dndOf(u.id) });
 }
 
 // ---- /api/friends/* ----
@@ -485,7 +487,7 @@ export async function friendsApi(req: Request, path: string, who?: Me): Promise<
     const friends = q.friends.all(u.id).map((f) => {
       const s = settingsOf(f.id);
       return {
-        id: f.id, name: f.name, username: f.username, nickname: nick(f.id), avatar: avatarOf(f.id),
+        id: f.id, name: f.name, username: f.username, gender: f.gender ?? null, nickname: nick(f.id), avatar: avatarOf(f.id),
         live: liveOf(f.id, s),
         drawingWait: drawingWait(u.id, f.id),
         dnd: dndOf(f.id),
@@ -569,7 +571,7 @@ export async function friendsApi(req: Request, path: string, who?: Me): Promise<
         q.deleteBetween.run(other.id, u.email, u.id, to);
       })();
       both(other.id);
-      return json({ ok: true, friend: { id: other.id, name: other.name } });
+      return json({ ok: true, friend: { id: other.id, name: other.name, gender: other.gender ?? null } });
     }
     if (!q.requestTo.get(u.id, to) && (q.sentToday.get(u.id, Date.now() - 86_400_000)?.n ?? 0) >= limit("amistats")) {
       return json({ error: "Has enviat massa sol·licituds avui. Torna-ho a provar demà." }, 429);
@@ -626,7 +628,7 @@ export async function friendsApi(req: Request, path: string, who?: Me): Promise<
     }
     const s = settingsOf(f.id), rebost = s.shareRebost ? rebostDe(f.id) : null;
     return json({
-      id: f.id, name: f.name, username: f.username, nickname: nick(f.id), avatar: avatarOf(f.id), friend: true,
+      id: f.id, name: f.name, username: f.username, gender: f.gender ?? null, nickname: nick(f.id), avatar: avatarOf(f.id), friend: true,
       friendCount: q.friendCount.get(f.id)?.n ?? 0,
       shareStats: s.shareStats, shareLabels: s.shareLabels,
       // the charts they chose to see are the ones everybody sees on their profile

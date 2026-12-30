@@ -219,6 +219,8 @@ $("cerca-amic").oninput = pintaAmics;
 // les estadístiques són les mateixes que les teves: el bloc es mou aquí i dibuixa els plats de l'amic
 // el nom amb què veus un amic: el teu nickname per a ell (privat: només el veus tu) o, si no, el seu
 const nomDe = (f) => f.nickname || f.name;
+// "amic" o "amiga", segons el teu gènere (buit si no se sap o és "altres")
+const socAmic = () => ({ m: "amic", f: "amiga" })[aspecteCompte?.gender] || "";
 // al perfil: el nom (o el nickname, amb el nom de debò a sota) i un llapis per posar-li o canviar-li el nickname
 function pintaNomAmic(f) {
 	// el nom, centrat; el llapis, just a la dreta (fora del centrat)
@@ -230,7 +232,7 @@ function pintaNomAmic(f) {
 let editantNickname = null;   // id de l'amic a qui s'està posant nom (perquè un refresc no ho tanqui)
 function editaNickname(f) {
 	editantNickname = f.id;
-	const camp = el("input", { value: f.nickname || "", maxLength: 50, placeholder: f.name, ariaLabel: "nom per a " + f.name });
+	const camp = el("input", { value: f.nickname || "", maxLength: 50, placeholder: f.name, ariaLabel: "nom per " + Noms.a(f.name, f.gender) });
 	const tanca = () => { editantNickname = null; pintaNomAmic(f); };
 	const desa = async () => {
 		error();
@@ -277,7 +279,7 @@ async function obrePerfil(id) {
 		if (amicObert !== id) return;   // ja s'ha anat a una altra pàgina
 		obert = rebut;
 		if (obert.shareStats) {
-			mirant = { timers: obert.timers, shareLabels: obert.shareLabels, amagades: new Set(obert.hiddenCharts || []), rangs: obert.heatRanges, buit: nomDe(f) + " encara no ha escalfat cap plat." };
+			mirant = { timers: obert.timers, shareLabels: obert.shareLabels, amagades: new Set(obert.hiddenCharts || []), rangs: obert.heatRanges, buit: Noms.amb(nomDe(f), obert.gender) + " encara no ha escalfat cap plat." };
 			despl = 0; triada = null; vistaTriada = false;
 			$("lloc-estad-amic").append($("bloc-estad"));
 			$("lloc-estad-amic").hidden = false;
@@ -295,10 +297,11 @@ async function obrePerfil(id) {
 	$("estat-amic").replaceChildren(...(f.live ? [estatViu(f.live)] : []));
 	// foto gran (o la inicial), amb el fum si escalfa ara mateix
 	$("foto-perfil").replaceChildren(fotoGran(f, escalfa(f)));
+	const jo = socAmic();
 	// demana confirmació, i la pregunta es queda fins que es contesta (la llista es refresca sola)
 	$("deixa-amic").classList.toggle("confirmant", confirmantDeixar === id);
 	$("deixa-amic").replaceChildren(...(confirmantDeixar === id
-		? ["segur que vols deixar de ser amic de " + nomDe(f) + "? ",
+		? [(jo ? "segur que vols deixar de ser " + jo + " " + Noms.de(nomDe(f), f.gender) : "segur que vols acabar l'amistat amb " + Noms.amb(nomDe(f), f.gender)) + "? ",
 			Object.assign(icona(SI, "sí, deixa de ser amics", async () => {
 				try { await api("api/friends/" + encodeURIComponent(id) + "/remove", {}); ves("amics"); }
 				catch (err) { error(err.message); }
@@ -346,13 +349,13 @@ function accioRelacio(p, enCanvi, ambText) {
 		try {
 			const r = await api("api/friends/request", p.hidden ? { username: p.name } : { id: p.id });
 			p.relation = r.friend ? "amic" : "enviada";
-			if (r.friend) avis("ara ets amic de " + r.friend.name + ".");
+			if (r.friend) avis((socAmic() ? "ara ets " + socAmic() + " " + Noms.de(r.friend.name, r.friend.gender) : "ara tens amistat amb " + Noms.amb(r.friend.name, r.friend.gender)) + ".");
 			await carregaAmics();
 			enCanvi();
 		} catch (err) { error(err.message); }
 	};
 	if (p.relation === "cap") {
-		const b = el("button", { type: "button", className: "quadrat envia", title: "envia la sol·licitud", ariaLabel: "envia la sol·licitud a " + p.name, innerHTML: AFEGEIX });
+		const b = el("button", { type: "button", className: "quadrat envia", title: "envia la sol·licitud", ariaLabel: "envia la sol·licitud " + Noms.a(p.name), innerHTML: AFEGEIX });
 		// al perfil, amb el text (si no hi cap, només la icona: encaixaEnvia)
 		if (ambText) { b.classList.add("amb-text"); b.append(el("span", {}, "enviar sol·licitud d'amistat")); }
 		b.onclick = envia;

@@ -4,7 +4,7 @@
 # de la mateixa mida i amb el
 # cos de la nevera al mateix lloc: posades l'una a sobre de l'altra, encaixen. Primer es posen els quatre cantons al mateix
 # lloc i, després, es ressegueixen els dos costats del cos fila per fila i es porten a la mitjana de tots tres.
-#   public/nevera-petita.png   la tancada, petita
+#   public/nevera-petita-{tancada,mig-oberta}.png   les mateixes, petites
 #   public/nevera-zona-<nom>.png   on és cada part que es pinta (la llum de la mig oberta, el calaix, el que hi ha a dins i el
 #   prestatge de les begudes): una màscara, i el color el posa el CSS
 # Ús: python3 -I logos/nevera.py   (des de l'arrel del repo). Els originals, a logos/nevera-<nom>-original.jpg, sense metadades.
@@ -205,12 +205,12 @@ if __name__ == "__main__":
         im = Image.new("RGBA", fi.size, 0)
         im.putalpha(fi)
         im.save(f"public/nevera-{nom}.webp", quality=60, alpha_quality=70, method=6)
-        if nom == "tancada":
-            # la petita de la caixa del perfil d'un amic: el traç, més gruixut perquè es vegi
-            petita = alfa.crop((178, 8, 606, 918)).point(lambda v: min(255, int(v * 1.6))).filter(ImageFilter.MaxFilter(7)).resize((108, 230), Image.LANCZOS)
+        if nom != "oberta":
+            # les petites de la caixa del perfil d'un amic: el traç, més gruixut perquè es vegi
+            petita = alfa.crop((0, 8, 606, 922)).point(lambda v: min(255, int(v * 1.6))).filter(ImageFilter.MaxFilter(7)).resize((153, 231), Image.LANCZOS)
             im = Image.new("LA", petita.size, 0)
             im.putalpha(petita)
-            im.save("public/nevera-petita.png", optimize=True)
+            im.save(f"public/nevera-petita-{nom}.png", optimize=True)
         for z, (dibuix, *_) in ZONES.items():
             if dibuix == nom:
                 zona(z, alfa).save(f"public/nevera-zona-{z}.png", optimize=True)

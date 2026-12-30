@@ -127,3 +127,32 @@ test("el mode nit, i la benvinguda un sol cop", async () => {
   // desar una altra cosa no ho toca
   expect((await nou.config({ theme: "#112233" })).dades).toMatchObject({ appearanceDark: "nit", welcomed: true });
 });
+
+test("el gènere: es tria en registrar-se o a la configuració, i només el veuen els amics", async () => {
+  const { respon } = await import("./server");
+  const crida = async (body: object, ip: string) => (await respon(new Request("http://localhost/app/api/auth/sign-up/email", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip, origin: "http://localhost" }, body: JSON.stringify({ name: "Nou", password: "una-contrasenya", ...body }) }), { timeout() {} })).status;
+  const genere = (email: string) => db.query<{ gender: string | null }, [string]>("SELECT gender FROM user WHERE email = ?").get(email)?.gender;
+  const [maia, pau, eva] = [await compte("maia"), await compte("pau"), await compte("eva")];
+  expect(await crida({ email: "g1@prova.cat", username: "genere1", gender: "x" }, "10.7.0.1")).toBe(400);
+  expect(genere("g1@prova.cat")).toBeUndefined();
+  expect(await crida({ email: "g1@prova.cat", username: "genere1", gender: "f" }, "10.7.0.1")).toBe(200);
+  expect(genere("g1@prova.cat")).toBe("f");
+  // una pàgina d'abans no l'envia; i registrar-se amb el correu d'un altre no li canvia
+  expect(await crida({ email: "g2@prova.cat", username: "genere2" }, "10.7.0.2")).toBe(200);
+  expect(genere("g2@prova.cat")).toBeNull();
+  expect(await crida({ email: "maia@prova.cat", username: "genere3", gender: "m" }, "10.7.0.3")).toBe(200);
+  expect(genere("maia@prova.cat")).toBeNull();
+
+  expect((await maia.config()).dades.gender).toBeNull();
+  for (const g of ["", "x", null, 1]) expect((await maia.config({ gender: g })).status).toBe(400);
+  expect((await maia.config({ gender: "f" })).dades.gender).toBe("f");
+  expect((await maia.config({ name: "Maia" })).dades).toMatchObject({ name: "Maia", gender: "f" });
+  await maia.config({ username: "maia" });
+  await pau.config({ username: "pau" });
+  await maia.amics("/api/friends/request", { username: "pau" });
+  expect((await pau.amics("/api/friends/request", { username: "maia" })).dades.friend).toEqual({ id: maia.id, name: "Maia", gender: "f" });
+  expect((await pau.amics("/api/friends")).dades.friends[0].gender).toBe("f");
+  expect((await pau.amics(`/api/friends/${maia.id}`)).dades.gender).toBe("f");
+  expect((await eva.amics("/api/friends/search", { name: "maia" })).dades[0]).not.toHaveProperty("gender");
+  expect((await eva.amics(`/api/friends/${maia.id}`)).dades).not.toHaveProperty("gender");
+});

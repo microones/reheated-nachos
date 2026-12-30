@@ -141,9 +141,8 @@ function diuElGat(clau, text) {
 $("gat-popup").querySelector("button").onclick = () => $("gat-popup").close();
 // com se'n parla, segons el gènere i el nombre que té al panell d'admin: "el raïm", i "el" (per a "el pots escalfar")
 function parlaDe(m, { femeni, plural } = (temporada.formes || {})[m.id] || {}) {
-	// (l' davant de vocal, menys els femenins que comencen amb i o u)
 	const pronom = plural ? (femeni ? "les" : "els") : femeni ? "la" : "el";
-	return { pronom, plat: (!plural && /^h?[aeiouàèéíòóú]/i.test(m.nom) && !(femeni && /^h?[iu]/i.test(m.nom)) ? "l'" : pronom + " ") + m.nom, es: plural ? "són" : "és" };
+	return { pronom, plat: plural ? pronom + " " + m.nom : Noms.amb(m.nom, femeni ? "f" : "m"), es: plural ? "són" : "és" };
 }
 // "el raïm només hi és per cap d'any. com el vols escalfar?". Si és un secret, no se'n diu el nom; i si ja no n'és temporada,
 // només es pregunta

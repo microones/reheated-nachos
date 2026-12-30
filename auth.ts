@@ -144,6 +144,12 @@ if (!db.query<{ name: string }, []>("PRAGMA table_info(timer)").all().some((c) =
   db.exec("ALTER TABLE timer ADD COLUMN rating INTEGER");
 }
 
+// ---- gender: how the app talks about them ("el rebost de la Maia") ----
+// 'm', 'f' or 'altres' (no article). NULL = not chosen yet: the page asks for it when opening the app
+if (!db.query<{ name: string }, []>("PRAGMA table_info(user)").all().some((c) => c.name === "gender")) db.exec("ALTER TABLE user ADD COLUMN gender TEXT");
+export const GENDERS = ["m", "f", "altres"], BAD_GENDER = "Tria un gènere: masculí, femení o altres.";
+export const setGender = (userId: string, gender: string) => { db.query("UPDATE user SET gender = ? WHERE id = ?").run(gender, userId); };
+
 // ---- the username chosen when signing up ----
 // It's only reserved until the address is confirmed, and also when that address already had an account (userId NULL):
 // if the name stayed free only then, trying it again would tell who has an account. Both are let go on the same day.

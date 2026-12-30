@@ -26,7 +26,7 @@ type Usuari = { id: string; email: string; name: string; emailVerified: number; 
 const q = {
   // per usuari: plats acabats (una sessió és un de sol) i el seu temps, si n'escalfa un ara (en pausa no compta), amics i entrades
   usuaris: db.query<Record<string, unknown>, [number]>(`
-    SELECT u.id, u.email, u.name, u.username, u.createdAt, u.isAdmin, u.mustChangePassword, u.emailVerified, u.suspes,
+    SELECT u.id, u.email, u.name, u.username, u.gender, u.createdAt, u.isAdmin, u.mustChangePassword, u.emailVerified, u.suspes,
            COUNT(DISTINCT COALESCE('s' || t.sessioId, t.id)) AS plats,
            COALESCE(SUM(t.endedAt - t.startedAt), 0) AS totalMs,
            COALESCE(SUM(CASE WHEN t.startedAt >= ?1 THEN t.endedAt - t.startedAt END), 0) AS weekMs,
@@ -48,8 +48,8 @@ const q = {
   admin: db.query<null, [number, string]>("UPDATE user SET isAdmin = ? WHERE id = ?"),
   perPlat: db.query<{ food: string; n: number }, []>("SELECT food, COUNT(DISTINCT COALESCE('s' || sessioId, id)) AS n FROM timer WHERE endedAt IS NOT NULL GROUP BY food"),
   desbloquejats: db.query<{ food: string; n: number }, []>("SELECT food, COUNT(*) AS n FROM unlocked_food GROUP BY food"),
-  claus: db.query<{ id: number; userId: string; name: string; de: string; canWrite: number; lastUsedAt: number | null; avui: number; mes: number }, [string, string]>(`
-    SELECT k.id, k.userId, k.name, u.name AS de, k.canWrite, k.lastUsedAt,
+  claus: db.query<{ id: number; userId: string; name: string; de: string; gender: string | null; canWrite: number; lastUsedAt: number | null; avui: number; mes: number }, [string, string]>(`
+    SELECT k.id, k.userId, k.name, u.name AS de, u.gender, k.canWrite, k.lastUsedAt,
       COALESCE((SELECT n FROM api_us WHERE keyId = k.id AND day = ?1), 0) AS avui, COALESCE((SELECT SUM(n) FROM api_us WHERE keyId = k.id AND day > ?2), 0) AS mes
     FROM api_key k JOIN user u ON u.id = k.userId ORDER BY avui DESC, mes DESC, k.id`),
   treuClau: db.query<{ userId: string }, [number]>("DELETE FROM api_key WHERE id = ? RETURNING userId"),

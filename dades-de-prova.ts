@@ -43,10 +43,13 @@ const dolors = await compte("dolors@prova.cat", "Dolors Prova");
 const demo = await compte(DEMO_EMAIL, "Demo");
 // la bet no en té, per provar el pop-up que li fa triar (per tornar-lo a veure: bun run prova --sense-usuari)
 const posaUsuari = db.query<null, [string, string]>("UPDATE user SET username = ? WHERE id = ? AND username IS NULL");
+// (ni el gènere, que també l'hi demana)
+const posaGenere = db.query<null, [string, string]>("UPDATE user SET gender = ? WHERE id = ? AND gender IS NULL");
+for (const c of [anna, carla, dolors]) posaGenere.run("f", c.id);
 posaUsuari.run("anna", anna.id);
 posaUsuari.run("carla", carla.id);
 posaUsuari.run("dolors_escalfa_molt", dolors.id);
-if (process.argv.includes("--sense-usuari")) db.query("UPDATE user SET username = NULL WHERE id = ?").run(bet.id);
+if (process.argv.includes("--sense-usuari")) db.query("UPDATE user SET username = NULL, gender = NULL WHERE id = ?").run(bet.id);
 [anna, bet, demo, dolors].forEach((c, i) => { if (c.nou) plats(c.id, i); });
 if (!db.query("SELECT 1 FROM timer WHERE userId = ? AND endedAt IS NULL").get(dolors.id))
   db.query("INSERT INTO timer (userId, label, startedAt, food) VALUES (?, 'projecte', ?, 'natxos')").run(dolors.id, Date.now() - 12 * MINUT);

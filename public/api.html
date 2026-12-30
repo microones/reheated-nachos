@@ -171,7 +171,7 @@ for (let text = "";;) {
 			<tr><td><code>POST /friends/search</code></td><td><code>{"name": "dolors"}</code>. Com a molt 40 cerques per hora.</td></tr>
 			<tr><td><code>POST /friends/requests</code></td><td>Envia una sol·licitud d'amistat: <code>{"id": "ID"}</code> o <code>{"username": "dolors"}</code>. Com a molt 30 al dia.</td></tr>
 			<tr><td><code>POST /friends/requests/7/accept</code></td><td>L'accepta. També <code>/reject</code>, i <code>/cancel</code> per a les que has enviat tu.</td></tr>
-			<tr><td><code>GET /drawings</code></td><td>Els dibuixets que t'han enviat, de 30 en 30 (<code>offset</code>).</td></tr>
+			<tr><td><code>GET /drawings</code></td><td>Els dibuixets que t'han enviat, de 30 en 30 (<code>offset</code>). <code>gender</code> és el gènere de qui l'envia: <code>m</code>, <code>f</code>, <code>altres</code> o null.</td></tr>
 			<tr><td><code>POST /drawings/9/seen</code></td><td>El treu de la pàgina principal.</td></tr>
 			<tr><td><code>DELETE /drawings/9</code></td><td>L'esborra per sempre.</td></tr>
 		</table></div>

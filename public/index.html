@@ -8,6 +8,13 @@
 		<meta name="theme-color" content="#ffffff" id="color-barra">
 		<!-- mode clar, gris (al codi, "nit") o negre ("fosc"): el del sistema, o el que s'hagi triat a la configuració (abans de pintar res, perquè no faci pampallugues) -->
 		<script>
+			// botons per al dit o per al ratolí? segons el sistema i l'amplada de la pantalla: els mòbils i les tauletes, per al dit (si no
+			// fan servir una pantalla gran amb un ratolí); els ordinadors, per al ratolí (si no són una tauleta petita, com algunes amb Windows)
+			const botonsAdients = () => {
+				const mobil = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   // (l'iPad diu que és un Mac)
+				const dit = matchMedia("(pointer: coarse)").matches, gran = screen.width >= 1100;
+				return (mobil ? dit || !gran : dit && !gran) ? "tactil" : "ratoli";
+			};
 			(() => {
 				const triat = localStorage.getItem("aparenca");
 				const fosc = triat === "fosc" || triat === "nit" || (triat !== "clar" && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -15,9 +22,8 @@
 				document.documentElement.classList.toggle("fosc", fosc);
 				document.documentElement.classList.toggle("nit", nit);
 				document.getElementById("color-barra").content = nit ? "#242424" : fosc ? "#151515" : "#ffffff";
-				// botons grossos per al dit: el que s'hagi triat en aquest dispositiu o, si no, segons si és tàctil. A l'app d'Android, sempre
-				const botons = localStorage.getItem("botons");
-				document.documentElement.classList.toggle("tactil", /ReheatedNachosAndroid/.test(navigator.userAgent) || botons === "tactil" || (botons !== "ratoli" && matchMedia("(pointer: coarse)").matches));
+				// (el que hi ha desat en aquest dispositiu: vegeu recordaBotons. A l'app d'Android, sempre per al dit)
+				document.documentElement.classList.toggle("tactil", /ReheatedNachosAndroid/.test(navigator.userAgent) || (localStorage.getItem("botons") || botonsAdients()) === "tactil");
 				// quantes lletres (em) hi caben d'ample. A l'app, la mida de lletra del mòbil engrandeix el text però no compta a les
 				// consultes del CSS (@media, @container): per això es mesura aquí
 				const arrel = document.documentElement, mesura = () => {
@@ -162,7 +168,7 @@
 			<p id="missatge-gran" tabindex="0"></p>
 		</dialog>
 
-		<!-- el que cal triar en obrir l'app, tot en un (vegeu benvinguda, a sessio.js). Sense nom d'usuari no es pot tancar -->
+		<!-- el que cal triar en obrir l'app, tot en un (vegeu benvinguda, a sessio.js). Sense nom d'usuari o gènere no es pot tancar -->
 		<dialog id="benvinguda" aria-labelledby="diu-benvinguda">
 			<div class="gat-tutorial">
 				<p class="diu-gat" id="diu-benvinguda"><strong>actually!</strong> <span id="text-benvinguda"></span><span id="gat-correus"> A partir d'ara, no podràs veure el correu electrònic de la resta d'usuaris.</span></p>
@@ -173,6 +179,7 @@
 					<p><span class="amb-arrova"><input name="usuari" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="21" aria-describedby="error-benvinguda"></span></p>
 					<p class="gris"><small>de 3 a 20 caràcters: lletres sense accent, números, punts i guions baixos.</small></p>
 				</div>
+				<p id="genere-benvinguda"><select name="genere" class="tria-genere" aria-label="gènere" autocomplete="off"><option value="" disabled selected hidden>gènere</option><option value="m">masculí</option><option value="f">femení</option><option value="altres">altres</option></select></p>
 				<div class="op" id="mode-benvinguda"><span class="text-op">mode</span>
 					<span class="segments" role="group" aria-label="mode"><button type="button" data-aparenca="sistema">sistema</button><button type="button" data-aparenca="clar">clar</button><button type="button" data-aparenca="nit">gris</button><button type="button" data-aparenca="fosc">negre</button></span></div>
 				<div class="op" id="fosca-benvinguda"><span class="text-op">quan el dispositiu és fosc</span>
@@ -196,6 +203,7 @@
 			<form id="form-registre" hidden>
 				<p><input name="nom" placeholder="nom" aria-label="nom" autocomplete="name" maxlength="100" required></p>
 				<p><span class="amb-arrova"><input name="usuari" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="21" title="de 3 a 20 caràcters: lletres sense accent, números, punts i guions baixos" required></span></p>
+				<p><select name="genere" class="tria-genere" aria-label="gènere" autocomplete="off" required><option value="" disabled selected hidden>gènere</option><option value="m">masculí</option><option value="f">femení</option><option value="altres">altres</option></select></p>
 				<p><input name="email" type="email" placeholder="correu" aria-label="correu" autocomplete="email" maxlength="200" required></p>
 				<p><input name="password" type="password" placeholder="contrasenya" aria-label="contrasenya" autocomplete="new-password" minlength="8" maxlength="128" required></p>
 				<p><input name="repeteix" type="password" placeholder="repeteix-la" autocomplete="new-password" minlength="8" maxlength="128" required></p>
@@ -578,7 +586,7 @@
 				</div>
 				<ul class="llista-amics" id="llista-amics-amic" hidden></ul>
 				<div id="rebost-amic" hidden>
-					<button type="button" id="caixa-rebost"><img class="nevera-petita" src="nevera-petita.png" alt=""><span><strong>el rebost</strong><span id="plats-caixa-rebost"></span></span><span class="fletxa">▸</span></button>
+					<button type="button" id="caixa-rebost"><span class="nevera-petita" aria-hidden="true"><i></i><img src="nevera-petita-tancada.png" alt=""><img src="nevera-petita-mig-oberta.png" alt=""></span><span class="dins-caixa"><strong></strong><span id="plats-caixa-rebost"></span></span><span class="fletxa">▸</span></button>
 					<div id="rebost-obert" hidden>
 						<div class="capcalera-pagina"><button type="button" class="enrere"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></button><h2></h2></div>
 						<p class="gris zona-buida"></p>
@@ -606,6 +614,7 @@
 						<div class="camps-perfil">
 							<input id="nom-config" maxlength="100" placeholder="nom" aria-label="nom">
 							<span class="amb-arrova"><input id="usuari-config" maxlength="21" placeholder="nom d'usuari" aria-label="nom d'usuari" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></span>
+							<select id="genere-config" class="tria-genere" aria-label="gènere" autocomplete="off"><option value="" disabled selected hidden>gènere</option><option value="m">masculí</option><option value="f">femení</option><option value="altres">altres</option></select>
 							<input id="correu-config" type="email" maxlength="200" placeholder="correu" aria-label="correu" autocomplete="email">
 							<p id="accions-foto"></p>
 						</div>
@@ -700,6 +709,7 @@
 
 		<!-- el codi, per temes. Comparteixen les variables, i l'ordre compta: en carregar-se, cap no pot fer servir res dels de sota -->
 		<script src="fora-linia.js"></script>
+		<script src="js/noms.js"></script>
 		<script src="js/base.js"></script>
 		<script src="js/connexio.js"></script>
 		<script src="js/pagines.js"></script>

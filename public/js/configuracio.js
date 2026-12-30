@@ -15,6 +15,7 @@ let fotoNova;              // undefined = sense canvis; null = treure-la; { blob
 const estatConfig = () => ({
 	nom: $("nom-config").value.trim(),
 	usuari: $("usuari-config").value.trim().toLowerCase().replace(/^@/, ""),
+	genere: $("genere-config").value,
 	correu: $("correu-config").value.trim().toLowerCase(),
 });
 const temaTriat = () => $("color-tema").value.toLowerCase();
@@ -190,6 +191,7 @@ $("info-grafica").onclick = (e) => { if (e.target === $("info-grafica")) $("info
 
 $("nom-config").oninput = marcaCanvis;
 $("usuari-config").addEventListener("input", marcaCanvis);
+$("genere-config").addEventListener("change", marcaCanvis);
 $("correu-config").oninput = marcaCanvis;
 for (const [id, camp] of COMPARTITS) $(id).onchange = () => desaOpcio($(id).closest(".op"), { [camp]: $(id).checked });
 $("dibuixets-linia").onchange = $("dibuixets-popup").onchange = () => desaOpcio($("fila-dibuixets"), { drawingPopup: $("dibuixets-popup").checked });
@@ -241,7 +243,8 @@ $("desa-config").onclick = async () => {
 	const botoDesa = $("desa-config");
 	botoDesa.disabled = true;
 	try {
-		const c = await api("api/account/settings", { name: ara.nom, ...(ara.usuari !== desat.estat.usuari ? { username: ara.usuari } : {}) });
+		const c = await api("api/account/settings", { name: ara.nom, ...(ara.usuari !== desat.estat.usuari ? { username: ara.usuari } : {}), ...(ara.genere !== desat.estat.genere ? { gender: ara.genere } : {}) });
+		aspecteCompte = c;
 		// la foto
 		if (fotoNova === null) {
 			const r = await fetch("api/account/avatar", { method: "DELETE", credentials: "same-origin" });
@@ -270,6 +273,7 @@ $("desa-config").onclick = async () => {
 function posaPerfil(c) {
 	$("nom-config").value = c.name;
 	$("usuari-config").value = c.username || "";
+	$("genere-config").value = c.gender || "";
 	$("correu-config").value = c.email;
 	desat = { avatar: c.avatar, estat: estatConfig() };
 	pintaFotoConfig();

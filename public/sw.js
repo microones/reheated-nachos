@@ -13,7 +13,7 @@ const FITXERS = ["manifest.webmanifest", "so-ding.mp3", "so-acabat.mp3", "favico
 	"raim.png", "raim-color.png", "raim-color-fosc.png", "microones-reheating-raim.webp", "raim-fosc.png", "microones-reheating-raim-fosc.webp",
 	"monster.png", "monster-color.png", "monster-color-fosc.png", "microones-reheating-monster.webp",
 	"microones-reheating-raim-silueta.webp", "microones-reheating-monster-silueta.webp",
-	"nevera-petita.png", "nevera-tancada.webp", "nevera-mig-oberta.webp", "nevera-oberta.webp", "nevera-zona-llum.png", "nevera-zona-calaix.png", "nevera-zona-dins-calaix.png", "nevera-zona-begudes.png"];
+	"nevera-petita-tancada.png", "nevera-petita-mig-oberta.png", "nevera-tancada.webp", "nevera-mig-oberta.webp", "nevera-oberta.webp", "nevera-zona-llum.png", "nevera-zona-calaix.png", "nevera-zona-dins-calaix.png", "nevera-zona-begudes.png"];
 async function desaFitxers() {
 	const copia = await caches.open(COPIA);
 	await Promise.allSettled([fetch("./").then((r) => r.ok && desaPagina(r)), ...FITXERS.map((f) => copia.add(f))]);

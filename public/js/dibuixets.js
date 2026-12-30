@@ -21,7 +21,7 @@ const tdHora = (d) => el("span", { className: "hora-dibuixet" }, horaDibuixet(d.
 // la línia d'un missatge; clicant-la, s'obre en gran. El missatge i el nom són sempre text: no s'hi interpreta res
 function liniaDibuixet(d) {
 	const p = el("p", { className: "curt-dibuixet", tabIndex: 0, role: "button", title: "mostra'l en gran" },
-		tdHora(d), el("strong", {}, el("bdi", {}, d.name)), " t'envia ", imgDibuixet(d.icon, DIBUIXETS[d.icon]), ...(d.message ? [": ", el("bdi", {}, d.message)] : []));
+		tdHora(d), ...quiEnvia(d), " t'envia ", imgDibuixet(d.icon, DIBUIXETS[d.icon]), ...(d.message ? [": ", el("bdi", {}, d.message)] : []));
 	// (seleccionar el text no l'obre)
 	p.onclick = () => { if (getSelection().isCollapsed) mostraDibuixetGran(d); };
 	p.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mostraDibuixetGran(d); } };
@@ -71,9 +71,14 @@ $("historial").onclick = (e) => { if (e.target === $("historial")) $("historial"
 $("historial").onclose = () => obreDibuixetsNous();
 const dibuixetsRebuts = () => ((amics && amics.drawings) || []).filter((d) => DIBUIXETS[d.icon] && !dibuixetsVistos.has(d.id));
 // en gran, amb el missatge a sota. Tancar-lo no l'esborra
+// "la Maia", amb el nom en negreta
+function quiEnvia(d) {
+	const tot = Noms.amb(d.name, d.gender);
+	return [tot.slice(0, tot.length - d.name.length), el("strong", {}, el("bdi", {}, d.name))];
+}
 function mostraDibuixetGran(d) {
 	const g = $("dibuixet-gran"), img = g.querySelector("img");
-	$("qui-dibuixet").replaceChildren(tdHora(d), el("strong", {}, el("bdi", {}, d.name)), " t'envia" + (d.message ? ":" : ""));
+	$("qui-dibuixet").replaceChildren(tdHora(d), ...quiEnvia(d), " t'envia" + (d.message ? ":" : ""));
 	img.src = d.icon + ".png";
 	img.alt = DIBUIXETS[d.icon];
 	$("missatge-gran").textContent = d.message;
@@ -135,7 +140,7 @@ function pintaDibuixets() {
 const AVIO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10.5l7 3.5 3.5 7zM21 3 10 14"/></svg>';
 let dibuixetPer = null, tancaDibuixet = null;
 function botoAvio(f) {
-	const b = icona(AVIO, "envia un dibuixet a " + nomDe(f), () => obreDibuixet(f));
+	const b = icona(AVIO, "envia un dibuixet " + Noms.a(nomDe(f), f.gender), () => obreDibuixet(f));
 	b.classList.add("avio");
 	b.classList.toggle("espera", f.drawingWait > 0);
 	return b;

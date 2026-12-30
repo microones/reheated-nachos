@@ -134,13 +134,14 @@ function posaAspecte(c) {
 	benvinguda();
 }
 // ---- botons grossos per al dit o petits per al ratolí (en aquest dispositiu) ----
-const esTactil = matchMedia("(pointer: coarse)");
+const esTactil = () => !!APP || (localStorage.getItem("botons") || botonsAdients()) === "tactil";
 function aplicaBotons() {
-	const triat = localStorage.getItem("botons"), si = !!APP || triat === "tactil" || (triat !== "ratoli" && esTactil.matches);
+	const si = esTactil();
 	document.documentElement.classList.toggle("tactil", si);
 	for (const b of document.querySelectorAll("#tria-botons button")) b.ariaPressed = String((b.dataset.botons === "tactil") === si);
 }
-esTactil.addEventListener("change", aplicaBotons);
+// el primer cop que s'entra en un dispositiu es desa el que hi escau, i ja no canvia si no ho fa qui el fa servir
+function recordaBotons() { if (!APP && !localStorage.getItem("botons")) localStorage.setItem("botons", botonsAdients()); }
 addEventListener("storage", (e) => { if (e.key === "botons") aplicaBotons(); });
 for (const b of document.querySelectorAll("#tria-botons button")) b.onclick = () => {
 	localStorage.setItem("botons", b.dataset.botons);

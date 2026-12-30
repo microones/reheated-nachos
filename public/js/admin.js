@@ -161,11 +161,11 @@ const carregaAdmin = (() => {
 			!protegit && e("h4", {}, "sessions obertes"),
 			...(protegit ? [] : !sessions ? [cap("…")] : sessions.length ? sessions.map((s) => fila(t(s.on, "des de " + (fa(s.des) === "avui" ? "avui" : fa(s.des) + ", vista " + fa(s.vista))), s.aquesta ? g("aquesta") : en("tanca-la", () => accio("sessions", { id: s.id }, "sessió tancada.")))) : [cap("cap.")]),
 			u.demo ? cap("el compte demo està protegit.") : u.jo ? null : e("div", { className: "accions-admin" }, ...(u.eliminat ? [] : [
-				bo("contrasenya provisional", () => segur("Posar una contrasenya nova a " + nom + "? La d'ara deixarà d'anar i se li tancaran les sessions.", async () => { const r = await accio("reset"); if (r) { st.contrasenya = r; pinta(); } })),
+				bo("contrasenya provisional", () => segur("Posar una contrasenya nova " + Noms.a(nom, u.gender) + "? La d'ara deixarà d'anar i se li tancaran les sessions.", async () => { const r = await accio("reset"); if (r) { st.contrasenya = r; pinta(); } })),
 				...(u.emailVerified ? [] : [bo("reenvia la confirmació", () => accio("resend", {}, "correu enviat.")), bo("dona'l per confirmat", () => accio("confirm", {}, "correu confirmat."))]),
-				...(u.suspes ? [] : [bo(u.isAdmin ? "treu-li el permís d'admin" : "dona-li el permís d'admin", () => segur((u.isAdmin ? "Treure" : "Donar") + " el permís d'admin a " + nom + "?", () => accio("admin", { si: !u.isAdmin }, "fet.")))]),
-				...(u.isAdmin ? [] : [bo(u.suspes ? "treu la suspensió" : "suspèn el compte", () => (u.suspes ? accio("suspend", { si: false }, "ja hi pot tornar a entrar.") : segur("Suspendre el compte de " + nom + "? No hi podrà entrar, però no es perd res.", () => accio("suspend", { si: true }, "compte suspès."))))]),
-			]), bo("elimina el compte", () => segur("Eliminar el compte de " + nom + " amb tots els seus plats? No es pot desfer.", () => accio("delete", {}, "compte eliminat.")), "perill")),
+				...(u.suspes ? [] : [bo(u.isAdmin ? "treu-li el permís d'admin" : "dona-li el permís d'admin", () => segur((u.isAdmin ? "Treure" : "Donar") + " el permís d'admin " + Noms.a(nom, u.gender) + "?", () => accio("admin", { si: !u.isAdmin }, "fet.")))]),
+				...(u.isAdmin ? [] : [bo(u.suspes ? "treu la suspensió" : "suspèn el compte", () => (u.suspes ? accio("suspend", { si: false }, "ja hi pot tornar a entrar.") : segur("Suspendre el compte " + Noms.de(nom, u.gender) + "? No hi podrà entrar, però no es perd res.", () => accio("suspend", { si: true }, "compte suspès."))))]),
+			]), bo("elimina el compte", () => segur("Eliminar el compte " + Noms.de(nom, u.gender) + " amb tots els seus plats? No es pot desfer.", () => accio("delete", {}, "compte eliminat.")), "perill")),
 		].filter(Boolean));
 		if (!d.open) d.showModal();
 	}
@@ -239,7 +239,7 @@ const carregaAdmin = (() => {
 		e("input", { id: "limit-" + l.clau, type: "number", min: 1, max: l.max, value: l.valor, onchange: (ev) => fes("limits", { clau: l.clau, valor: Number(ev.target.value) }, "desat.") }))));
 	const clausUs = () => bloc("claus en ús", e("p", { className: "gris" }, quants(P.claus.length, "clau", "claus") + ", " + quants(P.claus.reduce((s, k) => s + k.avui, 0), "petició avui", "peticions avui")),
 		P.claus.map((k) => fila(t(k.name, k.de + " | " + (k.canWrite ? "llegir i fer canvis" : "només llegir") + " | " + (k.lastUsedAt ? "últim cop, " + fa(k.lastUsedAt) : "encara no s'ha fet servir")), e("span", {}, n(k.avui) + " avui", g(" | " + n(k.mes) + " en 30 dies")),
-			en("esborra-la", () => segur("Esborrar la clau \"" + k.name + "\" de " + k.de + "? El que la fa servir deixarà d'anar.", () => fes("keys/" + k.id + "/delete", {}, "clau esborrada.")), "perill"))),
+			en("esborra-la", () => segur("Esborrar la clau \"" + k.name + "\" " + Noms.de(k.de, k.gender) + "? El que la fa servir deixarà d'anar.", () => fes("keys/" + k.id + "/delete", {}, "clau esborrada.")), "perill"))),
 		e("p", {}, e("a", { href: "api", target: "_blank" }, "documentació de l'API")));
 	const avisos = () => bloc("avís per a tothom", P.avis ? e("div", { className: "nota-admin" }, e("p", {}, P.avis.text), e("p", { className: "gris" }, (P.avis.admins ? "només el veuen els admins" : "el veu tothom") + " | fins al " + data(P.avis.fins) + " | ", en("treu-lo", () => fes("notice/remove", {}, "tret.")))) : cap("una línia a dalt de l'app, fins que s'acaba o la tanquen."),
 		formulari((f) => fes("notice", { text: f.text.value, fins: new Date(f.fins.value).getTime(), admins: f.qui.value === "admins" }, "publicat."),

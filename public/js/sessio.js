@@ -44,6 +44,7 @@ async function alDia() {
 	return !!soc && clau === clauPlatActual();
 }
 function pintaSessio() {
+	recordaBotons();
 	// l'admin pot clicar el seu correu per obrir el panell
 	$("avis-demo").hidden = !esDemo();
 	$("correu").textContent = soc.isAdmin ? "" : soc.email;
@@ -64,9 +65,10 @@ const SENSE_CORREUS = new Date("2027-01-01");
 const calBenvinguda = () => {
 	const c = aspecteCompte;
 	if (!c || c.welcomed === undefined || !soc || soc.mustChangePassword || esDemo() || provisional || !connexio) return null;
-	const cal = { usuari: !c.username, nou: !c.welcomed, fosc: (c.appearance || "sistema") === "sistema" && !c.appearanceDark && esFosc() };
-	return cal.usuari || cal.nou || cal.fosc ? cal : null;
+	const cal = { usuari: !c.username, genere: !c.gender, nou: !c.welcomed, fosc: (c.appearance || "sistema") === "sistema" && !c.appearanceDark && esFosc() };
+	return cal.usuari || cal.genere || cal.nou || cal.fosc ? cal : null;
 };
+const obligatori = (cal) => cal.usuari || cal.genere;
 let benvingudaAra = null;   // el que s'hi demana, mentre és obert
 function benvinguda() {
 	const cal = calBenvinguda(), d = $("benvinguda"), obert = document.querySelector("dialog[open]");
@@ -75,23 +77,28 @@ function benvinguda() {
 	benvingudaAra = cal;
 	$("error-benvinguda").textContent = "";
 	$("form-benvinguda").reset();
+	const genere = "quin gènere vols que fem servir quan parlem de tu?";
 	$("text-benvinguda").textContent = cal.usuari
-		? "Per seguretat, cal que triïs un nom d'usuari pel teu perfil. Els teus amics podran afegir-te amb aquest nom i serà visible en el teu perfil."
+		? "Per seguretat, cal que triïs un nom d'usuari pel teu perfil. Els teus amics podran afegir-te amb aquest nom i serà visible en el teu perfil." + (cal.genere ? " Tria també el gènere que vols que fem servir quan parlem de tu." : "")
+		: cal.genere ? genere + (cal.nou ? " tria també com vols l'app. ho podràs canviar tot a la configuració." : cal.fosc ? " i, com que el dispositiu és en mode fosc, vols l'app grisa o negra?" : "")
 		: cal.nou ? "abans de començar, tria com vols l'app. ho podràs canviar quan vulguis a la configuració."
 		: "el dispositiu és en mode fosc. com vols l'app: grisa o negra? ho podràs canviar a la configuració.";
 	$("gat-correus").hidden = !cal.usuari || new Date(soc.createdAt) >= SENSE_CORREUS;
-	$("usuari-benvinguda").hidden = $("surt-usuari").hidden = !cal.usuari;
+	$("usuari-benvinguda").hidden = !cal.usuari;
+	$("genere-benvinguda").hidden = !cal.genere;
+	$("surt-usuari").hidden = !obligatori(cal);
 	$("form-benvinguda").usuari.required = cal.usuari;
+	$("form-benvinguda").genere.required = cal.genere;
 	$("mode-benvinguda").hidden = $("trobar-benvinguda").hidden = !cal.nou;
 	// (a l'app d'Android, el permís ja es demana en començar el primer plat)
 	$("notifica-benvinguda").hidden = !cal.nou || !!APP || !potNotificar();
 	$("notifica").checked = notificacionsActives();
 	$("trobar").checked = aspecteCompte.findable !== false;
-	d.querySelector(".tanca-popup").hidden = cal.usuari;
+	d.querySelector(".tanca-popup").hidden = obligatori(cal);
 	$("desa-benvinguda").textContent = cal.nou ? "comença" : "desa";
 	pintaBenvinguda();
 	d.showModal();
-	(cal.usuari ? $("form-benvinguda").usuari : $("desa-benvinguda")).focus({ preventScroll: true });
+	(cal.usuari ? $("form-benvinguda").usuari : cal.genere ? $("form-benvinguda").genere : $("desa-benvinguda")).focus({ preventScroll: true });
 	d.scrollTop = 0;
 }
 // (quin dels dos foscos només es pregunta si se segueix el sistema)
@@ -110,6 +117,7 @@ async function desaBenvinguda() {
 	const cal = benvingudaAra, f = $("form-benvinguda");
 	const c = await api("api/account/settings", {
 		...(cal.usuari ? { username: f.usuari.value } : {}),
+		...(cal.genere ? { gender: f.genere.value } : {}),
 		...(cal.nou ? { welcomed: true, findable: $("trobar").checked } : {}),
 		...(cal.nou || cal.fosc ? { appearance: localStorage.getItem("aparenca") || "sistema" } : {}),
 		...(!$("fosca-benvinguda").hidden ? { appearanceDark: quinFosc() } : {}) });
@@ -121,13 +129,13 @@ async function desaBenvinguda() {
 }
 // (la @ ja hi és: si també s'escriu o s'enganxa, es treu)
 for (const i of document.querySelectorAll(".amb-arrova input")) i.addEventListener("input", () => { if (i.value.includes("@")) i.value = i.value.replace(/^\s*@+/, ""); });
-// (sense nom d'usuari, Esc no el tanca; si el navegador el tanca igualment, torna a sortir)
-$("benvinguda").oncancel = (e) => { if (benvingudaAra && benvingudaAra.usuari) e.preventDefault(); };
+// (sense nom d'usuari o gènere, Esc no el tanca; si el navegador el tanca igualment, torna a sortir)
+$("benvinguda").oncancel = (e) => { if (benvingudaAra && obligatori(benvingudaAra)) e.preventDefault(); };
 // tancar-lo sense prémer el botó és quedar-se amb el que hi ha triat
 let benvingudaDesada = false;
 $("benvinguda").onclose = async () => {
 	if (benvingudaDesada || !soc) { benvingudaDesada = false; return; }
-	if (benvingudaAra.usuari) return benvinguda();
+	if (obligatori(benvingudaAra)) return benvinguda();
 	try { await desaBenvinguda(); } catch (err) { diuError(err); }
 };
 $("form-benvinguda").onsubmit = async (e) => {
@@ -242,7 +250,7 @@ $("form-registre").onsubmit = async (e) => {
 	error();
 	if (f.password.value !== f.repeteix.value) return error("Les dues contrasenyes no coincideixen.");
 	try {
-		await apiParany("api/auth/sign-up/email", { name: f.nom.value.trim(), username: f.usuari.value.trim(), email: f.email.value.trim(), password: f.password.value, callbackURL: aqui() }, f.web.value);
+		await apiParany("api/auth/sign-up/email", { name: f.nom.value.trim(), username: f.usuari.value.trim(), gender: f.genere.value, email: f.email.value.trim(), password: f.password.value, callbackURL: aqui() }, f.web.value);
 		invitacio = null;
 		// la mateixa resposta tant si el correu ja té compte com si no
 		f.reset();
