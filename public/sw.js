@@ -17,27 +17,32 @@ async function desaFitxers() {
 	await Promise.allSettled(FITXERS.map((f) => copia.add(f)));
 }
 const caiguda = (r) => r.status >= 502 && r.status <= 504;   // nginx hi és, però l'app no
+let deCopia = 0;   // quan s'ha servit la pàgina desada: els seus fitxers també surten de la còpia, sense tornar a esperar la xarxa
 async function pagina(req) {
 	const copia = await caches.open(COPIA), guardada = await copia.match("./");
-	// una connexió que no contesta: al cap de 6 segons, la còpia
-	const massa = guardada && new Promise((si) => setTimeout(() => si(null), 6000));
+	// una connexió que no contesta: al cap de 4 segons, la còpia
+	const massa = guardada && new Promise((si) => setTimeout(() => si(null), 4000));
 	try {
 		const xarxa = fetch(req).then((r) => {
 			if (r.ok && !r.redirected && (r.headers.get("content-type") || "").startsWith("text/html")) copia.put("./", r.clone());
 			return r;
 		});
 		const r = await (massa ? Promise.race([xarxa, massa.then((x) => { xarxa.catch(() => {}); return x; })]) : xarxa);
-		return r && !(guardada && caiguda(r)) ? r : guardada;
-	} catch (err) { if (guardada) return guardada; throw err; }
+		if (r && !(guardada && caiguda(r))) return r;
+		deCopia = Date.now();
+		return guardada;
+	} catch (err) { if (guardada) { deCopia = Date.now(); return guardada; } throw err; }
 }
 async function fitxer(req) {
-	const copia = await caches.open(COPIA);
+	const copia = await caches.open(COPIA), guardat = await copia.match(req, { ignoreSearch: true, ignoreVary: true });
+	if (guardat && Date.now() - deCopia < 10000 && !req.headers.has("range")) return guardat;
 	try {
-		const r = await fetch(req);
-		if (r.status === 200) copia.put(req.url.split("?")[0], r.clone());
-		if (!caiguda(r)) return r;
+		const xarxa = fetch(req).then((r) => { if (r.status === 200) copia.put(req.url.split("?")[0], r.clone()); return r; });
+		xarxa.catch(() => {});
+		// (com la pàgina: si no contesta, la còpia)
+		const r = await (guardat ? Promise.race([xarxa, new Promise((si) => setTimeout(si, 4000))]) : xarxa);
+		if (r && !caiguda(r)) return r;
 	} catch {}
-	const guardat = await copia.match(req, { ignoreSearch: true, ignoreVary: true });
 	const tros = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get("range") || "");
 	if (!guardat || !tros) return guardat || Response.error();
 	// els sons es demanen a trossos
@@ -94,11 +99,11 @@ async function mostra(crono, nomesSiHiEs, avisa) {
 	// pomodoro: quin bloc és i quant en queda
 	// allargat: ja ha passat del temps que tenia
 	const cos = crono.overMs != null
-		? (p ? "bloc " + (p.done + 1) + " de " + p.blocks + " | " : "") + (pausat ? "en pausa, " : "") + temps(fet) + " (+" + temps(Math.max(0, fet - crono.overMs)) + ")"
+		? (p ? "bloc " + (p.done + 1) + " de " + p.blocks + " | " : "") + temps(fet) + " (+" + temps(Math.max(0, fet - crono.overMs)) + ")"
 		: crono.targetMs
-		? (pausat ? "en pausa, " : "") + "en queden " + temps(Math.max(0, crono.targetMs - fet) + 59_999)
+		? "en queden " + temps(Math.max(0, crono.targetMs - fet) + 59_999)
 		: p
-		? "bloc " + (p.done + 1) + " de " + p.blocks + " | " + (pausat ? "en pausa, " : "") + "en queden " + temps(Math.max(0, p.blockMs - fet) + 59_999)
+		? "bloc " + (p.done + 1) + " de " + p.blocks + " | " + "en queden " + temps(Math.max(0, p.blockMs - fet) + 59_999)
 		: pausat ? temps(fet) + " escalfat" : "des de les " + hora(crono.startedAt) + " | " + temps(fet);
 	await self.registration.showNotification((pausat ? "en pausa: " : "escalfant ") + plat + (crono.label ? " | " + crono.label : ""), {
 		...comuns,

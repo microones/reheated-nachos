@@ -60,6 +60,7 @@ public class Principal extends Activity implements Pagina.Escolta {
 			@Override public void onPageFinished(WebView v, String u) {
 				senseXarxa.setVisibility(falla ? View.VISIBLE : View.GONE);
 				if (!falla) pagina.connecta();
+				else torna(v);
 			}
 			// (només el primer cop: després, sense connexió, la pàgina surt de la còpia)
 			@Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) falla = true; }
@@ -96,23 +97,49 @@ public class Principal extends Activity implements Pagina.Escolta {
 		w.loadUrl(url);
 	}
 
+	/** Mentre es veu la pantalla de sense xarxa, es torna a provar sol cada 5 segons. */
+	private void torna(WebView v) {
+		v.removeCallbacks(prova);
+		v.postDelayed(prova, 5000);
+	}
+	private final Runnable prova = () -> {
+		if (senseXarxa.getVisibility() != View.VISIBLE) return;
+		if (esVeu) pagina.web.reload(); else torna(pagina.web);
+	};
+
 	private View pantallaSenseXarxa() {
+		int dp = (int) getResources().getDisplayMetrics().density, text = fosca ? 0xffececec : Color.BLACK;
 		LinearLayout l = new LinearLayout(this);
 		l.setOrientation(LinearLayout.VERTICAL);
 		l.setGravity(Gravity.CENTER);
 		l.setBackgroundColor(fons);
 		l.setVisibility(View.GONE);
+		l.setPadding(24 * dp, 24 * dp, 24 * dp, 24 * dp);
 		TextView t = new TextView(this);
 		t.setText("el primer cop cal connexió a internet.");
-		t.setTextColor(fosca ? 0xffececec : Color.BLACK);
+		t.setTextColor(text);
+		t.setGravity(Gravity.CENTER);
+		t.setLineSpacing(0, 1.3f);
 		t.setTextSize(17);
 		t.setTypeface(Typeface.SERIF);
 		Button b = new Button(this);
 		b.setText("torna-ho a provar");
 		b.setAllCaps(false);
+		// com els botons de la web: una vora fina, sense ombra
+		android.graphics.drawable.GradientDrawable vora = new android.graphics.drawable.GradientDrawable();
+		vora.setStroke(Math.max(1, dp), text);
+		b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x44888888), vora, null));
+		b.setStateListAnimator(null);
+		b.setTextColor(text);
+		b.setTextSize(17);
+		b.setTypeface(Typeface.SERIF);
+		b.setMinHeight(48 * dp);
+		b.setPadding(20 * dp, 10 * dp, 20 * dp, 10 * dp);
 		b.setOnClickListener((v) -> pagina.web.reload());
 		l.addView(t, new LinearLayout.LayoutParams(-2, -2));
-		l.addView(b, new LinearLayout.LayoutParams(-2, -2));
+		LinearLayout.LayoutParams lloc = new LinearLayout.LayoutParams(-2, -2);
+		lloc.topMargin = 24 * dp;
+		l.addView(b, lloc);
 		return l;
 	}
 

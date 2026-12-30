@@ -1707,17 +1707,34 @@
 
 			// els amics també es desen, però només per pintar-los de seguida en obrir l'app (sense connexió no es veuen)
 			const AMICS_DESATS = "api/friends";
+			// una xarxa que no contesta (wifi sense internet, poca cobertura) és com no tenir-ne: al cap d'uns segons es continua amb
+			// el que hi ha desat. Les que es poden repetir sense por (llegir i sincronitzar) esperen poc, i en obrir l'app encara menys; les altres, més.
+			// Just després d'una que s'ha penjat, la resta no s'hi torna a esperar (`penjada`)
+			let penjada = 0;
+			addEventListener("online", () => { penjada = 0; });
+			async function demanaXarxa(path, opcions) {
+				const repetible = !opcions.method || path === "api/timers/sync";
+				if (repetible && Date.now() < penjada) return null;
+				const talla = new AbortController();
+				const espera = (ms) => setTimeout(() => { if (repetible) penjada = Date.now() + 5000; talla.abort(); }, ms);
+				let rellotge = espera(!repetible ? 30000 : connexio && path !== "api/auth/get-session" ? 8000 : 4000);
+				try {
+					const res = await fetch(path, { ...opcions, signal: talla.signal });
+					// (ha contestat: el que queda per baixar pot trigar més)
+					clearTimeout(rellotge);
+					rellotge = espera(30000);
+					return { status: res.status, ok: res.ok, text: await res.text() };
+				} catch { return null; }
+				finally { clearTimeout(rellotge); }
+			}
 			let sessioVista = null;   // promesa: només mentre es comprova la sessió amb la còpia ja pintada
 			async function api(path, body) {
 				// amb la còpia pintada però sense saber encara si la sessió és la mateixa, la resta espera
 				if (sessioVista && !path.startsWith("api/auth/")) { await sessioVista; if (!soc) throw new SenseXarxa(); }
 				const copia = body === undefined ? clauCopia(path) : null;
-				let res = null;
-				try {
-					res = await fetch(path, body === undefined
-						? { credentials: "same-origin" }
-						: { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-				} catch {}
+				const res = await demanaXarxa(path, body === undefined
+					? { credentials: "same-origin" }
+					: { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 				if (!res || (res.status >= 502 && res.status <= 504)) {
 					posaConnexio(false);
 					const c = copia && await ForaLinia.llegeix(copia);
@@ -1725,7 +1742,8 @@
 					throw new SenseXarxa();
 				}
 				posaConnexio(true);
-				const data = await res.json().catch(() => null);
+				let data = null;
+				try { data = JSON.parse(res.text); } catch {}
 				if (res.status === 429) throw new Error("Massa intents seguits. Espera una mica i torna-ho a provar.");
 				if (!res.ok) throw new Error((data && (missatges[data.code] || data.error || data.message)) || "Hi ha hagut un error (" + res.status + ")");
 				if (data && soc && body === undefined && path.startsWith("api/friends?")) await ForaLinia.desa(AMICS_DESATS, { de: soc.id, dades: data });
@@ -5649,6 +5667,8 @@
 			setInterval(() => {
 				if (font && !connectat()) reobre();
 				directe();
+				// sense connexió, es torna a provar sempre (el mòbil no avisa quan la xarxa hi era però no contestava)
+				if (!connexio && soc && !soc.mustChangePassword && esVisible()) carrega(true).catch(() => {});
 				if (!esVisible() || !potDirecte()) return;
 				const fa = Date.now() - amicsDemanats;
 				if (!connectat() || fa > 300000 || (amics && amics.friends.some((f) => f.drawingWait > 0 && f.drawingWait < fa))) refrescaAmics();

@@ -158,7 +158,8 @@ const ForaLinia = (() => {
 			const r = e.running, p = e.pomodoro, clau = clauDe(e);
 			const canvi = seguentCanvi(e);
 			const nom = (f) => NOMS[f] || f, trossos = p ? Array.from({ length: p.blocks }, (_, j) => j && p.breakMs > 0 ? [p.breakMs, p.blockMs] : [p.blockMs]).flat() : r && r.targetMs != null ? [r.targetMs] : null;
-			const abansDelBloc = p ? p.done * (p.blockMs + p.breakMs) : 0, barra = (fet, corre) => (trossos ? { trossos, fet: Math.round(fet), corre } : null);
+			const abansDelBloc = p ? p.done * (p.blockMs + p.breakMs) : 0, // (mai negativa: si el rellotge del mòbil va una mica endarrerit, el plat encara "no ha començat", i l'app no en vol el guió)
+				barra = (fet, corre) => (trossos ? { trossos, fet: Math.max(0, Math.round(fet)), corre } : null);
 			const bloc = p ? "bloc " + (p.done + 1) + " de " + p.blocks : "", canviaSol = !!p || (r && r.targetMs != null);
 			const b = (accio, text, efecte, c = clau) => ({ id: accio + "|" + c, text, efecte });
 			const atura = b("stop", "atura", "treu");
@@ -166,32 +167,40 @@ const ForaLinia = (() => {
 			if (r) {
 				const inici = r.startedAt + r.pausedMs;
 				f.clau = clau + (p ? "." + p.done : "") + (r.pausedAt ? "p" + r.pausedAt : "r" + inici) + (r.overMs != null ? "+" : "") + r.label;
-				// el títol és el que s'està fent (l'etiqueta); el plat, a sota i al dibuix
-				const titol = r.label || nom(r.food), sota = [r.label && nom(r.food), bloc].filter(Boolean).join(", ");
-				const quedat = (temps) => r.overMs != null ? temps + " de més" + (bloc && ", " + bloc) : canviaSol ? "queden " + temps + (bloc && " del " + bloc) : "porta " + temps;
+				// el títol és el que s'està fent (l'etiqueta); a sota, el plat (que també és al dibuix) o la pausa, amb les parts separades com a la resta de l'app
+				const titol = r.label || nom(r.food), sota = [r.label && nom(r.food), bloc];
+				const parts = (...x) => x.filter(Boolean).join(" | ");
+				const quedat = (temps) => parts("en pausa", r.overMs != null ? temps + " de més" : canviaSol ? "queden " + temps : temps, bloc);
+				// el que es veu en continuar: el mateix que escalfant, perquè l'app ho posi de seguida (`repren`) sense esperar la pàgina
+				const textMarxa = parts(...sota, r.overMs != null && "temps de més") || "escalfant";
+				const reprendre = { ...b("resume", "continua", "res"), repren: true };
+				const congelat = { titol, text: quedat("{t}"), botons: [reprendre, atura] };
+				const botonsMarxa = [{ ...b("pause", "pausa", "congela"), congelat }, ...(p && r.overMs != null && p.done + 1 < p.blocks ? [b("break", p.breakMs > 0 ? "descans" : "bloc següent", "res")] : []), atura];
 				if (r.pausedAt) {
 					const fet = r.pausedAt - inici, llargada = r.targetMs ?? (p ? p.blockMs : null);
 					const s = Math.max(0, Math.floor((r.overMs != null ? fet - r.overMs : llargada != null ? llargada - fet : fet) / 1000));
 					const dos = (n) => String(n).padStart(2, "0");
-					f.titol = titol + ", en pausa";
+					f.titol = titol;
 					f.barra = barra(abansDelBloc + Math.min(fet, llargada ?? fet), false);
 					f.text = quedat((s >= 3600 ? Math.floor(s / 3600) + ":" + dos(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ":" + dos(s % 60));
 					f.viva = false;
-					f.botons = [b("resume", "continua", "res"), atura];
+					f.botons = [reprendre, atura];
+					// ms: el que mostrava el rellotge quan es va aturar (el que en quedava, o el que portava)
+					const avall = canviaSol && r.overMs == null;
+					f.abans = { titol, text: textMarxa, botons: botonsMarxa, rellotge: avall ? "avall" : "amunt", ms: Math.max(0, avall ? llargada - fet : fet - (r.overMs ?? 0)) };
 				} else {
 					f.titol = titol;
-					f.text = [sota, r.overMs != null ? "temps de més" : ""].filter(Boolean).join(", ") || "escalfant";
+					f.text = textMarxa;
 					f.barra = barra(canvi !== null ? abansDelBloc + (p ? p.blockMs : r.targetMs) - (canvi - t) : abansDelBloc + (p ? p.blockMs : r.targetMs ?? 0), canvi !== null);
 					f.rellotge = canvi === null ? "amunt" : "avall";
 					f.base = canvi ?? inici + (r.overMs ?? 0);
-					// en congelar-se, l'app mostra de seguida aquest títol i aquests botons
-					const congelat = { titol: titol + ", en pausa", text: quedat("{t}"), botons: [b("resume", "continua", "res"), atura] };
-					f.botons = [{ ...b("pause", "pausa", "congela"), congelat }, ...(p && r.overMs != null && p.done + 1 < p.blocks ? [b("break", p.breakMs > 0 ? "descans" : "bloc següent", "res")] : []), atura];
+					f.botons = botonsMarxa;
 				}
 			} else if (p) {
 				f.clau = clau + ".d" + p.breakEndsAt;
 				f.titol = "descans";
-				f.text = "després, " + bloc + (p.label ? " de " + p.label : "");
+				f.que = p.label || nom(p.food);   // el que dirà l'avís si s'atura ara
+				f.text = "després, " + bloc + (p.label ? " | " + p.label : "");
 				f.barra = barra(abansDelBloc - (p.breakEndsAt - t), true);
 				f.rellotge = "avall";
 				f.base = p.breakEndsAt;

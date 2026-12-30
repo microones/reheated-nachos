@@ -16,7 +16,7 @@ import org.json.*;
  * córrer Android, encara que l'app estigui tancada.
  */
 class Avisos {
-	private static final int ID = 1;
+	private static final int ID = 1, ID_ATURAT = 2;
 	private static final long TARD = 5 * 60_000;   // si fa més que això que havia de sonar (mòbil apagat), ja no sona
 
 	private static SharedPreferences desat(Context c) { return c.getSharedPreferences("avisos", Context.MODE_PRIVATE); }
@@ -36,7 +36,7 @@ class Avisos {
 		if (f.getString("clau").length() > 300 || f.getString("titol").length() > 300 || f.optString("text").length() > 300) throw new JSONException("text massa llarg");
 		JSONArray b = f.getJSONArray("botons");
 		JSONObject barra = f.optJSONObject("barra");
-		if (barra != null && (barra.getJSONArray("trossos").length() > 40 || barra.getLong("fet") < 0)) throw new JSONException("barra incorrecta");
+		if (barra != null && barra.getJSONArray("trossos").length() > 40) throw new JSONException("barra incorrecta");
 		if (b.length() > 3) throw new JSONException("massa botons");
 		for (int i = 0; i < b.length(); i++) if (b.getJSONObject(i).getString("id").length() > 200 || b.getJSONObject(i).getString("text").length() > 50) throw new JSONException("botó massa llarg");
 	}
@@ -78,9 +78,21 @@ class Avisos {
 			boolean sona = nova && !f.isNull("so") && ara - f.getLong("des") < TARD && g.optBoolean("so", true) && !Principal.esVeu;
 			boolean calla = nova && !f.isNull("so") && !sona;
 			gestor(c).notify(ID, construeix(c, f, g.optString("color"), g.optString("dibuix"), sona ? "so-" + f.getString("so") : "marxa"));
-			s.edit().putString("posada", posada).putString("clau", clau).remove("treta").commit();
+			s.edit().putString("posada", posada).putString("clau", clau).putString("ultim", f.optString("que", f.getString("titol"))).remove("treta").commit();
 			if (BuildConfig.PROVES) Log.i("NACHOS", "fase " + clau + (sona ? " SONA " + f.getString("so") : calla ? " (callada)" : "") + " retard=" + (ara - f.getLong("des")) + "ms");
 		} catch (JSONException e) { Log.e("NACHOS", "guió", e); gestor(c).cancel(ID); }
+	}
+
+	/** El plat s'ha aturat: una notificació nova que fa el ding i es treu sola (el canal respecta el no molestar del mòbil). */
+	private static void aviatAturat(Context c, String que, String color) {
+		canals(c);
+		Notification.Builder n = new Notification.Builder(c, "so-ding")
+			.setSmallIcon(R.drawable.insignia).setContentTitle("plat aturat").setContentText(que)
+			.setAutoCancel(true).setTimeoutAfter(15_000).setCategory(Notification.CATEGORY_STATUS)
+			.setVisibility(Notification.VISIBILITY_PRIVATE)
+			.setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, Principal.class), PendingIntent.FLAG_IMMUTABLE));
+		try { n.setColor(Color.parseColor(color)); } catch (IllegalArgumentException e) { /* sense color */ }
+		gestor(c).notify(ID_ATURAT, n.build());
 	}
 
 	private static Notification construeix(Context c, JSONObject f, String color, String dibuix, String canal) throws JSONException {
@@ -120,7 +132,7 @@ class Avisos {
 	private static long fet(JSONObject f) {
 		JSONObject b = f.optJSONObject("barra");
 		if (b == null) return 0;
-		return b.optLong("fet") + (b.optBoolean("corre") ? Math.max(0, System.currentTimeMillis() - f.optLong("des")) : 0);
+		return Math.max(0, b.optLong("fet")) + (b.optBoolean("corre") ? Math.max(0, System.currentTimeMillis() - f.optLong("des")) : 0);
 	}
 	private static void posaBarra(Notification.Builder n, JSONObject f, int color) throws JSONException {
 		JSONObject b = f.optJSONObject("barra");
@@ -150,7 +162,7 @@ class Avisos {
 		m.setSound(null, null);
 		gestor(c).createNotificationChannel(m);
 		canal(c, "so-acabat", "temps acabat", R.raw.acabat);
-		canal(c, "so-ding", "descans acabat", R.raw.ding);
+		canal(c, "so-ding", "plat aturat o descans acabat", R.raw.ding);
 	}
 	private static void canal(Context c, String id, String nom, int so) {
 		NotificationChannel k = new NotificationChannel(id, nom, NotificationManager.IMPORTANCE_HIGH);
@@ -179,7 +191,7 @@ class Avisos {
 	/** El que es veu de seguida en prémer un botó, mentre la pàgina no contesta. */
 	static synchronized void efecte(Context c, JSONObject boto) throws JSONException {
 		String efecte = boto.optString("efecte");
-		if (efecte.equals("res")) return;
+		if (efecte.equals("res") && !boto.optBoolean("repren")) return;
 		JSONObject g = new JSONObject(desat(c).getString("guio", "{\"fases\":[]}"));
 		JSONArray fases = g.getJSONArray("fases"), noves = new JSONArray();
 		long ara = System.currentTimeMillis();
@@ -190,12 +202,38 @@ class Avisos {
 			String temps = t >= 3600 ? String.format("%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String.format("%d:%02d", t / 60, t % 60);
 			String text = f.optString("text");
 			JSONObject barra = f.optJSONObject("barra");
+			String rel = f.optString("rellotge");
+			// com era abans de pausar, i quant marcava el rellotge, per poder continuar de seguida
+			if ((rel.equals("amunt") || rel.equals("avall")) && f.has("botons")) {
+				long marcava = Math.max(0, rel.equals("avall") ? f.getLong("base") - ara : ara - f.getLong("base"));
+				f.put("abans", new JSONObject().put("titol", f.getString("titol")).put("text", f.optString("text")).put("botons", f.getJSONArray("botons")).put("rellotge", rel).put("ms", marcava).put("clau", f.getString("clau")));
+			}
 			if (barra != null) barra.put("fet", fet(f)).put("corre", false);
 			f.put("des", ara).put("clau", f.getString("clau") + "congelat").put("titol", congelat.getString("titol")).put("botons", congelat.getJSONArray("botons"))
 				.put("rellotge", JSONObject.NULL).put("text", congelat.has("text") ? congelat.getString("text").replace("{t}", temps) : (text.isEmpty() ? "" : text + " | ") + temps).put("viva", false).put("so", JSONObject.NULL).remove("fins");
 			noves.put(f);
 		}
-		desat(c).edit().putString("guio", g.put("fases", noves).toString()).commit();
+		// continuar (només si la web ho demana amb `repren`; una app vella no ho sap i la web antiga no ho envia): la fase d'abans
+		// de pausar, amb el rellotge tornant a córrer des d'ara, sense esperar la pàgina
+		if (efecte.equals("res") && boto.optBoolean("repren") && fases.length() > 0) {
+			JSONObject f = fases.getJSONObject(0);
+			for (int i = 1; i < fases.length() && fases.getJSONObject(i).getLong("des") <= ara; i++) f = fases.getJSONObject(i);
+			JSONObject abans = f.optJSONObject("abans");
+			if (abans == null) return;
+			boolean avall = abans.getString("rellotge").equals("avall");
+			long ms = abans.getLong("ms");
+			JSONObject barra = f.optJSONObject("barra");
+			if (barra != null) barra.put("corre", true);
+			f.put("des", ara).put("clau", abans.optString("clau", f.getString("clau")) + "~" + ara).put("titol", abans.getString("titol")).put("text", abans.optString("text"))
+				.put("botons", abans.getJSONArray("botons")).put("rellotge", avall ? "avall" : "amunt").put("base", avall ? ara + ms : ara - ms).put("viva", true).put("so", JSONObject.NULL).remove("abans");
+			noves.put(f);
+		}
+		SharedPreferences s = desat(c);
+		boolean hiHavia = !s.getString("clau", "").isEmpty();
+		s.edit().putString("guio", g.put("fases", noves).toString()).commit();
 		mostra(c);
+		// aturat des d'aquest mòbil, amb el botó: ding, com a la web. Si s'atura des d'un altre dispositiu, no sona (ho ha fet a propòsit);
+		// amb l'app oberta, ja sona la pàgina
+		if (efecte.equals("treu") && hiHavia && g.optBoolean("so", true) && !Principal.esVeu) aviatAturat(c, s.getString("ultim", ""), g.optString("color"));
 	}
 }

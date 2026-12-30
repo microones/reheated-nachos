@@ -140,10 +140,10 @@ Quan comences, pauses o atures un plat en un dispositiu, els altres se n'assaben
 - **En segon pla**, al navegador, la connexió només es manté si hi ha un plat en marxa, i en una sola pestanya. A l'app d'Android, vegeu [docs/android.md](docs/android.md).
 - **Si es talla**, es torna a obrir sola (cada cop més espaiat, i de seguida en tornar a l'app o la xarxa) i es demana el que hagi canviat; mentrestant, es pregunta cada 20 segons. Quan es desplega una web nova, la pàgina es recarrega sola quan no molesta (`recarregaSiCal`).
 - El que s'està escrivint (etiqueta, comentari, edició d'un plat) no es trepitja.
-- Com a molt 12 pàgines alhora per compte; el demo no en té. Tot és en memòria: només funciona amb un sol procés del servidor. A nginx no cal canviar-hi res.
+- Com a molt 12 pàgines alhora per compte; el demo no en té. Tot és en memòria: només funciona amb un sol procés del servidor. A nginx cal no retenir la resposta (vegeu "Posar-la en marxa").
 
 ### Sense internet
-Un cop oberta amb connexió, l'app es pot obrir i fer servir sense: començar, pausar, aturar, el pomodoro, les crispetes, i editar, valorar, comentar o esborrar plats. A dalt hi diu "sense connexió" i quants canvis hi ha pendents; s'envien sols en tornar la connexió, amb l'hora en què es van fer i sense repetir-se. Per als amics, la configuració, els plats preferits, els filtres, entrar i sortir cal connexió. La caixeta "amics" de la pàgina principal queda en gris ("cal connexió") i no s'hi pot entrar: si s'hi va per l'adreça o tirant enrere, es torna a la principal. Qui ja hi era quan s'ha tallat s'hi queda, amb l'avís. En sortir s'esborra el que hi havia desat al dispositiu. La part del navegador és a `public/fora-linia.js` i `public/sw.js`; la del servidor, a `sincro.ts` (proves: `DB_PATH=:memory: bun test --timeout 50000`).
+Un cop oberta amb connexió, l'app es pot obrir i fer servir sense: començar, pausar, aturar, el pomodoro, les crispetes, i editar, valorar, comentar o esborrar plats. A dalt hi diu "sense connexió" i quants canvis hi ha pendents; s'envien sols en tornar la connexió, amb l'hora en què es van fer i sense repetir-se. Amb connexió, sempre es pregunta al servidor; si no contesta en uns segons (4 en obrir l'app, 8 si ja és oberta: `demanaXarxa`), com amb un wifi sense internet, es continua en local i es torna a provar cada 20 segons. Per als amics, la configuració, els plats preferits, els filtres, entrar i sortir cal connexió. La caixeta "amics" de la pàgina principal queda en gris ("cal connexió") i no s'hi pot entrar: si s'hi va per l'adreça o tirant enrere, es torna a la principal. Qui ja hi era quan s'ha tallat s'hi queda, amb l'avís. En sortir s'esborra el que hi havia desat al dispositiu. La part del navegador és a `public/fora-linia.js` i `public/sw.js`; la del servidor, a `sincro.ts` (proves: `DB_PATH=:memory: bun test --timeout 50000`).
 
 ### L'app d'Android
 La mateixa web, amb el rellotge a la notificació i els sons encara que l'app estigui tancada. Com funciona, com es compila i com es publica: [docs/android.md](docs/android.md).
@@ -152,7 +152,9 @@ La mateixa web, amb el rellotge a la notificació i els sons encara que l'app es
 Un microones compartit per escalfar plats amb amics alhora. Està tot descrit a [docs/temporitzadors-conjunts.md](docs/temporitzadors-conjunts.md).
 
 ### Mòbil
-Per sota de 600 px d'amplada la pantalla d'inici posa l'etiqueta i el comentari en una fila i play/stop i pausa, grans, en una altra; a "tots els plats" cada plat ocupa dues línies (data i temps; etiqueta i icones) perquè res no surti de la pantalla, i les capçaleres per ordenar queden en una fila a sobre.
+Per sota de 600 px d'amplada (`43.75em` al CSS: amb la lletra més gran, abans) la pantalla d'inici posa l'etiqueta i el comentari en una fila i play/stop i pausa, grans, en una altra; a "tots els plats" cada plat ocupa dues línies (data i temps; etiqueta i icones) perquè res no surti de la pantalla, i les capçaleres per ordenar queden en una fila a sobre.
+
+Cap botó ni text no n'ha de trepitjar cap altre, ni sortir de la pantalla, encara que sigui petita (des de 280 px) o la lletra del mòbil sigui molt grossa (fins al 200 %, el màxim d'Android). A l'app, la lletra del mòbil engrandeix el text però no compta a les consultes del CSS (`@media`, `@container`): per això `mesura`, al principi d'`index.html`, posa les classes `estret` i `molt-estret` a `<html>` segons quantes lletres hi caben d'ample.
 
 ### Botons tàctils
 A la configuració, "botons: tàctil | ratolí", d'aquest dispositiu (`localStorage.botons`); si no s'ha triat, tàctil als dispositius que es toquen amb el dit (`pointer: coarse`). A l'app d'Android sempre és tàctil i l'opció no surt. Amb la classe `tactil` a `<html>`, cada icona és en una caixeta de 44 px com a mínim, sense tocar-se amb les del costat; al mòbil, les accions d'un plat ocupen una fila sencera a sota. Els enllaços i els interruptors es veuen igual, però es poden tocar una mica més enllà de la vora. Un botó nou fet amb `icona()` ja hi surt bé.
@@ -190,7 +192,7 @@ bun run dev              # amb la base de dades de prova: http://localhost:3003/
 
 - Configuració a `.env`: `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (l'adreça pública); opcionals `PORT`, `BASE_PATH`, `DB_PATH`.
 - Les dades són a `reheated-nachos.db`; les taules es creen soles en arrencar.
-- En producció corre amb pm2 i nginx hi envia `/app` (vegeu `nginx-app.conf`). Cal que nginx passi la IP real a `X-Forwarded-For`, que es fa servir per limitar els intents de login.
+- En producció corre amb pm2 i nginx hi envia `/app`. Si n'hi ha més d'un pel mig, **tots** han de deixar passar els avisos en directe sense retenir-los: una `location = /app/api/events` amb `proxy_http_version 1.1`, `proxy_set_header Connection ""`, `proxy_buffering off`, `proxy_cache off`, `gzip off` i `proxy_read_timeout 120s`. Cal que nginx passi la IP real a `X-Forwarded-For`, que es fa servir per limitar els intents de login.
 
 ### Usuaris
 Qualsevol es pot registrar des de la pàgina d'entrada ("no tens compte? registra't": nom, correu i contrasenya dues vegades). El compte no es pot fer servir fins que es confirma el correu amb l'enllaç que s'hi envia; l'enllaç obre la sessió directament. Si s'intenta entrar sense haver-lo confirmat, s'hi torna a enviar. "Has oblidat la contrasenya?" envia un enllaç per triar-ne una de nova (és a `/app/?token=...`); fer-lo servir tanca totes les sessions del compte.
