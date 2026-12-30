@@ -4,6 +4,7 @@
 function mostraVista(nom) {
 	for (const v of ["sense-sessio", "contrasenya", "app", ...PAGINES]) $("vista-" + v).hidden = v !== nom;
 	if (!PAGINES.includes(nom)) $("franja").hidden = true;
+	encaixaRebost();
 }
 
 // (que no hi ha connexió ja ho diu l'avís de dalt)

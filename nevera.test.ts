@@ -68,3 +68,14 @@ test("la nevera", async () => {
   await deleteAccount(anna.id);
   expect(db.query("SELECT COUNT(*) AS n FROM nevera").get()).toEqual({ n: 0 });
 });
+
+test("el meu rebost: la capçalera va al costat només en pantalles horitzontals baixes", async () => {
+  const codi = await Bun.file(import.meta.dir + "/public/js/rebost.js").text();
+  const forma = new Function(/const formaRebost = .*/.exec(codi)![0] + "\nreturn formaRebost;")() as (ample: number, alt: number, em: number) => { estreta: boolean; senseLogo: boolean } | null;
+  for (const [w, h] of [[320, 460], [390, 664], [768, 950], [1024, 694], [1366, 650], [1920, 950], [420, 400]]) expect(forma(w, h, 16)).toBeNull();
+  expect(forma(640, 280, 16)).toEqual({ estreta: true, senseLogo: false });
+  expect(forma(844, 330, 16)).toEqual({ estreta: false, senseLogo: false });
+  expect(forma(1300, 420, 16)).toEqual({ estreta: false, senseLogo: false });
+  // amb la lletra al 200 %, el logo ja no hi cap
+  expect(forma(640, 280, 32)).toEqual({ estreta: true, senseLogo: true });
+});

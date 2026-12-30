@@ -59,6 +59,34 @@ function neveraEnrere() {
 	if (history.state && history.state.nevera) history.back(); else vesVista(vista === "oberta" ? vistaBase() : "oberta", true);
 	return true;
 }
+// ---- la meva, sempre sencera a la primera pantalla ----
+// La mida la fa el CSS (`.rebost`, a estil.css) amb el lloc que queda. Aquí només es tria com es col·loca la resta: en pantalles
+// horitzontals baixes, al costat; i si amb la capçalera de sempre no hi ha prou lloc, primer es fa petita i després s'amaga el logo
+const formaRebost = (ample, alt, em) => (ample <= alt * 1.05 || alt >= 30 * em ? null : { estreta: (ample - Math.min(ample * 0.62, alt * 0.879)) / 2 < 16 * em, senseLogo: alt < 17 * em });
+const ALT_JUST = 240;
+function encaixaRebost() {
+	const c = document.documentElement.classList, es = apartat === "rebost" && !$("vista-rebost").hidden, calaix = es && vistaNevera() === "calaix";
+	const costat = es && formaRebost(innerWidth, innerHeight, parseFloat(getComputedStyle(document.documentElement).fontSize));
+	c.toggle("rebost", es);
+	c.toggle("al-calaix", calaix);
+	c.toggle("rebost-costat", !!costat);
+	c.toggle("rebost-estret", !!costat && costat.estreta);
+	if (calaix && !costat) return;   // (la capçalera es queda com era)
+	c.remove("rebost-compacte");
+	c.toggle("rebost-sense-logo", !!costat && costat.senseLogo);
+	if (!es || costat) return;
+	if ($("nevera").clientHeight < ALT_JUST) c.add("rebost-compacte");
+	if ($("nevera").clientHeight < ALT_JUST) c.add("rebost-sense-logo");
+}
+// l'ample de la nevera sencera, encara que ara se'n vegi una zona
+const ampleSencera = () => { const [x0, y0, x1, y1] = VISTES.oberta, n = $("nevera"); return Math.min(n.clientWidth, n.clientHeight * (x1 - x0) / (y1 - y0)); };
+// si els llocs d'una zona ja són prou grans per al dit (44 px) sense acostar-s'hi
+const prouGran = (z) => Math.min(...LLOCS_NEVERA[z].flatMap(([, , w, h]) => [w, h])) * ampleSencera() / (VISTES.oberta[2] - VISTES.oberta[0]) >= 44;
+// (en girar el mòbil, en canviar la finestra o si surt un avís)
+const midaRebost = () => { if (apartat === "rebost" && !$("vista-rebost").hidden) pintaMeuRebost(); };
+new ResizeObserver(midaRebost).observe($("nevera"));
+addEventListener("resize", midaRebost);
+
 // La meva, la d'un amic (`qui`: el seu nom) o, per triar què s'escalfa, la d'un pop-up (`tria`: què es fa amb el plat clicat).
 // on: { lloc, titol, enrere, buida, vitrina, nom, surt, vista, ves }; de: { dades, nevera, qui, plats, tria, edita }
 // (edita: amb el llapis; { tria, estampa, obre }, vegeu "omplir la nevera")
@@ -73,6 +101,8 @@ function pintaNevera(on, de) {
 	on.enrere.classList.toggle("amagada", !diu);
 	on.vitrina.hidden = zona !== "calaix";
 	const directe = !!de.tria && !esTactil();   // (amb el ratolí, es tria de la nevera sencera; amb el dit, primer s'obre la zona)
+	// (a la meva, els plats que ja es veuen prou grans es toquen des de la nevera sencera; la resta de la zona l'acosta)
+	const toca = (z) => directe || (on.lloc === $("nevera") && !edita && (!esTactil() || prouGran(z)));
 	const clica = (m) => (de.tria ? de.tria(m) : obrePlatRebost(m, de));
 	// (per triar, al calaix només hi ha els que no es veuen a la nevera)
 	if (zona === "calaix") pintaVitrina(on.vitrina, de.dades, (m) => clica(m), MENJARS.filter((m) => !de.tria || !posatA(nevera, m.id)), (m) => { const n = quantsPosats(nevera, m.id); return n ? ON_ES[posatA(nevera, m.id)] + (n > 1 ? " (" + n + ")" : "") : ""; });
@@ -88,6 +118,7 @@ function pintaNevera(on, de) {
 	// el tros que se'n veu
 	const [x0, y0, x1, y1] = VISTES[vista], w = x1 - x0, h = y1 - y0;
 	const teniaFocus = d.contains(document.activeElement), canvia = d.dataset.vista !== undefined && d.dataset.vista !== vista;
+	if (canvia) { d.classList.add("mou"); clearTimeout(d.mou); d.mou = setTimeout(() => d.classList.remove("mou"), 350); }   // (l'animació, només en acostar-se)
 	d.dataset.vista = vista;
 	d.classList.toggle("acostada", !!zona);
 	d.classList.toggle("estampant", !!edita && !!edita.tria);
@@ -95,14 +126,14 @@ function pintaNevera(on, de) {
 	pos(d.firstElementChild, [0, 0, AMPLE, ALT], [x0, y0, w, h]);
 
 	// (si no ha canviat res, no es torna a fer: amb un botó a mig prémer es perdria)
-	const ara = JSON.stringify([vista, nevera, de.dades, de.qui, temporada.llocs, edita && [edita.tria], directe, esFosc()]);
+	const ara = JSON.stringify([vista, nevera, de.dades, de.qui, temporada.llocs, edita && [edita.tria], Object.keys(LLOCS_NEVERA).map(toca), esFosc()]);
 	if (d.dataset.ara === ara) return;
 	d.dataset.ara = ara;
 	const alCalaix = oberts.filter((m) => !posatA(nevera, m.id) && zonaDe(m) !== "congelador").slice(0, PILA.length);   // (els congelats no s'hi veuen)
 	d.querySelector(".pila").replaceChildren(...alCalaix.map((m, i) => { const [x, y, mida, gir] = PILA[i], im = pos(el("img", { src: m.color, alt: "" }), [x - mida / 2, y - mida / 2, mida, mida], CAIXA_PILA); im.style.rotate = gir + "deg"; return im; }).reverse());
 	const begudes = [], aliments = [], capa = d.querySelector(".aliments");
 	for (const [z, llocs] of Object.entries(LLOCS_NEVERA)) llocs.forEach(([x, y, ample, alt], i) => {
-		const m = nevera[z][i] && menjarDe(nevera[z][i]), on = [x, y - alt, ample, alt], seva = zona === z || (vista === "oberta" && directe);
+		const m = nevera[z][i] && menjarDe(nevera[z][i]), on = [x, y - alt, ample, alt], seva = zona === z || (vista === "oberta" && toca(z));
 		if (!m && !(edita && (!zona || z === zona))) return;
 		const im = m && el("img", { src: m.color, alt: "", draggable: false }), darrere = z === "porta" && i < 3;
 		if (m && darrere) begudes.push(pos(el("div", { className: "lloc" }, im), on));
@@ -117,18 +148,20 @@ function pintaNevera(on, de) {
 			b.replaceChildren(...(m ? (darrere ? [] : [im]) : ["+"]));
 			return aliments.push(pos(b, on));
 		}
-		// (amb tota la nevera a la vista, els aliments només es veuen: es clica la zona)
+		// (amb tota la nevera a la vista, els que són massa petits per tocar-los només es veuen: es clica la zona)
 		const b = seva ? el("button", { type: "button", className: "lloc", ariaLabel: m.nom }, ...(darrere ? [] : [im])) : !darrere ? el("div", { className: "lloc" }, im) : null;
 		if (!b) return;
 		if (seva) b.onclick = () => clica(m);
 		aliments.push(pos(b, on));
 	});
+	const zones = [];
 	if (vista === "oberta" && !edita) for (const [z, on] of Object.entries(ZONES)) {
 		if (directe && z !== "calaix") continue;
 		const b = pos(el("button", { type: "button", className: "zona", ariaLabel: NOM_ZONA[z] }), on);
 		b.onclick = () => ves(z);
-		aliments.push(b);
+		zones.push(b);
 	}
+	if (directe) aliments.push(...zones); else aliments.unshift(...zones);   // (a sota dels plats que es poden tocar)
 	// des de qualsevol zona on es vegi, el calaix també s'obre
 	if (zona === "prestatges" && !edita) { const b = pos(el("button", { type: "button", className: "zona", ariaLabel: NOM_ZONA.calaix }), ZONES.calaix); b.onclick = () => ves("calaix", true); aliments.push(b); }
 	d.querySelector(".begudes").replaceChildren(...begudes);
@@ -146,6 +179,7 @@ function pintaMeuRebost() {
 	if (edita) $("edita-rebost").textContent = "fet"; else $("edita-rebost").innerHTML = LLAPIS;
 	$("edita-rebost").title = $("edita-rebost").ariaLabel = edita ? "fet" : "omple la nevera";
 	pintaPaleta(edita);
+	encaixaRebost();
 	pintaNevera({ lloc: $("nevera"), titol: v.querySelector("h2"), enrere: v.querySelector(".enrere"), buida: $("rebost-buit"), vitrina: $("vitrina"), nom: "el rebost", surt: "torna al microones", vista, ves: vesVista },
 		{ dades: rebostMeu, nevera: neveraMeva, qui: null, plats: null, edita: edita ? { tria: segell } : null });
 	if (edita) v.querySelector(".enrere").title = v.querySelector(".enrere").ariaLabel = "fet";
@@ -182,7 +216,7 @@ $("caixa-rebost").onclick = () => { vesVista("oberta"); scrollTo(0, 0); };
 // Cada lloc buit té un +: es toca i es tria què hi va. O bé es tria primer un plat de la paleta de sota i es va posant, com
 // un segell, a cada lloc que es toca o per on es passa (si el primer ja el té, es treu). La goma treu el que hi hagi
 let segell = null;   // l'id d'un plat, "goma" o null
-const pocAmple = () => $("vista-rebost").clientWidth < 480;
+const pocAmple = () => (document.documentElement.classList.contains("rebost-costat") ? !prouGran("prestatges") : $("vista-rebost").clientWidth < 480);
 $("edita-rebost").onclick = () => { if (vistaNevera() === "edita") neveraEnrere(); else { vesVista("edita"); $("edita-rebost").focus({ preventScroll: true }); } };
 function pintaPaleta(edita) {
 	const p = $("paleta");
