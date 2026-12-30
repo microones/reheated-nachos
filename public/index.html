@@ -16,6 +16,16 @@
 				// botons grossos per al dit: el que s'hagi triat en aquest dispositiu o, si no, segons si és tàctil. A l'app d'Android, sempre
 				const botons = localStorage.getItem("botons");
 				document.documentElement.classList.toggle("tactil", /ReheatedNachosAndroid/.test(navigator.userAgent) || botons === "tactil" || (botons !== "ratoli" && matchMedia("(pointer: coarse)").matches));
+				// quantes lletres (em) hi caben d'ample. A l'app, la mida de lletra del mòbil engrandeix el text però no compta a les
+				// consultes del CSS (@media, @container): per això es mesura aquí
+				const arrel = document.documentElement, mesura = () => {
+					const em = arrel.clientWidth / parseFloat(getComputedStyle(arrel).fontSize);
+					arrel.style.setProperty("--ample-em", em.toFixed(2));
+					arrel.classList.toggle("estret", em < 21.5);
+					arrel.classList.toggle("molt-estret", em < 16);
+				};
+				mesura();
+				new ResizeObserver(mesura).observe(arrel);
 			})();
 		</script>
 		<link rel="icon" href="favicon.ico" sizes="any" id="favicon-ico">
@@ -57,9 +67,9 @@
 			/* títols que no es veuen, però que els lectors de pantalla diuen */
 			.nomes-lector { position: absolute !important; width: 1px; height: 1px; margin: 0 !important; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 			/* capçalera d'una pàgina: la fletxa per tornar i el títol, centrat */
-			.capcalera-pagina { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 0.5em; margin: 1em 0; }
-			.capcalera-pagina h2 { margin: 0 !important; }
-			@media (max-width: 600px) { .capcalera-pagina h2 { font-size: 1.2em; } }
+			.capcalera-pagina { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; column-gap: 0.5em; margin: 1em 0; }
+			.capcalera-pagina h2 { margin: 0 !important; overflow-wrap: anywhere; }
+			@media (max-width: 43.75em) { .capcalera-pagina h2 { font-size: 1.2em; } }
 			.enrere { justify-self: start; display: inline-flex; border: 1px solid var(--text); padding: 0.35em 0.6em; }
 			.enrere:hover { background: var(--gris-fons); }
 			.enrere svg { width: 1.25em; height: 1.25em; display: block; }
@@ -104,9 +114,9 @@
 			#menjar:hover:not(:disabled), .caixa:hover { background: var(--gris-fons); }
 			#menjar:disabled { cursor: default; color: var(--gris); border-color: var(--gris-mig); }
 			#menjar .fletxa, .caixa .fletxa { margin-left: auto; }
-			#menjar img, #menjars img, .caixa svg { width: 24px; height: 24px; }
+			#menjar img, #menjars img, .caixa svg { width: 24px; height: 24px; flex: none; }
 			/* els plats de temporada, amb "*aliment de temporada!"; mentre s'escalfa, no hi surt */
-			.marca-temporada { margin-left: auto; color: var(--tema); font-size: 0.85em; white-space: nowrap; }
+			.marca-temporada { margin-left: auto; min-width: 0; color: var(--tema); font-size: 0.85em; line-height: 1.2; text-align: right; }
 			.marca-temporada[hidden] { display: none; }
 			#menjar .marca-temporada:not([hidden]) + .fletxa { margin-left: 0.2em; }
 			/* pomodoro: els tres números en caixetes petites, en una fila (al mòbil, si no hi cap, baixa) */
@@ -119,7 +129,7 @@
 			#pomodoro-config { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35em 0.4em; margin: 0.5em 0; }
 			#pomodoro-config[hidden] { display: none; }
 			#pomodoro-config .grup { display: inline-flex; align-items: center; gap: 0.4em; white-space: nowrap; }
-			@media (max-width: 600px) { #pomodoro-config .separador { display: none; } #pomodoro-config { gap: 0.4em 1em; } }
+			@media (max-width: 43.75em) { #pomodoro-config .separador { display: none; } #pomodoro-config { gap: 0.4em 1em; } }
 			#pomodoro-config input { width: 3.4em; height: 2.1em; padding: 0 0.3em; margin: 0; box-sizing: border-box; text-align: center; font: inherit; border: 1px solid var(--text); border-radius: 0; -moz-appearance: textfield; }
 			#pomodoro-config input::-webkit-inner-spin-button, #pomodoro-config input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 			#pomodoro-config input:invalid { border-color: #fb2d2e; }
@@ -131,7 +141,7 @@
 			.tira-blocs { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.2em; }
 			.tira-blocs i { position: relative; width: 24px; height: 24px; }
 			/* al mòbil, els 12 que hi pot haver caben en una fila */
-			@media (max-width: 600px) { .tira-blocs { gap: 2px; } .tira-blocs i { width: 23px; height: 23px; } }
+			@media (max-width: 43.75em) { .tira-blocs { gap: 2px; } .tira-blocs i { width: 23px; height: 23px; } }
 			.tira-blocs img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.35; }
 			.tira-blocs img + img { opacity: 1; clip-path: inset(calc((1 - var(--ple)) * 100%) 0 0 0); }
 			/* sota el rellotge: continuar les crispetes que s'acaben d'acabar, o passar al descans quan el bloc ja ha passat del seu temps */
@@ -164,6 +174,9 @@
 			/* els plats d'abans del darrer: una línia; l'obert ensenya també la data i les icones */
 			#recents, #recents tbody { display: block; }
 			#recents[hidden] { display: none; }
+			/* una etiqueta sense espais no eixampla la taula (ni la pàgina): es parteix */
+			:is(#taula td.etiqueta, #estad-taula td:first-child) { overflow-wrap: anywhere; }
+			@media (min-width: 43.76em) { :is(#taula td.etiqueta, #estad-taula td:first-child) { min-width: 6em; } }
 			#recents { margin: 0; text-align: left; }
 			#recents tr.plat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "plat etiqueta temps" "plat data accions" "plat extracte extracte"; align-items: center; column-gap: 0.6em; padding: 0.3em 0.2em; cursor: pointer; }
 			#recents tr.plat:hover { background: var(--gris-fons); }
@@ -183,6 +196,10 @@
 			/* plegat, tot en una línia */
 			#recents tr.plat:not(.oberta, .a-esborrar) { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "plat etiqueta data temps" "plat extracte extracte extracte"; }
 			#recents td.data { white-space: nowrap; }
+			/* si no hi cap (mòbil estret o lletra grossa), la data baixa a sota */
+			.estret #recents tr.plat:not(.oberta, .a-esborrar) { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "plat etiqueta temps" "plat data data" "plat extracte extracte"; }
+			.estret #recents tr.plat td.etiqueta { flex-wrap: wrap; row-gap: 0; }
+			.estret #recents tr.plat .nom-etiqueta { max-width: 100%; }
 			#recents td.accions { grid-area: accions; width: auto; }
 			#recents tr.plat:not(.oberta, .a-esborrar) td.accions { display: none; }
 			#recents tr.plat.oberta .nom-etiqueta { white-space: normal; overflow-wrap: anywhere; }
@@ -236,13 +253,13 @@
 			#envia-dibuixet::backdrop { background: rgb(0 0 0 / 0.45); }
 			#envia-dibuixet p { margin: 0; }
 			#envia-dibuixet.enviat { background: #1f7a4a; border-color: #1f7a4a; color: #fff; }
-			#tria-dibuixet { display: flex; justify-content: space-between; margin: 0; padding: 0; border: 0; }
-			#tria-dibuixet label { cursor: pointer; line-height: 0; padding: 0.25em; border: 1px solid transparent; }
+			#tria-dibuixet { display: flex; justify-content: space-between; min-width: 0; margin: 0; padding: 0; border: 0; }
+			#tria-dibuixet label { min-width: 0; cursor: pointer; line-height: 0; padding: 0.25em; border: 1px solid transparent; }
 			#tria-dibuixet label:hover { background: var(--gris-fons); }
 			#tria-dibuixet label:has(:checked) { border-color: var(--text); }
 			#tria-dibuixet label:has(:focus-visible) { outline: 2px solid var(--tema); }
 			#tria-dibuixet input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
-			#tria-dibuixet img { width: 42px; height: 42px; }
+			#tria-dibuixet img { width: 42px; max-width: 100%; height: auto; }
 			#form-dibuixet textarea { display: block; width: 100%; box-sizing: border-box; margin: 0.8em 0; padding: 0.4em 0.5em; font: inherit; font-size: max(0.9em, 16px); color: inherit; background: var(--fons); border: 1px solid var(--text); border-radius: 0; resize: vertical; max-height: 40vh; }
 			#form-dibuixet button:disabled { color: var(--gris); border-color: var(--gris-mig); cursor: default; }
 			#error-dibuixet { color: var(--tema); }
@@ -256,7 +273,7 @@
 			td.plat img { width: 28px; height: 28px; display: block; }
 			#darrer-plat td.plat, #recents tr.edicio td.plat { display: none; }
 			/* el fil d'una sessió de pomodoro: el botó per desplegar-lo i, a sota, els blocs i els descansos */
-			button.fil-boto { background: none; border: 0; padding: 0 0.2em; font: inherit; font-size: 0.85em; color: var(--gris); cursor: pointer; white-space: nowrap; }
+			button.fil-boto { flex: none; background: none; border: 0; padding: 0 0.2em; font: inherit; font-size: 0.85em; color: var(--gris); cursor: pointer; white-space: nowrap; }
 			#darrer-plat .fil-boto { font-size: 0.75em; font-weight: normal; }
 			button.fil-boto:hover { color: var(--text); }
 			button.fil-boto .gir { display: inline-block; transition: transform 0.15s; }
@@ -327,7 +344,7 @@
 			#vista-amics h2, #vista-configuracio h2 { margin-top: 1em; }
 			#vista-estadistiques h2 { font-size: 1.2em; margin-top: 2em; }
 			#vista-estadistiques .capcalera-pagina h2 { font-size: 1.5em; }
-			@media (max-width: 600px) { #vista-estadistiques .capcalera-pagina h2 { font-size: 1.2em; } }
+			@media (max-width: 43.75em) { #vista-estadistiques .capcalera-pagina h2 { font-size: 1.2em; } }
 			#estadistiques > h2:first-child { margin-top: 1em; }
 			#buit, #estad-buit { margin-top: 0; }
 			/* període: quatre caixes enganxades, com un sol control; la triada, en negre */
@@ -373,18 +390,20 @@
 			/* el nom d'usuari, amb la @ fixa a dins del camp */
 			.amb-arrova { position: relative; display: block; }
 			.amb-arrova::before { content: "@"; position: absolute; left: 0.55em; top: 50%; transform: translateY(-50%); color: var(--gris); pointer-events: none; }
-			.amb-arrova input, .en-linia .amb-arrova input { width: 100%; max-width: none; box-sizing: border-box; margin: 0; padding-left: 1.6em; }
+			.amb-arrova input, .en-linia .amb-arrova input { width: 100%; max-width: none; box-sizing: border-box; margin: 0; padding-left: 1.8em; }
+			.estret .amb-arrova input { padding-left: 2.1em; }
+			.molt-estret .amb-arrova input { padding-left: 2.8em; }
 			.en-linia .amb-arrova { flex: 1; min-width: 0; max-width: 20em; }
 			.camps-perfil .amb-arrova { margin: 0.4em 0; }
 			/* els rangs del calendari: un to per fila, amb el seu tall */
 			#rangs { width: min(20em, calc(100vw - 2em)); }
 			#rangs p { margin: 0.5em 0; }
 			.fila-rang { display: flex; align-items: center; justify-content: center; margin: 0.4em 0; }
-			.fila-rang > :first-child { display: flex; align-items: center; gap: 0.4em; width: 14.2em; min-height: 2.2em; white-space: nowrap; }
+			.fila-rang > :first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2em 0.4em; flex: 0 1 14.2em; min-width: 0; min-height: 2.2em; white-space: nowrap; }
+			.fila-rang .tall { display: inline-flex; align-items: center; gap: inherit; }
 			.fila-rang button.icona { flex: none; margin-left: 0.3em; }
 			/* (amb creus, l'última fila, que no en té, hi deixa el lloc) */
 			#files-rangs:has(button.icona) .fila-rang:last-child { padding-right: calc(20px + 0.3em); box-sizing: border-box; }
-			@media (max-width: 350px) { .fila-rang > :first-child { gap: 0.25em; width: 13em; } }
 			#files-rangs i { width: 1.1em; height: 1.1em; flex: none; }
 			#files-rangs input { width: 2.7em; padding-inline: 0.3em; margin: 0; box-sizing: border-box; text-align: center; appearance: textfield; -moz-appearance: textfield; }
 			#files-rangs input::-webkit-inner-spin-button { display: none; }
@@ -402,7 +421,7 @@
 			.navega button { display: inline-flex; align-items: center; gap: 0.4em; padding: 0 0.7em; min-height: 2.1em; }
 			.navega svg { width: 16px; height: 16px; flex: none; }
 			/* al mòbil, el període a dalt i els dos botons a sota, cadascun a mitja amplada */
-			@media (max-width: 600px) { .navega { flex-wrap: wrap; gap: 0.5em; } .navega #periode { order: -1; flex-basis: 100%; text-align: center; } .navega button { flex: 1; justify-content: center; } }
+			@media (max-width: 43.75em) { .navega { flex-wrap: wrap; gap: 0.5em; } .navega #periode { order: -1; flex-basis: 100%; text-align: center; } .navega button { flex: 1; justify-content: center; } }
 			.navega button:disabled { color: var(--gris-mig); border-color: var(--gris-mig); background: var(--fons); cursor: default; }
 			h1 { margin-top: 1.4em; }
 			h1 a { color: inherit; text-decoration: none; }
@@ -437,7 +456,7 @@
 				margin: 0 auto;
 			}
 			#rellotge {
-				font-size: 3.2em;
+				font-size: min(3.2em, calc(var(--ample-em, 40) * 0.17em));   /* sempre en una línia */
 				font-variant-numeric: tabular-nums;
 				margin: 0 0 0.15em;
 				line-height: 1.2;
@@ -450,7 +469,7 @@
 			.fila-menjar { display: flex; gap: 0.5em; margin: 0.5em 0; }
 			.fila-menjar .desplegable { flex: 1; min-width: 0; margin: 0; }
 			#boto-preferit svg { width: 14px; height: 14px; }
-			@media (max-width: 600px) { #boto-preferit { padding: 0 0.8em; } }
+			@media (max-width: 43.75em) { #boto-preferit { padding: 0 0.8em; } }
 			#boto-preferit.es-preferit { color: var(--tema); }
 			#boto-preferit[hidden] { display: none; }
 			.cap-preferits > svg { width: 20px; height: 20px; margin: 0 2px; flex: none; }
@@ -477,7 +496,7 @@
 			#receptes .text-recepta { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.5em; }
 			#receptes .detall-recepta { display: inline-flex; align-items: center; gap: 0.35em; color: var(--gris); font-size: 0.85em; margin-left: auto; white-space: nowrap; }
 			/* al mòbil, el detall sota el nom */
-			@media (max-width: 600px) {
+			@media (max-width: 43.75em) {
 				#receptes .text-recepta { flex-direction: column; gap: 0; }
 				#receptes .detall-recepta { margin-left: 0; white-space: normal; }
 			}
@@ -522,7 +541,7 @@
 				border: 1px solid var(--text); border-radius: 0; background: var(--fons); color: inherit; font: inherit; line-height: normal;
 			}
 			#form-filtres select, #form-filtres input[type="date"] { width: 11em; }
-			#form-filtres input[type="number"] { width: 5em; }
+			#form-filtres input[type="number"] { width: 6.5em; }
 			#form-filtres input[type="search"] { width: auto; flex: 1; min-width: 8em; }
 			/* la fletxa de les llistes, dibuixada igual a tots els navegadors */
 			#form-filtres select {
@@ -540,7 +559,7 @@
 			.botons-camp:empty { display: none; }
 			#resum-filtres { text-align: left; margin: 0 0 0.4em; }
 			#avis-filtres { text-align: left; margin: 0 0 0.5em; color: var(--tema); }
-			@media (max-width: 600px) {
+			@media (max-width: 43.75em) {
 				.fila-filtre { grid-template-columns: minmax(0, 1fr); }
 				/* al mòbil, llistes, dates i text ocupen tota l'amplada */
 				#form-filtres select, #form-filtres input[type="search"] { width: 100%; flex-basis: 100%; }
@@ -549,7 +568,7 @@
 				.camp-filtre > .parella { flex: 1 1 100%; }
 				.camp-filtre > .parella + .botons-camp { margin-left: auto; }
 				/* "des de", "fins a", "més de" i "menys de": el nom en una columna i el camp fins al marge dret, com les llistes */
-				.parella label { display: grid; grid-template-columns: 4.6em minmax(0, 1fr); width: 100%; }
+				.parella label { display: grid; grid-template-columns: minmax(4.6em, auto) minmax(0, 1fr); width: 100%; }
 				#form-filtres input[type="date"] { padding: 0 0.4em; }
 				#form-filtres input[type="date"], #form-filtres input[type="number"] { width: 100%; min-width: 0; }
 			}
@@ -565,7 +584,7 @@
 			td.data { white-space: nowrap; }
 			/* a l'ordinador, data i temps complets; al mòbil, curts */
 			.curt { display: none; }
-			@media (max-width: 600px) { .llarg { display: none; } .curt { display: inline; } }
+			@media (max-width: 43.75em) { .llarg { display: none; } .curt { display: inline; } }
 			td.accions { white-space: nowrap; text-align: right; width: 1%; }
 			td input { width: 100%; padding: 0 0.2em; }
 			td input.durada { width: 5.5em; text-align: right; }
@@ -604,7 +623,7 @@
 			.llista-amics .comuns { flex-basis: 100%; font-size: 0.85em; }
 			.llista-amics .usuari { flex-basis: 100%; font-size: 0.85em; overflow-wrap: anywhere; }
 			/* al mòbil (o si no hi cap), l'estat baixa a sota del nom i fa salts de línia */
-			@media (max-width: 600px) {
+			@media (max-width: 43.75em) {
 				.llista-amics .estat { flex-basis: 100%; margin-left: 0; text-align: left; }
 				.llista-amics .usuari { display: none; }   /* surt al perfil */
 			}
@@ -635,7 +654,7 @@
 			#relacio-perfil button.nomes-icona span { display: none; }
 			#entre-tots strong, #resum-admin strong { white-space: nowrap; }
 			/* al mòbil, a la llista d'amics l'estat (o el temps de la setmana) va sota el nom */
-			@media (max-width: 600px) {
+			@media (max-width: 43.75em) {
 				#llista-amics tr { display: block; padding: 0.35em 0; }
 				#llista-amics tr + tr { border-top: 1px solid var(--gris-clar); }
 				#llista-amics td { display: block; border: 0; padding: 0 0.2em; }
@@ -665,7 +684,7 @@
 			#linia-amic > span:is([hidden], :empty) { display: none; }
 			#linia-amic > span:has(~ span:not([hidden], :empty))::after { content: "|"; margin: 0 0.5em; }
 			#linia-amic .fil-boto { font-size: 1em; padding: 0; }
-			@media (max-width: 600px) {
+			@media (max-width: 43.75em) {
 				#cap-amic { flex-direction: column; gap: 0.5em; text-align: center; }
 				#dades-amic { flex: none; width: 100%; }
 				#linia-amic, #nom-amic .edita-nickname { justify-content: center; }
@@ -686,6 +705,10 @@
 			#grups-config > div { min-width: 0; }
 			.grup-config { border: 1px solid var(--text); padding: 0.7em 1em 0.5em; margin: 0 0 1em; }
 			#vista-configuracio .grup-config h3 { margin: 0 0 0.4em; }
+			/* un permís per línia */
+			#ajustos-app { display: flex; flex-direction: column; align-items: flex-start; gap: 0.9em; margin: 0.6em 0 0.9em; }
+			#ajustos-app[hidden] { display: none; }
+			#ajustos-app button { text-align: left; }
 			.nota-grup { margin: 0.5em 0 0; font-size: 0.85em; }
 			/* una opció: el text i, a la dreta, el control (si no hi cap, a sota) */
 			.op { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.7em; width: 100%; box-sizing: border-box; min-height: 2.6em; margin: 0; padding: 0.35em 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; }
@@ -783,7 +806,7 @@
 			.vermell { color: #f0302a; }
 			#model-correu { width: 100%; height: 34em; border: 1px solid var(--gris-mig); margin-top: 0.4em; }
 			#xifres-admin small { line-height: 1.3; display: inline-block; }
-			@media (max-width: 600px) {
+			@media (max-width: 43.75em) {
 				#xifres-admin { grid-template-columns: 1fr 1fr; }
 				#detall-admin table { display: block; overflow-x: auto; }
 			}
@@ -799,11 +822,11 @@
 			#admin-estat:empty { display: none; }
 			#admin-estat .copia { margin-left: 0.5em; }
 			/* al mòbil, cada usuari és una targeta: nom i correu, les xifres en una fila i els botons a sota */
-			@media (max-width: 600px) {
+			@media (max-width: 43.75em) {
 				#taula-usuaris thead { display: none; }
 				#usuaris tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1em; padding: 0.6em 0; border-top: 1px solid var(--gris-clar); }
 				#usuaris td { border: 0; padding: 0; }
-				#usuaris td.usuari { flex: 1 0 100%; }
+				#usuaris td.usuari { flex: 1 1 100%; min-width: 0; max-width: 100%; }
 				#usuaris td.temps { text-align: left; }
 				#usuaris td.temps::before { content: attr(data-etiqueta) " "; color: var(--gris); font-size: 0.85em; }
 				#usuaris td.accions { flex: 1 0 100%; text-align: left; white-space: normal; margin-top: 0.2em; }
@@ -850,7 +873,7 @@
 			button.boto-valoracio { font-size: 0.85em; font-variant-numeric: tabular-nums; }
 			button.boto-valoracio span { display: inline-flex; align-items: center; gap: 1px; }
 			button.boto-valoracio span.curt { display: none; }
-			@media (max-width: 600px) { button.boto-valoracio span.curt { display: inline-flex; } button.boto-valoracio span.llarg { display: none; } }
+			@media (max-width: 43.75em) { button.boto-valoracio span.curt { display: inline-flex; } button.boto-valoracio span.llarg { display: none; } }
 			button.boto-valoracio span svg { width: 12px; height: 12px; }
 			.tria-estrelles {
 				position: absolute;
@@ -868,9 +891,9 @@
 			/* ---- gràfiques ---- */
 			/* cada gràfica, dins d'una caixa amb la vora dels botons */
 			.grafica { margin: 0 0 1em; border: 1px solid var(--text); padding: 0.7em 0.9em 0.5em; }
-			@media (max-width: 600px) { .grafica { padding: 0.6em 0.6em 0.4em; } }
+			@media (max-width: 43.75em) { .grafica { padding: 0.6em 0.6em 0.4em; } }
 			#estad-taula .plats { color: var(--gris); font-weight: normal; }
-			@media (max-width: 600px) { #estad-taula span.plats { display: block; font-size: 0.8em; line-height: 1.2; } }
+			@media (max-width: 43.75em) { #estad-taula span.plats { display: block; font-size: 0.8em; line-height: 1.2; } }
 			table.caixa-taula { border: 1px solid var(--text); }
 			.grafica-caixa { position: relative; }
 			#grafica-periode svg, #calor svg { display: block; overflow: visible; }
@@ -898,6 +921,7 @@
 			#resum-periode { margin: 0.4em 0 0; text-align: left; }
 			.dades-grafica { text-align: left; font-size: 0.9em; margin-top: 0.3em; }
 			.dades-grafica summary { cursor: pointer; }
+			#dades-periode :is(th, td) { white-space: normal; }
 			/* sota el mapa, en una línia: quants dies i quant temps, i la llegenda */
 			.peu-calor { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.2em 1em; margin-top: 0.2em; font-size: 0.85em; }
 			.peu-calor p { margin: 0; text-align: left; }
@@ -907,7 +931,7 @@
 			.clau-junts { white-space: nowrap; }
 			.clau-junts i { display: inline-block; width: 0.45em; height: 0.45em; margin-right: 0.35em; border: 1px solid #000; border-radius: 50%; background: #fff; vertical-align: 0.1em; }
 			#llegenda-calor .clau { white-space: nowrap; }
-			@media (max-width: 600px) { #llegenda-calor { column-gap: 0.5em; } #llegenda-calor .clau { gap: 0.25em; } }
+			@media (max-width: 43.75em) { #llegenda-calor { column-gap: 0.5em; } #llegenda-calor .clau { gap: 0.25em; } }
 			.bafarada {
 				position: absolute;
 				z-index: 3;
@@ -940,7 +964,7 @@
 			.formatget .titol-formatget { grid-column: 1 / -1; }
 			.formatget svg { display: block; width: 5.5em; height: auto; }
 			/* al mòbil la llegenda no hi cap al costat: a sota, amb tot l'ample */
-			@media (max-width: 600px) {
+			@media (max-width: 43.75em) {
 				.formatget { grid-template-columns: minmax(0, 1fr); row-gap: 0.6em; }
 				.formatget svg { width: 5em; margin: 0 auto; }
 			}
@@ -956,7 +980,7 @@
 			.llegenda-formatget img { flex: none; width: 1.4em; height: 1.4em; }
 
 			/* ---- mòbil ---- */
-			@media (max-width: 600px) {
+			@media (max-width: 43.75em) {
 				/* pantalla d'inici: a dalt l'etiqueta i el comentari; a sota, play/stop i pausa ben grans */
 				.controls { width: 100%; }
 				.control { flex-wrap: wrap; }
@@ -1005,9 +1029,9 @@
 			}
 
 			/* ---- botons per al dit (classe "tactil" a <html>): cada icona, en una caixeta de 44 px com a mínim ---- */
-			.tactil :is(button.icona, #receptes button) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; box-sizing: border-box; padding: 0 0.3em; margin: 0; border: 1px solid var(--gris-mig); vertical-align: middle; }
-			.tactil :is(button.icona, #receptes button):active { background: var(--gris-clar); }
-			.tactil :is(button.icona, #receptes button) > svg { width: 19px; height: 19px; }
+			.tactil button.icona, .tactil #receptes button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; box-sizing: border-box; padding: 0 0.3em; margin: 0; border: 1px solid var(--gris-mig); vertical-align: middle; }
+			.tactil button.icona:active, .tactil #receptes button:active { background: var(--gris-clar); }
+			.tactil button.icona > svg, .tactil #receptes button > svg { width: 19px; height: 19px; }
 			.tactil button.boto-valoracio span svg { width: 14px; height: 14px; }
 			.tactil td.accions > button.icona { margin-left: 3px; }
 			.tactil :is(#darrer-plat, #recents) td.accions:has(> button) { display: flex; gap: 5px; }
@@ -1024,10 +1048,10 @@
 			.tactil :is(#darrer-plat, #recents) td.accions > button.icona { flex: 1; }
 			.tactil #recents tr.plat:not(.oberta) { min-height: 46px; box-sizing: border-box; }
 			.tactil .tria-estrelles { left: 0; justify-content: space-between; gap: 4px; padding: 5px; }
-			.tactil .tria-estrelles button.icona { flex: 1; min-width: 36px; height: 48px; }
+			.tactil .tria-estrelles button.icona { flex: 1; min-width: 28px; height: 48px; padding: 0; }
 			.tactil .tria-estrelles button.icona svg { width: 24px; height: 24px; }
-			@media (min-width: 601px) { .tactil #taula .tria-estrelles { left: auto; } }
-			@media (max-width: 600px) {
+			@media (min-width: 43.76em) { .tactil #taula .tria-estrelles { left: auto; } }
+			@media (max-width: 43.75em) {
 				.tactil #taula tr.plat { grid-template-areas: "plat data temps" "plat etiqueta etiqueta" "accions accions accions"; }
 				.tactil #taula tr.plat td.accions { margin-top: 0.4em; }
 				.tactil #taula td.accions:has(> button) { display: flex; gap: 5px; }
@@ -1057,14 +1081,41 @@
 			.tactil :is(#gat-popup, #tria-mode) .diu-gat { max-width: min(22em, 100% - 68px); }
 			.tactil :is(#segur-repren #pregunta-repren, #dibuixet-gran #qui-dibuixet, .titol-popup, #envia-dibuixet.enviat #avis-dibuixet) { padding-inline: 34px !important; }
 			.tactil .fila-rang { gap: 0; margin: 3px 0; }
-			.tactil .fila-rang > :first-child { width: 14.6em; }
-			@media (max-width: 350px) { .tactil .fila-rang > :first-child { width: 13.1em; gap: 0.15em; } .tactil #files-rangs input { width: 2.3em; } }
+			.tactil .fila-rang > :first-child { flex-basis: 14.6em; }
 			.tactil .fila-rang button.icona { margin-left: 0; }
 			.tactil #files-rangs:has(button.icona) .fila-rang:last-child { padding-right: 44px; }
 			.tactil #llegenda-calor button.icona { margin-left: 0.3em; }
 			.tactil #nom-amic { padding-right: 56px; }
 			.tactil #nom-amic .nom-amb-llapis > button.icona { margin-left: 8px; }
 			.tactil .cap-preferits { padding-block: 0.2em; }
+			.tactil #deixa-amic button.icona + button.icona { margin-left: 5px; }
+			/* ---- molt poc ample: lletra molt grossa, o una pantalla molt petita (vegeu "estret" al principi) ---- */
+			.molt-estret body { padding-inline: 0.7em; }
+			.molt-estret :is(#menjar, #menjars li, .caixa) { flex-wrap: wrap; }
+			.molt-estret .pestanyes { flex-wrap: wrap; padding: 0 0 1px 1px; }
+			.molt-estret .pestanyes button { flex: 1 1 auto; margin: 0 0 -1px -1px; border-left: 1px solid var(--text); }
+			.molt-estret #dades-periode { display: block; overflow-x: auto; }
+			.molt-estret #taula thead tr { flex-wrap: wrap; gap: 0.2em 1em; }
+			.molt-estret #taula tr.plat { grid-template-areas: "plat data data" "plat etiqueta etiqueta" "plat temps temps" "accions accions accions"; }
+			.molt-estret #taula tr.plat td.temps { text-align: left; }
+			.molt-estret #taula td.accions:has(> button) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+			.molt-estret :is(#darrer-plat, #recents) td.accions:has(> button) { flex-wrap: wrap; }
+			.molt-estret #darrer-plat tr.plat { grid-template-columns: minmax(0, 1fr); grid-template-areas: "etiqueta" "temps" "extracte" "data" "accions"; }
+			.molt-estret #darrer-plat tr.plat td.temps { text-align: left; }
+			/* el títol, a dins de la caixa en lloc de sobre la vora: pot fer dues línies */
+			.molt-estret #darrer .titol-darrer { position: static; padding: 0; margin-bottom: 0.4em; }
+			.molt-estret #usuaris td { max-width: 100%; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; }
+			.molt-estret #usuaris td.usuari :is(form, input) { min-width: 0; max-width: 100%; box-sizing: border-box; }
+			.molt-estret #xifres-admin { grid-template-columns: 1fr; }
+			.molt-estret :is(#darrer-plat, #recents) tr.pas { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "etiqueta temps" "data data"; }
+			.molt-estret #recents tr.pas { margin-left: 0.4em; padding-right: 0; }
+			.molt-estret #taula tr.pas { grid-template-areas: "plat etiqueta temps" "plat data data"; grid-template-columns: auto minmax(0, 1fr) auto; }
+			.molt-estret :is(#recents, #darrer-plat) :is(td.data) { white-space: normal; }
+			.molt-estret .botons-repren { flex-wrap: wrap; }
+			.molt-estret #files-rangs input { width: 3em; padding-inline: 0; }
+			.molt-estret #perfil-config { flex-direction: column; }
+			.molt-estret #perfil-config .camps-perfil { flex: none; width: 100%; }
+			.molt-estret #usuaris .marca { white-space: normal; }
 		</style>
 	</head>
 	<body>
@@ -3705,7 +3756,7 @@
 			function pintaAjustosApp() {
 				const falten = !APP || !permisosApp.notificacions ? [] : [["alarmes", "permet que soni a l'hora justa"], ["directe", "permet les notificacions en directe"], ["bateria", "treu el límit de bateria"]].filter(([que]) => permisosApp[que] === false);
 				$("ajustos-app").hidden = !falten.length;
-				$("ajustos-app").replaceChildren(...falten.flatMap(([que, text], i) => [...(i ? [" | "] : []), boto(text, () => enviaApp({ tipus: "demana", que }))]));
+				$("ajustos-app").replaceChildren(...falten.map(([que, text]) => boto(text, () => enviaApp({ tipus: "demana", que }))));
 			}
 			async function missatgeApp(m) {
 				if (m.tipus === "permisos") {
@@ -3991,7 +4042,7 @@
 					if (Number.isInteger(v)) posa(v);
 					// 85 min són 1 h i 25 min
 					m.onchange = () => { const x = valorsRangs()[i]; if (Number(m.value) >= 60 && Number.isInteger(x)) posa(x); };
-					return el("div", { className: "fila-rang" }, el("label", {}, mostra(i), "menys de", h, "h", m, "min"),
+					return el("div", { className: "fila-rang" }, el("label", {}, mostra(i), "menys de", el("span", { className: "tall" }, h, "h", m, "min")),
 						...(n > MIN_COLORS ? [icona(NO, "treu aquest color", () => pintaRangs(valorsRangs().filter((_, k) => k !== i)))] : []));
 				}), el("div", { className: "fila-rang" }, el("span", { className: "darrer-rang" }, mostra(n - 1), darrer)));
 				pintaDarrer();
