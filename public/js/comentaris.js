@@ -218,6 +218,9 @@ async function valora(fila, t, n) {
 		const nou = await canvia(t, "rating", { rating: n });
 		t.rating = nou.rating;
 		refrescaPlat(t);
+		// les gràfiques de les valoracions, de seguida
+		for (const x of [...totsElsCronos, ...(cronosFiltrats || []), ...(senseFiltreEstrelles || [])]) if (t.sessio ? x.sessioId === t.id : !x.sessioId && x.id === t.id) x.rating = t.rating;
+		if (veuGrafiques()) mostraEstadistiques();
 	} catch (err) { error(err.message); }
 }
 document.addEventListener("click", (e) => { if (!e.target.closest(".tria-estrelles, .boto-valoracio")) tancaEstrelles(); });

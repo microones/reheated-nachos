@@ -11,6 +11,7 @@ import { codi, pagina } from "./web";
 import { deTemporada, FOODS, temporada } from "./menjars";
 import { mesura } from "./registre";
 import { enEditar, escurca, solapat, type Solapat } from "./solapats";
+import { filtresApi } from "./filtres";
 import { desaNevera, neveraDe } from "./nevera";
 import { potEscalfar, rebostDe } from "./rebost";
 import { apiV1, clausApi } from "./api";
@@ -69,6 +70,7 @@ type TimerFilter = { where: string[]; args: (string | number)[]; order: string }
 // reads ?sort, ?dir and the filters; returns an error message if anything is not valid
 //   des, fins          start of the period (included) and its end (not included), in ms
 //   etiqueta           exact label ("" = without a label)
+//   exclou             exact label that must not be ("" = without a label): none of them
 //   mesDe, menysDe     total time, in whole minutes (more than / less than)
 //   estrelles          cap | 1 | 2 | 3 | 4 | 5
 //   comentari          si | no
@@ -89,7 +91,7 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
   // every filter but the comment one may come several times: the values of the same filter are joined
   // with OR (any of them), and the different filters with AND (all of them)
   const many = (name: string) => params.getAll(name).filter((v) => v !== "");
-  if (["periode", "etiqueta", "plat", "temps", "estrelles"].some((k) => params.getAll(k).length > MAX_VALUES)) return "Massa filtres";
+  if (["periode", "etiqueta", "exclou", "plat", "temps", "estrelles"].some((k) => params.getAll(k).length > MAX_VALUES)) return "Massa filtres";
   const anyOf = (parts: string[]) => { if (parts.length) where.push("(" + parts.join(" OR ") + ")"); };
   // a range "a~b" (either side may be empty) of whole numbers up to max; null if it isn't valid
   const range = (v: string, max: number) => {
@@ -116,6 +118,9 @@ function timerFilter(params: URLSearchParams): TimerFilter | string {
   const labels = params.getAll("etiqueta");
   if (labels.some((l) => l.length > MAX_TEXT)) return "Etiqueta no vàlida";
   if (labels.length) { where.push(`label IN (${labels.map(() => "?").join(", ")})`); args.push(...labels.map((l) => l.trim())); }
+  const excluded = params.getAll("exclou");
+  if (excluded.some((l) => l.length > MAX_TEXT)) return "Etiqueta no vàlida";
+  if (excluded.length) { where.push(`label NOT IN (${excluded.map(() => "?").join(", ")})`); args.push(...excluded.map((l) => l.trim())); }
 
   const foods = many("plat");
   if (foods.some((f) => !FOODS.includes(f))) return "Plat no vàlid";
@@ -161,8 +166,10 @@ const q = {
        COALESCE(s.comment, t.comment) AS comment, t.targetMs, t.overMs
      FROM timer t LEFT JOIN sessio s ON s.id = t.sessioId WHERE t.userId = ? AND t.endedAt IS NULL LIMIT 1`),
   // (id and sessioId: the page applies to them the changes made offline that haven't been sent yet)
-  all: db.query<{ id: number; sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number }, [string]>(
-    "SELECT id, sessioId, label, food, startedAt, endedAt FROM timer WHERE userId = ? AND endedAt IS NOT NULL ORDER BY startedAt"),
+  // (the rating is the one of its session, if it has one)
+  all: db.query<{ id: number; sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number; rating: number | null }, [string]>(
+    `SELECT t.id, t.sessioId, t.label, t.food, t.startedAt, t.endedAt, CASE WHEN t.sessioId IS NULL THEN t.rating ELSE s.rating END AS rating
+     FROM timer t LEFT JOIN sessio s ON s.id = t.sessioId WHERE t.userId = ? AND t.endedAt IS NOT NULL ORDER BY t.startedAt`),
   // the latest finished item (the "darrer plat escalfat" box), whatever order the list is in
   last: db.query<Item, [string]>(`SELECT * FROM ${ITEMS} ORDER BY startedAt DESC LIMIT 1`),
   start: db.query<Timer, [string, string, string, number]>(
@@ -329,6 +336,14 @@ async function recipesFor(req: Request, path: string, userId: string): Promise<R
     .run(userId, food as string, label, blocks, minutes, breakMinutes, Date.now());
   canvia(userId, "compte");
   return json(recipesOf.all(userId), 201);
+}
+
+// ---- the filters of the list saved with a name (filtres.ts) ----
+async function savedFiltersApi(req: Request, path: string): Promise<Response> {
+  const session = await auth.api.getSession({ headers: req.headers });
+  if (!session) return json({ error: "Cal iniciar sessió" }, 401);
+  if (session.user.email === DEMO_EMAIL) return req.method === "GET" ? json([]) : json({ error: "Al compte demo no es poden desar filtres" }, 403);
+  return filtresApi(req, path, session.user.id, req.method === "POST" ? await readBody(req) : {}, (p) => { const f = timerFilter(p); return typeof f === "string" ? f : null; });
 }
 
 async function deleteAccountApi(req: Request): Promise<Response> {
@@ -643,8 +658,8 @@ async function timersOf(req: Request, path: string, userId: string, admin: boole
     if (typeof f === "string") return json({ error: f }, 400);
     if (!f.where.length) return json(q.all.all(userId));
     // the timers of the items that match (all the blocks of a session that matches)
-    return json(db.query<{ sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number }, (string | number)[]>(
-      `SELECT t.sessioId, t.label, t.food, t.startedAt, t.endedAt FROM timer t JOIN (SELECT id, sessio FROM ${ITEMS} WHERE ${f.where.join(" AND ")}) i
+    return json(db.query<{ sessioId: number | null; label: string; food: string; startedAt: number; endedAt: number; rating: number | null }, (string | number)[]>(
+      `SELECT t.sessioId, t.label, t.food, t.startedAt, t.endedAt, i.rating FROM timer t JOIN (SELECT id, sessio, rating FROM ${ITEMS} WHERE ${f.where.join(" AND ")}) i
          ON (i.sessio = 0 AND t.id = i.id) OR (i.sessio = 1 AND t.sessioId = i.id)
        WHERE t.userId = ?1 AND t.endedAt IS NOT NULL ORDER BY t.startedAt`)
       .all(userId, ...f.args));
@@ -896,6 +911,7 @@ export async function respon(req: Request, server: Pick<Bun.Server<undefined>, "
   if (path === "/api/v1" || path.startsWith("/api/v1/")) { if (path === "/api/v1/events") server.timeout(req, 0); return apiV1(req, path.slice("/api/v1".length), EINES); }
   if (path === "/api" || path === "/api/") return new Response(docsApi, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
   if (path === "/api/recipes" || path.startsWith("/api/recipes/")) return recipesApi(req, path);
+  if (path === "/api/filters" || path.startsWith("/api/filters/")) return savedFiltersApi(req, path);
   if (path === "/api/account/avatar") return avatarApi(req);
   const avatar = path.match(/^\/api\/avatar\/([\w-]+)$/);
   if (avatar && req.method === "GET") return avatarImage(req, avatar[1]!);

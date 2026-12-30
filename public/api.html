@@ -117,7 +117,7 @@ for (let text = "";;) {
 
 		<h2 id="dishes">plats</h2>
 		<h3><code>GET /dishes</code></h3>
-		<p>Els plats acabats, els més nous primer. Paràmetres, tots opcionals: <code>limit</code> (50; com a molt 200), <code>offset</code>, <code>from</code> i <code>to</code> (hores), <code>label</code> i <code>food</code> (es poden repetir), <code>text</code> (dins del comentari) i <code>order=asc</code>.</p>
+		<p>Els plats acabats, els més nous primer. Paràmetres, tots opcionals: <code>limit</code> (50; com a molt 200), <code>offset</code>, <code>from</code> i <code>to</code> (hores), <code>label</code> i <code>food</code> (es poden repetir), <code>excludeLabel</code> (els que no tenen aquesta etiqueta; també es pot repetir), <code>text</code> (dins del comentari) i <code>order=asc</code>.</p>
 		<pre><code>{
   "total": 128,                // quants compleixen els filtres
   "durationMs": 345600000,

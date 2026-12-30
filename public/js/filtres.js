@@ -18,11 +18,15 @@ function botonsCamps() {
 		});
 	}
 }
-function afegeixCamp(caixa) {
+function nouCamp(caixa) {
 	const nou = caixa.firstElementChild.cloneNode(true);
 	nou.querySelector(".botons-camp")?.remove();
 	for (const x of nou.querySelectorAll("input, select")) { x.removeAttribute("id"); x.value = ""; }
 	caixa.append(nou);
+	return nou;
+}
+function afegeixCamp(caixa) {
+	const nou = nouCamp(caixa);
 	botonsCamps();
 	nou.querySelector("input, select").focus();
 }
@@ -33,16 +37,17 @@ function treuCampsDeMes() {
 }
 
 let etiquetesFiltre = [];   // les etiquetes que surten a la llista; cada <select> en guarda la posició
+// (les de "etiqueta" i, després, les de "exclou")
+const llistesEtiquetes = () => ["etiqueta", "exclou"].flatMap((f) => campsDe(f).map((c) => c.querySelector("select")));
 // les teves etiquetes (de més a menys usada), sense perdre les que hi ha triades
-function omplEtiquetesFiltre() {
-	const sels = campsDe("etiqueta").map((c) => c.querySelector("select"));
-	const triades = sels.map((sel) => sel.value === "" ? null : etiquetesFiltre[Number(sel.value)]);
+function omplEtiquetesFiltre(triades = llistesEtiquetes().map((sel) => (sel.value === "" ? null : etiquetesFiltre[Number(sel.value)]))) {
+	const sels = llistesEtiquetes();
 	const usos = new Map();
 	for (const t of totsElsCronos) usos.set(t.label, (usos.get(t.label) || 0) + 1);
 	etiquetesFiltre = [...usos.keys()].sort((a, b) => (a === "") - (b === "") || usos.get(b) - usos.get(a) || a.localeCompare(b, "ca"));
 	for (const t of triades) if (t !== null && !etiquetesFiltre.includes(t)) etiquetesFiltre.push(t);
 	sels.forEach((sel, i) => {
-		sel.replaceChildren(el("option", { value: "" }, "totes"),
+		sel.replaceChildren(el("option", { value: "" }, sel.name === "exclou" ? "cap" : "totes"),
 			...etiquetesFiltre.map((e, j) => el("option", { value: String(j) }, e || "sense etiqueta")));
 		sel.value = triades[i] === null ? "" : String(etiquetesFiltre.indexOf(triades[i]));
 	});
@@ -69,7 +74,7 @@ function parametresFiltres() {
 		// el dia de "fins a" hi és inclòs
 		if (des || fins) p.append("periode", (des ? migNit(des) : "") + "~" + (fins ? migNit(fins, 1) : ""));
 	}
-	for (const c of campsDe("etiqueta")) { const v = valor(c, "etiqueta"); if (v !== "") p.append("etiqueta", etiquetesFiltre[Number(v)] ?? ""); }
+	for (const k of ["etiqueta", "exclou"]) for (const c of campsDe(k)) { const v = valor(c, k); if (v !== "") p.append(k, etiquetesFiltre[Number(v)] ?? ""); }
 	for (const c of campsDe("plat")) { const v = valor(c, "plat"); if (v) p.append("plat", v); }
 	for (const c of campsDe("temps")) {
 		const mes = valor(c, "mesDe"), menys = valor(c, "menysDe");
@@ -83,10 +88,10 @@ function parametresFiltres() {
 // quants filtres hi ha (els camps d'un mateix filtre compten com un de sol)
 function filtresActius() {
 	const p = parametresFiltres();
-	return ["periode", "etiqueta", "plat", "temps", "estrelles", "comentari", "text"].filter((k) => p.has(k)).length;
+	return ["periode", "etiqueta", "exclou", "plat", "temps", "estrelles", "comentari", "text"].filter((k) => p.has(k)).length;
 }
 // filtrar torna a començar per les 10 primeres
-const aplicaFiltres = () => { quants = PLATS_DE_PRIMER; carrega().catch((err) => error(err.message)); };
+const aplicaFiltres = () => { quants = PLATS_DE_PRIMER; pintaFiltresDesats(); carrega().catch((err) => error(err.message)); };
 let esperaText;
 $("form-filtres").addEventListener("change", () => { botonsCamps(); aplicaFiltres(); });
 $("form-filtres").addEventListener("input", (e) => {
@@ -101,33 +106,37 @@ botonsCamps();
 $("treu-filtres-dalt").onclick = () => $("form-filtres").reset();
 // dreceres de període
 for (const b of document.querySelectorAll("#form-filtres [data-periode]")) {
-	b.onclick = () => {
-		// (el període de la drecera substitueix els que hi hagi)
-		const inici = iniciPeriode(b.dataset.periode), caixa = campsDe("data")[0];
-		while (caixa.nextElementSibling) caixa.nextElementSibling.remove();
-		// "tot": sense límits de data
-		caixa.querySelector('[name="des"]').value = inici ? diaInput(inici) : "";
-		caixa.querySelector('[name="fins"]').value = inici ? diaInput(new Date()) : "";
-		botonsCamps();
-		aplicaFiltres();
-	};
+	b.onclick = () => { posaDrecera(b.dataset.periode); aplicaFiltres(); };
+}
+let dreceraTriada = null;   // (un dilluns, "avui" i "aquesta setmana" són el mateix dia: val la que s'ha triat)
+function posaDrecera(nom) {
+	// (el període de la drecera substitueix els que hi hagi)
+	const inici = iniciPeriode(nom), caixa = campsDe("data")[0];
+	while (caixa.nextElementSibling) caixa.nextElementSibling.remove();
+	// "tot": sense límits de data
+	caixa.querySelector('[name="des"]').value = inici ? diaInput(inici) : "";
+	caixa.querySelector('[name="fins"]').value = inici ? diaInput(new Date()) : "";
+	dreceraTriada = nom;
+	botonsCamps();
 }
 function iniciPeriode(nom) {
 	const avui = new Date();
 	return { sempre: null, avui: avui, setmana: dilluns(avui), mes: new Date(avui.getFullYear(), avui.getMonth(), 1), any: new Date(avui.getFullYear(), 0, 1) }[nom];
 }
-// la drecera que correspon a les dates triades surt marcada
+// la drecera que correspon a les dates triades (amb diversos períodes, cap)
+function dreceraActual() {
+	const camps = campsDe("data");
+	if (camps.length > 1) return null;
+	const [des, fins] = ["des", "fins"].map((n) => camps[0].querySelector(`[name="${n}"]`).value), avui = diaInput(new Date());
+	const valen = ["sempre", "avui", "setmana", "mes", "any"].filter((n) => { const inici = iniciPeriode(n); return inici ? des === diaInput(inici) && fins === avui : !des && !fins; });
+	return valen.includes(dreceraTriada) ? dreceraTriada : valen[0] || null;
+}
+// surt marcada
 function marcaDrecera() {
-	const avui = diaInput(new Date()), camps = campsDe("data");
-	// amb diversos períodes, cap drecera
-	const f = camps.length === 1 ? { des: camps[0].querySelector('[name="des"]'), fins: camps[0].querySelector('[name="fins"]') } : { des: { value: "x" }, fins: { value: "y" } };
-	let trobada = false;   // només una (un dilluns, "avui" i "aquesta setmana" són el mateix dia: guanya la primera)
+	const ara = dreceraActual();
 	for (const b of document.querySelectorAll("#form-filtres [data-periode]")) {
-		const inici = iniciPeriode(b.dataset.periode);
-		const actiu = !trobada && (inici ? f.des.value === diaInput(inici) && f.fins.value === avui : !f.des.value && !f.fins.value);
-		trobada ||= actiu;
-		b.classList.toggle("actiu", actiu);
-		b.setAttribute("aria-pressed", actiu);
+		b.classList.toggle("actiu", b.dataset.periode === ara);
+		b.setAttribute("aria-pressed", b.dataset.periode === ara);
 	}
 }
 

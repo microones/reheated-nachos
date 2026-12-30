@@ -1,6 +1,7 @@
 // La nevera del rebost: una vitrina on cadascú posa els plats desbloquejats que vol ensenyar. Els altres són al calaix.
 // Hi ha tres zones, i cada plat va a una de sola (`lloc` a menjars.ts; es canvia des del panell d'admin). A la base de dades
 // es desa sencera, en JSON: { prestatges: [...], porta: [...], congelador: [...] }, amb un plat o null a cada lloc.
+// Un mateix plat hi pot ser tants cops com es vulgui (una nevera plena de tomàquets).
 import { db } from "./auth";
 import { FOODS, LLOCS, plats, type Lloc } from "./menjars";
 
@@ -29,7 +30,7 @@ export function neveraDe(userId: string, rebost: Record<string, number>): Nevera
 
 // retorna el que falla, si falla alguna cosa
 export function desaNevera(userId: string, body: Record<string, unknown>, rebost: Record<string, number>): string | null {
-  const info = plats(), vistos = new Set<string>(), n = buida();
+  const info = plats(), n = buida();
   for (const z of LLOCS) {
     const l = body[z];
     if (!Array.isArray(l) || l.length !== QUANTS) return "La nevera no és vàlida";
@@ -37,8 +38,6 @@ export function desaNevera(userId: string, body: Record<string, unknown>, rebost
       if (f === null) continue;
       if (typeof f !== "string" || !FOODS.includes(f) || !Object.hasOwn(rebost, f)) return "Aquest plat no és al rebost";
       if (info[f]!.lloc !== z) return "Aquest plat no va aquí";
-      if (vistos.has(f)) return "Aquest plat ja és a la nevera";
-      vistos.add(f);
       n[z][i] = f;
     }
   }

@@ -32,7 +32,7 @@ small, .gris { color: var(--gris); }
 /* sense connexió: el que necessita el servidor s'amaga i diu per què */
 .cal-xarxa { display: none; }
 body.sense-xarxa .cal-xarxa { display: block; }
-body.sense-xarxa :is(#llistat-amics, details:has(> #form-filtres), #mes-plats) { display: none; }
+body.sense-xarxa :is(#llistat-amics, #filtres-desats, details:has(> #form-filtres), #mes-plats) { display: none; }
 body.sense-xarxa :is(#vista-configuracio, #vista-canvia-contrasenya, #vista-admin) > :not(.capcalera-pagina, .cal-xarxa),
 body.sense-xarxa #perfil-amic > :not(:first-child, .cal-xarxa) { display: none !important; }
 /* títols que no es veuen, però que els lectors de pantalla diuen */
@@ -555,14 +555,32 @@ th { font-weight: normal; color: var(--gris); border-bottom: 1px solid var(--gri
 .camp-filtre > .parella { flex: 0 1 auto; }
 .camp-filtre + .camp-filtre { margin-top: 0.15em; }
 .camp-filtre + .camp-filtre::before { content: "o"; flex-basis: 100%; color: var(--gris); font-size: 0.85em; }
+.camps[data-filtre="exclou"] .camp-filtre + .camp-filtre::before { content: "i"; }
 .botons-camp { display: inline-flex; gap: 0.2em; }
 .botons-camp:empty { display: none; }
+/* els filtres desats, i la caixa per desar-los o editar-los */
+#filtres-desats { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4em; margin: 0.4em 0; padding: 0; }
+#filtres-desats[hidden] { display: none; }
+#filtres-desats li { display: flex; align-items: center; max-width: 100%; }
+#filtres-desats .icona { flex: none; }
+.filtre-desat { min-width: 0; line-height: 1.3; padding: 0.3em 0.7em; text-align: left; overflow-wrap: anywhere; }
+.filtre-desat[aria-pressed="true"], .filtre-desat[aria-pressed="true"]:hover { background: var(--text); color: var(--fons); }
+.filtre-desat small { color: inherit; }
+#desa-filtre { margin: 0.5em 0.2em 0; text-align: right; }
+#desa-filtre:has(input) { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.4em 0.8em; }
+#desa-filtre.edita { justify-content: flex-start; padding-bottom: 0.7em; border-bottom: 1px solid var(--text); }
+#desa-filtre[hidden] { display: none; }
+#desa-filtre label { flex: 0 1 16em; min-width: 0; display: flex; align-items: center; gap: 0.5em; }
+#desa-filtre input { box-sizing: border-box; flex: 1; min-width: 0; height: 2.1em; padding: 0 0.5em; border: 1px solid var(--text); border-radius: 0; background: var(--fons); color: inherit; font: inherit; }
+.botons-filtre { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.8em; }
+.error-filtre { flex-basis: 100%; margin: 0; color: var(--perill); }
+.error-filtre:empty { display: none; }
 #resum-filtres { text-align: left; margin: 0 0 0.4em; }
 #avis-filtres { text-align: left; margin: 0 0 0.5em; color: var(--tema); }
 @media (max-width: 43.75em) {
 	.fila-filtre { grid-template-columns: minmax(0, 1fr); }
 	/* al mòbil, llistes, dates i text ocupen tota l'amplada */
-	#form-filtres select, #form-filtres input[type="search"] { width: 100%; flex-basis: 100%; }
+	#form-filtres select, #form-filtres input[type="search"] { width: 100%; min-width: 0; flex-basis: 100%; }
 	/* amb + o creu, la llista deixa lloc als botons a la mateixa línia */
 	#form-filtres .camp-filtre > select { flex: 1 1 0; width: auto; min-width: 0; }
 	.camp-filtre > .parella { flex: 1 1 100%; }
@@ -640,8 +658,9 @@ tr.a-esborrar button.icona:first-child svg { stroke: #fb2d2e; }
 /* desplegable petit (sol·licituds enviades): una fila amb la fletxa a la dreta */
 details.plegable { margin: 1.2em 0 0.3em; }
 details.plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: center; border-bottom: 1px solid var(--gris-mig); padding: 0.2em 0.2em; color: var(--gris); }
-#filtres > summary svg { width: 1.2em; height: 1.2em; margin-right: 0.45em; }
+:is(#filtres, #avancades) > summary svg { flex: none; width: 1.2em; height: 1.2em; margin-right: 0.45em; }
 details.plegable > summary::-webkit-details-marker { display: none; }
+#avancades > summary span:not(.gir) { min-width: 0; overflow-wrap: anywhere; }
 details.plegable > summary .gir { margin-left: auto; display: inline-block; transition: transform 0.15s; }
 details.plegable[open] > summary .gir { transform: rotate(180deg); }
 details.plegable > summary:hover { color: var(--text); }
@@ -698,20 +717,16 @@ button.envia svg { width: 22px; height: 22px; flex: none; }
 button.icona.perill svg { stroke: #fb2d2e; }
 #llista-amics-amic { margin: 0.4em 0 1em; text-align: left; border-top: 1px solid var(--gris-clar); border-bottom: 1px solid var(--gris-clar); }
 #foto-meva .foto { margin-right: 0.4em; }
-/* el rebost: la nevera. Els tres dibuixos, l'un a sobre de l'altre; se'n veu un tros (`VISTES`, a rebost.js) */
+/* el rebost: la nevera, sempre oberta; se'n veu un tros (`VISTES`, a rebost.js) */
 #nevera, #nevera-amic { margin: 0 auto 1.5em; }
 .nevera { position: relative; width: min(100%, 600px, 640px * var(--proporcio)); aspect-ratio: var(--proporcio); margin: 0 auto; outline: none; overflow: hidden; overflow: clip; transition: width 0.28s, aspect-ratio 0.28s; }
 .estret .nevera { width: min(100%, 470px * var(--proporcio)); }
 .nevera .dibuix { position: absolute; transition: left 0.28s, top 0.28s, width 0.28s, height 0.28s; }
 .nevera .dibuix > :is(img, .part, .begudes, .aliments) { position: absolute; inset: 0; width: 100%; height: 100%; }
-.nevera .dibuix > img { visibility: hidden; pointer-events: none; }
-.nevera:not(.oberta, .mig) .tancada, .nevera.mig .mig-oberta, .nevera.oberta .dibuix > .oberta { visibility: visible; }
+.nevera .dibuix > img { pointer-events: none; }
 :root.fosc .nevera .dibuix > img { filter: invert(0.9); }
-/* el color: la llum de la mig oberta, i el gris del calaix i del prestatge de les begudes, que és opac i les tapa */
-.nevera .part { visibility: hidden; pointer-events: none; mask: var(--zona) 0 0 / 100% 100% no-repeat; -webkit-mask: var(--zona) 0 0 / 100% 100% no-repeat; }
-.nevera .part.llum { --zona: url(nevera-zona-llum.png); background: #ffd84d; }
-:root.fosc .nevera .part.llum { background: #d98a3e; }
-.nevera.mig .part.llum, .nevera.oberta .part:not(.llum) { visibility: visible; }
+/* el color: el gris del calaix i del prestatge de les begudes, que és opac i les tapa */
+.nevera .part { pointer-events: none; mask: var(--zona) 0 0 / 100% 100% no-repeat; -webkit-mask: var(--zona) 0 0 / 100% 100% no-repeat; }
 .nevera .part.calaix { --zona: url(nevera-zona-calaix.png); background: rgb(140 140 140 / 0.36); }
 .nevera .part.dins-calaix { --zona: url(nevera-zona-dins-calaix.png); background: rgb(140 140 140 / 0.14); }
 .nevera .part.prestatge-begudes { --zona: url(nevera-zona-begudes.png); background: linear-gradient(rgb(140 140 140 / 0.14) 0 0), var(--fons); }
@@ -722,24 +737,42 @@ button.icona.perill svg { stroke: #fb2d2e; }
 .nevera .lloc { position: absolute; display: flex; align-items: flex-end; justify-content: center; }
 .nevera .lloc img { display: block; max-width: 92%; max-height: 100%; object-fit: contain; transition: transform 0.15s; }
 @media (hover: hover) { .nevera button.lloc:hover img { transform: translateY(-3px); } .nevera :is(.buit, .zona):hover { background: rgb(128 128 128 / 0.13); } }
-/* acostada, els llocs que es poden canviar */
-.nevera .editable { outline: 1.5px dashed var(--gris-mig); outline-offset: -3px; }
+/* amb el llapis, els llocs que es poden canviar; els del plat (o la goma) que hi ha triat, del color del tema */
+.nevera .editable { outline: 1.5px dashed var(--gris-mig); outline-offset: -3px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nevera .hi-va { outline-color: var(--tema); color: var(--text); }
+.nevera.estampant .editable { touch-action: none; }
 .nevera .buit { align-items: center; font-size: 1.3em; }
 .nevera button:focus-visible { outline: 2px solid var(--tema); outline-offset: -2px; }
 .enrere.amagada { visibility: hidden; }
+#vista-rebost .capcalera-pagina { grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr); }
 #vista-rebost .capcalera-pagina h2 { font-size: 1.5em; }
 .estret #vista-rebost .capcalera-pagina h2 { font-size: 1.2em; }
 #rebost-buit:empty, .zona-buida:empty { display: none; }
 button.enrere { color: inherit; background: none; }
+#edita-rebost { justify-self: end; display: inline-flex; align-items: center; justify-content: center; min-width: 2.7em; padding: 0.35em 0.6em; border: 1px solid var(--text); background: none; color: inherit; font: inherit; line-height: 1.25; }
+#edita-rebost[hidden] { display: none; }
+#edita-rebost:hover { background: var(--gris-fons); }
+#edita-rebost.fet { background: var(--text); color: var(--fons); }
+#edita-rebost svg { width: 1.25em; height: 1.25em; }
+.tactil #edita-rebost { min-width: 44px; min-height: 44px; }
+/* els plats per posar a la nevera, a sota */
+#paleta { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 5.4em), 1fr)); gap: 0.4em; max-width: 36em; margin: -0.7em auto 1.5em; }
+#paleta[hidden] { display: none; }
+#paleta button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; padding: 0.35em 0.2em; border: 1px solid var(--gris-mig); background: none; color: inherit; font-size: 0.85em; line-height: 1.3; }
+#paleta button span:last-child { max-width: 100%; overflow-wrap: anywhere; }
+#paleta button:hover { background: var(--gris-fons); }
+#paleta button[aria-pressed="true"] { border-color: var(--tema); outline: 1px solid var(--tema); }
+#paleta img, .goma { width: 44px; height: 44px; object-fit: contain; }
+.goma { display: flex; align-items: center; justify-content: center; }
+.goma svg { width: 26px; height: 26px; }
 /* triar un plat d'una llista */
 #llista-plats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.4em), 1fr)); gap: 0.4em; }
 #llista-plats button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0.5em 0.3em; border: 1px solid var(--gris-mig); overflow-wrap: anywhere; line-height: 1.3; }
 #llista-plats img { width: 48px; height: 48px; object-fit: contain; margin-bottom: 0.2em; }
 #llista-plats small { margin: 0; text-align: center; font-size: 0.8em; }
+#llista-plats .goma { width: 48px; height: 48px; margin-bottom: 0.2em; }
 #tria-plat-buit { margin: 0 0 0.6em; }
 #tria-plat-buit:empty { display: none; }
-#botons-rebost { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6em; margin-top: 0.9em; }
-#botons-rebost:empty { display: none; }
 /* el calaix: tots els plats. La ratlla de sota de cadascun fa de prestatge */
 #vista-rebost { text-align: center; }
 #rebost-buit { margin: 0 0 1em; }
@@ -1204,6 +1237,51 @@ tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(-
 .llegenda-formatget i { flex: none; width: 0.8em; height: 0.8em; }
 .llegenda-formatget img { flex: none; width: 1.4em; height: 1.4em; }
 
+/* les valoracions */
+.estrelles { display: inline-flex; vertical-align: -0.12em; }
+.estrelles svg { width: 1em; height: 1em; display: block; }
+.mitjana-estrelles { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6em; margin: 0 0 0.4em; text-align: left; }
+.mitjana-estrelles strong { font-size: 2.2em; line-height: 1.1; font-weight: normal; }
+.mitjana-estrelles .estrelles { font-size: 1.15em; color: var(--tema); }
+.fila-estrelles { display: grid; grid-template-columns: auto minmax(0, 1fr) 5em; align-items: center; gap: 0.7em; width: 100%; min-height: 2em; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.fila-estrelles:disabled { opacity: 1; cursor: default; }
+.fila-estrelles:not(:disabled):hover { background: var(--gris-fons); }
+.fila-estrelles .barra { height: 1em; }
+.fila-estrelles .barra i { display: block; height: 100%; min-width: 2px; background: var(--tema); }
+.fila-estrelles.apagada .barra i { background: var(--gris-mig); }
+.fila-estrelles[aria-pressed="true"] .xifra { font-weight: bold; }
+.fila-estrelles .xifra { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fila-estrelles small { margin: 0; color: var(--gris); font-size: 0.85em; }
+.tactil .fila-estrelles { min-height: 44px; }
+.peu-estrelles { margin: 0.3em 0 0; font-size: 0.85em; text-align: left; }
+#quantes-estrelles > p.gris:only-child, #mitjanes > p.gris, #evolucio > p.gris { margin: 0 0 0.3em; text-align: left; }
+.cap-mitjanes { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1em; }
+#tria-mitjanes { display: inline-flex; flex-wrap: wrap; gap: 0 1em; font-size: 0.85em; }
+#tria-mitjanes[hidden] { display: none; }
+#tria-mitjanes button[aria-pressed="true"] { color: var(--text); font-weight: bold; text-decoration: none; }
+.fila-mitjana { display: grid; grid-template-columns: minmax(0, 8em) minmax(0, 1fr) 2em; align-items: center; gap: 0.8em; min-height: 2em; }
+.fila-mitjana strong { font-weight: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.nom-mitjana { display: flex; align-items: center; gap: 0.4em; min-width: 0; text-align: left; }
+.nom-mitjana > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nom-mitjana img { flex: none; width: 1.5em; height: 1.5em; object-fit: contain; }
+.fila-mitjana .linia { position: relative; height: 1.4em; }
+.fila-mitjana:not(.eix-mitjana) .linia::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--gris-clar); }
+.linia .pal { position: absolute; left: 0; top: calc(50% - 1px); height: 2px; background: var(--tema); }
+.linia .punt { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--tema); transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--fons); }
+.eix-mitjana { min-height: 1.3em; color: var(--gris); }
+.eix-mitjana .linia span { position: absolute; font-size: 0.85em; transform: translateX(-50%); }
+#evolucio svg { display: block; max-width: 100%; height: auto; overflow: visible; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.molt-estret .fila-estrelles { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.4em; }
+.molt-estret .fila-estrelles .estrelles { font-size: 0.75em; }
+.molt-estret .fila-estrelles small { display: none; }
+.molt-estret .fila-mitjana { grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.5em; }
+.molt-estret .fila-mitjana .linia { grid-column: 1 / -1; grid-row: 2; margin: 0 0.6em; }
+.molt-estret .eix-mitjana > span:not(.linia) { display: none; }
+.molt-estret .eix-mitjana .linia span { font-size: 0.65em; }
+.molt-estret #avancades > summary { font-size: 0.8em; }
+/* "estadístiques avançades", a baix de tot de les gràfiques */
+#llista-avancades { text-align: left; padding: 0 0.2em; }
+
 /* ---- mòbil ---- */
 @media (max-width: 43.75em) {
 	/* pantalla d'inici: a dalt l'etiqueta i el comentari; a sota, play/stop i pausa ben grans */
@@ -1293,7 +1371,7 @@ tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(-
 .tactil :is(button.enllac, button.ordena, a.nom, #qui a, #recents ~ p a)::after { content: ""; position: absolute; inset: -9px -5px; }
 .tactil input[role="switch"]::after { content: ""; position: absolute; inset: -11px -8px; }
 .tactil .op { min-height: 48px; }
-.tactil #form-filtres :is(select, input:not([type="checkbox"])) { min-height: 44px; }
+.tactil :is(#form-filtres, #desa-filtre) :is(select, input:not([type="checkbox"])), .tactil .filtre-desat { min-height: 44px; }
 .tactil .segments > * { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; }
 .tactil .tria-color input { width: 48px; height: 44px; }
 .tactil .op .icona.info { margin: 0; }
@@ -1306,8 +1384,9 @@ tr.triable[aria-pressed="true"] td:first-child { box-shadow: inset 3px 0 0 var(-
 .tactil :is(#gat-popup, #tria-mode, #benvinguda) .diu-gat { max-width: min(22em, 100% - 68px); }
 /* amb la lletra molt grossa, el gat parla a tot l'ample, per sota de la creu */
 .molt-estret :is(#gat-popup, #tria-mode, #benvinguda) .diu-gat { max-width: 100%; margin-top: 44px; padding-inline: 0.2em; }
-.molt-estret.molt-estret.molt-estret :is(#plat-rebost #titol-rebost, #tria-plat #titol-tria-plat, #tria-nevera #titol-tria-nevera) { margin-top: 44px; padding-inline: 0 !important; font-size: 1em; }
+.molt-estret.molt-estret.molt-estret :is(#plat-rebost #titol-rebost, #tria-plat #titol-tria-plat, #tria-nevera #titol-tria-nevera, #info-grafica #titol-info) { margin-top: 44px; padding-inline: 0 !important; font-size: 1em; }
 .molt-estret :is(#plat-rebost #titol-rebost, #tria-nevera #titol-tria-nevera) { font-size: 0.72em; overflow-wrap: anywhere; }
+.molt-estret #info-grafica #titol-info { overflow-wrap: anywhere; }
 .molt-estret #modes button { min-width: 0; flex-wrap: wrap; justify-content: center; overflow-wrap: anywhere; font-size: 0.8em; }
 .molt-estret #llista-plats button { padding-inline: 0; }
 .molt-estret #llista-plats button span { font-size: 0.85em; }

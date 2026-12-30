@@ -93,7 +93,6 @@
 			<p class="titol-popup" id="titol-rebost"></p>
 			<div id="dibuix-rebost" aria-hidden="true"></div>
 			<div id="text-rebost"></div>
-			<div id="botons-rebost"></div>
 		</dialog>
 		<!-- "triar del rebost": la nevera, per triar què s'escalfa (rebost.js) -->
 		<dialog id="tria-nevera" aria-labelledby="titol-tria-nevera">
@@ -415,12 +414,31 @@
 						<ul class="llegenda-formatget" id="llegenda-etiquetes"></ul>
 					</div>
 				</div>
+				<!-- les valoracions: quantes de cada i, si s'han afegit a "estadístiques avançades", les mitjanes i com van canviant -->
+				<div class="grafica" id="bloc-valoracions" hidden>
+					<p class="titol-formatget"></p>
+					<div id="quantes-estrelles"></div>
+				</div>
+				<div class="grafica" id="bloc-mitjanes" hidden>
+					<div class="cap-mitjanes"><p class="titol-formatget"></p><span id="tria-mitjanes"><button type="button" class="enllac" data-de="etiquetes">etiquetes</button><button type="button" class="enllac" data-de="plats">plats</button></span></div>
+					<div class="grafica-caixa"><div id="mitjanes"></div></div>
+				</div>
+				<div class="grafica" id="bloc-evolucio" hidden>
+					<p class="titol-formatget"></p>
+					<div class="grafica-caixa"><div id="evolucio"></div></div>
+				</div>
 				<!-- les gràfiques que no es veuen s'afegeixen a la configuració -->
 				<a class="caixa" id="mes-estadistiques" href="configuracio#grafiques" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>més estadístiques</span><span class="fletxa">›</span></a>
+				<details id="avancades" class="plegable" hidden>
+					<summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3.5 3.5v17h17M6.5 15.5l4-5 3.5 3 5.5-7"/></svg><span>estadístiques avançades</span><span class="gir">▾</span></summary>
+					<div id="llista-avancades"></div>
+				</details>
 			</div>
 			</div></div>
 
 			<h2 id="tots-els-plats">tots els plats</h2>
+			<!-- els filtres desats: clicant-ne un es posa, i tornant-hi a clicar es treu (filtres-desats.js) -->
+			<ul id="filtres-desats" aria-label="filtres desats" hidden></ul>
 			<!-- filtres per columna: camps tancats (llistes), excepte el temps i el text dels comentaris -->
 			<details id="filtres" class="plegable">
 				<summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3.5 5h17l-6.5 8v6.5l-4-2V13z"/></svg><span id="compte-filtres">filtres</span><span class="gir">▾</span></summary>
@@ -442,6 +460,10 @@
 					<div class="fila-filtre">
 						<label class="nom-filtre" for="filtre-etiqueta">etiqueta</label>
 						<div class="camps" data-filtre="etiqueta"><div class="camp-filtre"><select id="filtre-etiqueta" name="etiqueta"></select></div></div>
+					</div>
+					<div class="fila-filtre">
+						<label class="nom-filtre" for="filtre-exclou">exclou</label>
+						<div class="camps" data-filtre="exclou"><div class="camp-filtre"><select id="filtre-exclou" name="exclou" aria-label="exclou l'etiqueta"></select></div></div>
 					</div>
 					<div class="fila-filtre">
 						<label class="nom-filtre" for="filtre-plat">plat</label>
@@ -475,6 +497,7 @@
 					</div>
 					<p class="treu-filtres"><button type="reset" class="enllac">treu els filtres</button></p>
 				</form>
+				<form id="desa-filtre" hidden></form>
 			</details>
 			<p id="resum-filtres" class="gris" hidden></p>
 			<p id="buit" class="gris" hidden>encara no n'has escalfat cap.</p>
@@ -666,6 +689,11 @@
 					<p class="gris nota-grup">quines gràfiques es veuen, també al teu perfil:</p>
 					<div id="tria-grafiques"></div>
 				</section>
+				<section class="grup-config" aria-labelledby="titol-avancades">
+					<h3 id="titol-avancades">estadístiques avançades</h3>
+					<p class="gris nota-grup">només les veus tu:</p>
+					<div id="tria-avancades"></div>
+				</section>
 				<section class="grup-config" aria-labelledby="titol-compte">
 				<h3 id="titol-compte">compte</h3>
 				<a class="op" id="exporta" href="api/timers/export" download><svg class="icona-op" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span class="text-op">exporta les dades</span><span>›</span></a>
@@ -685,9 +713,10 @@
 
 		<!-- el rebost: la nevera i, al calaix, tots els plats (rebost.js) -->
 		<section id="vista-rebost" hidden>
-			<div class="capcalera-pagina"><a class="enrere" href="./" title="torna al microones" aria-label="torna al microones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>el rebost</h2></div>
+			<div class="capcalera-pagina"><a class="enrere" href="./" title="torna al microones" aria-label="torna al microones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12H4.5M10.5 6l-6 6 6 6"/></svg></a><h2>el rebost</h2><button type="button" id="edita-rebost" hidden></button></div>
 			<p class="gris" id="rebost-buit"></p>
 			<div id="nevera"></div>
+			<div id="paleta" role="group" aria-label="plats per posar" hidden></div>
 			<ul class="vitrina" id="vitrina" hidden></ul>
 		</section>
 
@@ -725,9 +754,11 @@
 		<script src="js/rebost.js"></script>
 		<script src="js/solapats.js"></script>
 		<script src="js/filtres.js"></script>
+		<script src="js/filtres-desats.js"></script>
 		<script src="js/avisos.js"></script>
 		<script src="js/grafiques.js"></script>
 		<script src="js/estadistiques.js"></script>
+		<script src="js/valoracions.js"></script>
 		<script src="js/preferits.js"></script>
 		<script src="js/amics.js"></script>
 		<script src="js/dibuixets.js"></script>

@@ -141,6 +141,11 @@ function mostraEstadistiques() {
 	document.querySelector(".formatgets").hidden = !plats && !etiquetes;
 	if (plats) pintaFormatgetPlats(ini, fi, nomTriada);
 	if (etiquetes) pintaFormatgetEtiquetes(ini, fi);
+	// les valoracions són privades: al perfil d'un amic no n'hi ha
+	const meves = !mirant && haValorat();
+	if (amaga("valoracions", !meves || graficaAmagada("valoracions"))) pintaValoracions(ini, fi, nomTriada);
+	for (const [id, pinta] of [["mitjanes", pintaMitjanes], ["evolucio", pintaEvolucio]]) if (amaga(id, !!mirant || esDemo() || !grafiquesAvancades.has(id))) pinta(ini, fi, nomTriada);
+	$("avancades").hidden = !!mirant || esDemo() || !connexio;
 	// a "sempre", el mapa de calor és el d'aquest any
 	$("mes-estadistiques").hidden = !!mirant || esDemo() || !grafiquesAmagades.size;
 	if (amaga("calendari", graficaAmagada("calendari"))) pintaCalor(vista === "sempre" ? new Date().getFullYear() : ini.getFullYear(), nomTriada, colors);

@@ -243,6 +243,7 @@ async function dishes(req: Request, path: string, params: URLSearchParams, userI
     const f = new URLSearchParams({ dir: params.get("order") === "asc" ? "asc" : "desc" });
     if (des || fins) f.set("periode", `${des || ""}~${fins || ""}`);
     for (const l of params.getAll("label")) f.append("etiqueta", l);
+    for (const l of params.getAll("excludeLabel")) f.append("exclou", l);
     for (const x of params.getAll("food")) f.append("plat", x);
     if (params.get("text")) f.set("text", params.get("text")!);
     const r = e.dishes(userId, f, limit, offset);

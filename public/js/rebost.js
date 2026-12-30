@@ -17,10 +17,10 @@ function pintaVitrina(lloc, dades, clica, plats = MENJARS, nota = () => "") {
 }
 
 // ---- la nevera ----
-// Els tres dibuixos fan 990 x 922 i encaixen (logos/nevera.py); tot el que hi va a sobre es posa en aquestes mides.
+// El dibuix fa 990 x 922 (logos/nevera.py); tot el que hi va a sobre es posa en aquestes mides.
 const AMPLE = 990, ALT = 922;
 // quin tros se'n veu: [esquerra, dalt, dreta, baix]
-const VISTES = { tancada: [-6, 8, 794, 918], tancadaMobil: [100, 8, 688, 918], oberta: [176, 8, 976, 918], prestatges: [182, 84, 612, 548], porta: [580, 72, 978, 560], calaix: [184, 396, 612, 548], congelador: [174, 536, 614, 904] };
+const VISTES = { oberta: [176, 8, 976, 918], prestatges: [182, 84, 612, 548], porta: [580, 72, 978, 560], calaix: [184, 396, 612, 548], congelador: [174, 536, 614, 904] };
 // els llocs de cada zona: [esquerra, on s'aguanta, ample, alt]. Els tres primers de la porta són darrere del prestatge de les begudes
 const LLOCS_NEVERA = {
 	prestatges: [[214, 238, 122, 124], [338, 238, 122, 124], [462, 238, 122, 124], [214, 410, 122, 146], [338, 408, 122, 146], [462, 405, 122, 146]],
@@ -38,138 +38,242 @@ const CAIXA_PILA = [214, 455, 370, 85];
 
 const pos = (e, [x, y, w, h], [X, Y, W, H] = [0, 0, AMPLE, ALT]) => { Object.assign(e.style, { left: (x - X) / W * 100 + "%", top: (y - Y) / H * 100 + "%", width: w / W * 100 + "%", height: h / H * 100 + "%" }); return e; };
 const zonaDe = (m) => (temporada.llocs || {})[m.id] || "prestatges";
+// (un plat pot ser-hi més d'un cop, sempre a la seva zona)
 const posatA = (nevera, id) => Object.keys(LLOCS_NEVERA).find((z) => nevera[z].includes(id));
+const quantsPosats = (nevera, id) => Object.values(nevera).flat().filter((f) => f === id).length;
 const neveraBuida = () => Object.fromEntries(Object.entries(LLOCS_NEVERA).map(([z, l]) => [z, l.map(() => null)]));
-// tancada, oberta o acostada a una zona: ho diu l'adreça (#oberta, #porta...), i així enrere també val
-const vistaNevera = () => { const v = location.hash.slice(1); return v !== "tancada" && VISTES[v] && !v.endsWith("Mobil") ? v : "tancada"; };
-const pareDe = (vista) => (vista === "oberta" ? "tancada" : "oberta");
+// sencera (oberta) o acostada a una zona: ho diu l'adreça (#porta...), i així enrere també val. Al rebost, "edita" és la
+// nevera sencera amb el llapis; al perfil d'un amic, "tancada" és la caixa
+const vistaBase = () => (apartat === "rebost" ? "oberta" : "tancada");
+const vistaNevera = () => { const v = location.hash.slice(1); return Object.hasOwn(VISTES, v) || (v === "edita" && apartat === "rebost") ? v : vistaBase(); };
 const repinta = () => { if (apartat === "rebost") pintaMeuRebost(); else if (amicObert && obert && obert.rebost) pintaRebostAmic(); };
 function vesVista(vista, substitueix) {
 	// (nevera: s'hi ha arribat des d'aquí mateix, i enrere hi torna)
-	history[substitueix ? "replaceState" : "pushState"](substitueix ? history.state : { nevera: true }, "", location.pathname + location.search + (vista === "tancada" ? "" : "#" + vista));
+	history[substitueix ? "replaceState" : "pushState"](substitueix ? history.state : { nevera: true }, "", location.pathname + location.search + (vista === vistaBase() ? "" : "#" + vista));
 	repinta();
 }
-// la fletxa: de la zona a tota la nevera, i d'allà, es tanca. Fals si ja és tancada (i llavors surt de la pàgina)
+// la fletxa: de la zona a tota la nevera i, d'allà, al perfil de l'amic. Fals si ja no es pot tirar més enrere (i llavors surt de la pàgina)
 function neveraEnrere() {
 	const vista = vistaNevera();
-	if (vista === "tancada") return false;
-	if (history.state && history.state.nevera) history.back(); else vesVista(pareDe(vista), true);
+	if (vista === vistaBase()) return false;
+	if (history.state && history.state.nevera) history.back(); else vesVista(vista === "oberta" ? vistaBase() : "oberta", true);
 	return true;
 }
 // La meva, la d'un amic (`qui`: el seu nom) o, per triar què s'escalfa, la d'un pop-up (`tria`: què es fa amb el plat clicat).
-// on: { lloc, titol, enrere, buida, vitrina, nom, surt, vista, ves }; de: { dades, nevera, qui, plats, tria }
+// on: { lloc, titol, enrere, buida, vitrina, nom, surt, vista, ves }; de: { dades, nevera, qui, plats, tria, edita }
+// (edita: amb el llapis; { tria, estampa, obre }, vegeu "omplir la nevera")
 function pintaNevera(on, de) {
-	const { vista, ves } = on, oberta = vista !== "tancada", zona = oberta && vista !== "oberta" ? vista : null, nevera = de.nevera || neveraBuida();
-	const oberts = MENJARS.filter((m) => m.id in de.dades), edita = !de.qui && !de.tria && connexio && !provisional;
+	const { vista, ves } = on, zona = vista === "oberta" ? null : vista, nevera = de.nevera || neveraBuida();
+	const oberts = MENJARS.filter((m) => m.id in de.dades), { edita } = de;
 	const hiHa = zona && zona !== "calaix" && oberts.some((m) => zonaDe(m) === zona);
 	on.titol.textContent = zona ? NOM_ZONA[zona] : on.nom;
 	on.buida.textContent = !zona || zona === "calaix" || hiHa ? "" : ZONA_BUIDA[zona];
-	const diu = zona ? "torna a tota la nevera" : oberta ? (de.tria ? null : "tanca la nevera") : on.surt;
+	const diu = zona ? "torna a tota la nevera" : on.surt;
 	on.enrere.title = on.enrere.ariaLabel = diu || "";
 	on.enrere.classList.toggle("amagada", !diu);
 	on.vitrina.hidden = zona !== "calaix";
 	const directe = !!de.tria && !esTactil();   // (amb el ratolí, es tria de la nevera sencera; amb el dit, primer s'obre la zona)
-	const clica = (m, lloc) => (de.tria ? de.tria(m) : obrePlatRebost(m, de, lloc));
+	const clica = (m) => (de.tria ? de.tria(m) : obrePlatRebost(m, de));
 	// (per triar, al calaix només hi ha els que no es veuen a la nevera)
-	if (zona === "calaix") pintaVitrina(on.vitrina, de.dades, (m) => clica(m), MENJARS.filter((m) => !de.tria || !posatA(nevera, m.id)), (m) => ON_ES[posatA(nevera, m.id)] || "");
+	if (zona === "calaix") pintaVitrina(on.vitrina, de.dades, (m) => clica(m), MENJARS.filter((m) => !de.tria || !posatA(nevera, m.id)), (m) => { const n = quantsPosats(nevera, m.id); return n ? ON_ES[posatA(nevera, m.id)] + (n > 1 ? " (" + n + ")" : "") : ""; });
 
 	let d = on.lloc.firstElementChild;
 	if (!d) {
-		const capa = (c) => el("div", { className: c }), part = (c) => el("i", { className: "part " + c, ariaHidden: "true" }), im = (nom) => el("img", { className: nom, src: "nevera-" + nom + ".webp", alt: "", draggable: false });
-		const obre = el("button", { type: "button", className: "obre", ariaLabel: "obre la nevera" });
-		obre.onclick = () => ves("oberta");
-		// amb el ratolí a sobre, mig oberta
-		obre.onpointerenter = (e) => { if (e.pointerType === "mouse") d.classList.add("mig"); };
-		obre.onpointerleave = () => d.classList.remove("mig");
-		d = el("div", { className: "nevera", tabIndex: -1 }, el("div", { className: "dibuix" }, part("llum"), part("calaix"), part("dins-calaix"), capa("pila"), capa("begudes"), part("prestatge-begudes"),
-			im("tancada"), im("mig-oberta"), im("oberta"), pos(obre, [188, 18, 406, 868]), capa("aliments")));
+		const capa = (c) => el("div", { className: c }), part = (c) => el("i", { className: "part " + c, ariaHidden: "true" });
+		d = el("div", { className: "nevera", tabIndex: -1 }, el("div", { className: "dibuix" }, part("calaix"), part("dins-calaix"), capa("pila"), capa("begudes"), part("prestatge-begudes"),
+			el("img", { src: "nevera-oberta.webp", alt: "", draggable: false }), capa("aliments")));
 		pos(d.querySelector(".pila"), CAIXA_PILA);
 		on.lloc.append(d);
 	}
 	// el tros que se'n veu
-	const [x0, y0, x1, y1] = VISTES[!oberta && document.documentElement.classList.contains("estret") ? "tancadaMobil" : vista], w = x1 - x0, h = y1 - y0;
+	const [x0, y0, x1, y1] = VISTES[vista], w = x1 - x0, h = y1 - y0;
 	const teniaFocus = d.contains(document.activeElement), canvia = d.dataset.vista !== undefined && d.dataset.vista !== vista;
 	d.dataset.vista = vista;
-	d.classList.toggle("oberta", oberta);
 	d.classList.toggle("acostada", !!zona);
-	if (oberta) d.classList.remove("mig");
+	d.classList.toggle("estampant", !!edita && !!edita.tria);
 	d.style.setProperty("--proporcio", w / h);
 	pos(d.firstElementChild, [0, 0, AMPLE, ALT], [x0, y0, w, h]);
-	d.querySelector(".obre").hidden = oberta;
 
 	// (si no ha canviat res, no es torna a fer: amb un botó a mig prémer es perdria)
-	const ara = JSON.stringify([vista, nevera, de.dades, de.qui, temporada.llocs, edita, directe, esFosc()]);
+	const ara = JSON.stringify([vista, nevera, de.dades, de.qui, temporada.llocs, edita && [edita.tria], directe, esFosc()]);
 	if (d.dataset.ara === ara) return;
 	d.dataset.ara = ara;
 	const alCalaix = oberts.filter((m) => !posatA(nevera, m.id) && zonaDe(m) !== "congelador").slice(0, PILA.length);   // (els congelats no s'hi veuen)
-	d.querySelector(".pila").replaceChildren(...(oberta ? alCalaix.map((m, i) => { const [x, y, mida, gir] = PILA[i], im = pos(el("img", { src: m.color, alt: "" }), [x - mida / 2, y - mida / 2, mida, mida], CAIXA_PILA); im.style.rotate = gir + "deg"; return im; }).reverse() : []));
-	const begudes = [], aliments = [];
+	d.querySelector(".pila").replaceChildren(...alCalaix.map((m, i) => { const [x, y, mida, gir] = PILA[i], im = pos(el("img", { src: m.color, alt: "" }), [x - mida / 2, y - mida / 2, mida, mida], CAIXA_PILA); im.style.rotate = gir + "deg"; return im; }).reverse());
+	const begudes = [], aliments = [], capa = d.querySelector(".aliments");
 	for (const [z, llocs] of Object.entries(LLOCS_NEVERA)) llocs.forEach(([x, y, ample, alt], i) => {
 		const m = nevera[z][i] && menjarDe(nevera[z][i]), on = [x, y - alt, ample, alt], seva = zona === z || (vista === "oberta" && directe);
-		if (!oberta || (!m && !(seva && edita && hiHa))) return;
-		const im = m && el("img", { src: m.color, alt: "" }), darrere = z === "porta" && i < 3;
+		if (!m && !(edita && (!zona || z === zona))) return;
+		const im = m && el("img", { src: m.color, alt: "", draggable: false }), darrere = z === "porta" && i < 3;
 		if (m && darrere) begudes.push(pos(el("div", { className: "lloc" }, im), on));
+		if (edita && (!zona || z === zona)) {
+			// un + a cada lloc buit on pot anar algun plat. (Es fan servir sempre els mateixos botons: si es refessin, passant-hi el
+			// dit per sobre es perdria)
+			const b = capa.querySelector(`[data-lloc="${z}${i}"]`) || el("button", { type: "button" }), hiVa = edita.tria && (edita.tria === "goma" ? !!m : zonaDe(menjarDe(edita.tria)) === z);
+			if (!m && !oberts.some((x) => zonaDe(x) === z)) return;
+			b.dataset.lloc = z + i;
+			b.className = "lloc editable" + (m ? "" : " buit") + (hiVa ? " hi-va" : "");
+			b.ariaLabel = (m ? m.nom : "lloc buit") + ", " + ON_ES[z];
+			b.replaceChildren(...(m ? (darrere ? [] : [im]) : ["+"]));
+			return aliments.push(pos(b, on));
+		}
 		// (amb tota la nevera a la vista, els aliments només es veuen: es clica la zona)
-		const b = seva ? el("button", { type: "button", className: "lloc" + (edita ? " editable" : "") + (m ? "" : " buit"), ariaLabel: m ? m.nom : "lloc buit: posa-hi un plat" }, ...(!m ? ["+"] : darrere ? [] : [im])) : m && !darrere ? el("div", { className: "lloc" }, im) : null;
+		const b = seva ? el("button", { type: "button", className: "lloc", ariaLabel: m.nom }, ...(darrere ? [] : [im])) : !darrere ? el("div", { className: "lloc" }, im) : null;
 		if (!b) return;
-		if (seva) b.onclick = () => (m ? clica(m, { z, i }) : triaPerNevera(z, i));
+		if (seva) b.onclick = () => clica(m);
 		aliments.push(pos(b, on));
 	});
-	if (vista === "oberta") for (const [z, on] of Object.entries(ZONES)) {
+	if (vista === "oberta" && !edita) for (const [z, on] of Object.entries(ZONES)) {
 		if (directe && z !== "calaix") continue;
 		const b = pos(el("button", { type: "button", className: "zona", ariaLabel: NOM_ZONA[z] }), on);
 		b.onclick = () => ves(z);
 		aliments.push(b);
 	}
 	// des de qualsevol zona on es vegi, el calaix també s'obre
-	if (zona === "prestatges") { const b = pos(el("button", { type: "button", className: "zona", ariaLabel: NOM_ZONA.calaix }), ZONES.calaix); b.onclick = () => ves("calaix", true); aliments.push(b); }
+	if (zona === "prestatges" && !edita) { const b = pos(el("button", { type: "button", className: "zona", ariaLabel: NOM_ZONA.calaix }), ZONES.calaix); b.onclick = () => ves("calaix", true); aliments.push(b); }
 	d.querySelector(".begudes").replaceChildren(...begudes);
-	d.querySelector(".aliments").replaceChildren(...aliments);
+	if (aliments.length !== capa.children.length || aliments.some((b, i) => b !== capa.children[i])) capa.replaceChildren(...aliments);
 	if (teniaFocus && canvia) d.focus({ preventScroll: true });
 }
 
 function pintaMeuRebost() {
-	const v = $("vista-rebost");
-	pintaNevera({ lloc: $("nevera"), titol: v.querySelector("h2"), enrere: v.querySelector(".enrere"), buida: $("rebost-buit"), vitrina: $("vitrina"), nom: "el rebost", surt: "torna al microones", vista: vistaNevera(), ves: vesVista },
-		{ dades: rebostMeu, nevera: neveraMeva, qui: null, plats: null });
+	const v = $("vista-rebost"), potEditar = connexio && !provisional && Object.keys(rebostMeu).length > 0, edita = vistaNevera() === "edita" && potEditar;
+	if (!edita) segell = null;
+	// (al mòbil, amb un plat triat, la nevera s'acosta a la seva zona)
+	const vista = edita ? (segell && segell !== "goma" && pocAmple() ? zonaDe(menjarDe(segell)) : "oberta") : vistaNevera() === "edita" ? "oberta" : vistaNevera();
+	$("edita-rebost").hidden = !potEditar;
+	$("edita-rebost").classList.toggle("fet", edita);
+	if (edita) $("edita-rebost").textContent = "fet"; else $("edita-rebost").innerHTML = LLAPIS;
+	$("edita-rebost").title = $("edita-rebost").ariaLabel = edita ? "fet" : "omple la nevera";
+	pintaPaleta(edita);
+	pintaNevera({ lloc: $("nevera"), titol: v.querySelector("h2"), enrere: v.querySelector(".enrere"), buida: $("rebost-buit"), vitrina: $("vitrina"), nom: "el rebost", surt: "torna al microones", vista, ves: vesVista },
+		{ dades: rebostMeu, nevera: neveraMeva, qui: null, plats: null, edita: edita ? { tria: segell } : null });
+	if (edita) v.querySelector(".enrere").title = v.querySelector(".enrere").ariaLabel = "fet";
 }
 $("vista-rebost").querySelector(".enrere").onclick = (e) => { if (neveraEnrere()) e.preventDefault(); };
 // al perfil d'un amic, el rebost és una caixa ("el rebost de la Maia") amb els plats que té; clicant-la, s'obre a tota la pàgina
+// els de la caixa: de cada zona de la nevera, els tres que hi té més cops (si empaten, els de més amunt). Si és buida, els
+// últims que ha desbloquejat, el més nou primer
+function destacats(nevera, dades) {
+	const dalt = (z) => (a, b) => { const l = LLOCS_NEVERA[z]; return l[a][1] - l[a][3] - (l[b][1] - l[b][3]) || a - b; };
+	const te = Object.keys(LLOCS_NEVERA).flatMap((z) => {
+		const posats = nevera[z].map((_, i) => i).sort(dalt(z)).map((i) => nevera[z][i]).filter(Boolean);
+		return [...new Set(posats)].sort((a, b) => quantsPosats(nevera, b) - quantsPosats(nevera, a)).slice(0, 3);
+	});
+	return (te.length ? te : Object.keys(dades).sort((a, b) => dades[b] - dades[a]).slice(0, 5)).map(menjarDe);
+}
 function pintaRebostAmic() {
 	const v = $("rebost-amic"), vista = vistaNevera(), tancat = vista === "tancada", nom = "el rebost " + Noms.de(nomDe(obert), obert.gender);
 	$("perfil-amic").classList.toggle("nomes-rebost", !tancat);
 	$("caixa-rebost").hidden = !tancat;
 	$("rebost-obert").hidden = tancat;
 	if (tancat) {
-		const te = MENJARS.filter((m) => m.id in obert.rebost);
+		const te = destacats(obert.nevera || neveraBuida(), obert.rebost);
 		$("caixa-rebost").querySelector("strong").textContent = nom;
 		return $("plats-caixa-rebost").replaceChildren(...(te.length ? te.map((m) => el("img", { src: m.color, alt: m.nom, title: m.nom })) : [el("span", { className: "gris" }, "encara és buit")]));
 	}
-	pintaNevera({ lloc: $("nevera-amic"), titol: v.querySelector("h2"), enrere: v.querySelector(".enrere"), buida: v.querySelector(".zona-buida"), vitrina: $("vitrina-amic"), nom, surt: null, vista, ves: vesVista },
+	pintaNevera({ lloc: $("nevera-amic"), titol: v.querySelector("h2"), enrere: v.querySelector(".enrere"), buida: v.querySelector(".zona-buida"), vitrina: $("vitrina-amic"), nom, surt: "torna al perfil", vista, ves: vesVista },
 		{ dades: obert.rebost, nevera: obert.nevera, qui: Noms.amb(nomDe(obert), obert.gender), plats: obert.timers });
 }
 $("rebost-amic").querySelector(".enrere").onclick = neveraEnrere;
 $("caixa-rebost").onclick = () => { vesVista("oberta"); scrollTo(0, 0); };
 
-// ---- un plat: quan va ser el primer cop i quants n'hi ha hagut; i, si és meu, posar-lo a la nevera o treure'l ----
-// lloc: { z, i }, si s'ha clicat a la nevera
-async function obrePlatRebost(m, de, lloc) {
-	const d = $("plat-rebost"), quan = de.dades[m.id], es = m.id in de.dades, zona = zonaDe(m), nevera = de.nevera || neveraBuida(), posat = posatA(nevera, m.id);
+// ---- omplir la nevera, amb el llapis ----
+// Cada lloc buit té un +: es toca i es tria què hi va. O bé es tria primer un plat de la paleta de sota i es va posant, com
+// un segell, a cada lloc que es toca o per on es passa (si el primer ja el té, es treu). La goma treu el que hi hagi
+let segell = null;   // l'id d'un plat, "goma" o null
+const pocAmple = () => $("vista-rebost").clientWidth < 480;
+$("edita-rebost").onclick = () => { if (vistaNevera() === "edita") neveraEnrere(); else { vesVista("edita"); $("edita-rebost").focus({ preventScroll: true }); } };
+function pintaPaleta(edita) {
+	const p = $("paleta");
+	p.hidden = !edita;
+	const ara = JSON.stringify([edita, segell, Object.keys(rebostMeu), esFosc()]);
+	if (p.dataset.ara === ara) return;
+	p.dataset.ara = ara;
+	const focus = p.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+	p.replaceChildren(...(!edita ? [] : [...MENJARS.filter((m) => m.id in rebostMeu).map((m) => [m.id, m.nom, el("img", { src: m.color, alt: "" })]), ["goma", "treu", el("span", { className: "goma", innerHTML: GOMA })]].map(([id, nom, dibuix]) => {
+		const b = el("button", { type: "button", ariaPressed: String(segell === id) }, dibuix, el("span", {}, nom));
+		b.dataset.id = id;
+		b.onclick = () => { segell = segell === id ? null : id; pintaMeuRebost(); };
+		return b;
+	})));
+	if (focus) p.querySelector(`[data-id="${focus}"]`)?.focus({ preventScroll: true });
+}
+// un gest: de quan es toca el primer lloc fins que s'aixeca el dit. Es desa en acabar
+let segellTreu = null;
+const llocDe = (e) => { const b = e && e.closest && e.closest("#nevera [data-lloc]"); return b ? [b.dataset.lloc.slice(0, -1), Number(b.dataset.lloc.slice(-1))] : null; };
+const hiVaSegell = (z) => !!segell && (segell === "goma" || zonaDe(menjarDe(segell)) === z);
+function estampa(lloc) {
+	if (!lloc || !hiVaSegell(lloc[0])) return;
+	const [z, i] = lloc, hiHa = (neveraMeva || neveraBuida())[z][i];
+	segellTreu ??= segell === "goma" || hiHa === segell;
+	const nou = !segellTreu ? segell : segell === "goma" || hiHa === segell ? null : hiHa;
+	if (nou !== hiHa) mouNevera((n) => { n[z][i] = nou; });
+}
+$("nevera").addEventListener("pointerdown", (e) => {
+	const lloc = llocDe(e.target);
+	if (e.button || !e.isPrimary || !lloc || !hiVaSegell(lloc[0])) return;
+	segellTreu = null;
+	estampa(lloc);
+	const mou = (v) => { if (v.pointerId === e.pointerId) estampa(llocDe(document.elementFromPoint(v.clientX, v.clientY))); };
+	const fi = (v) => {
+		if (v.pointerId !== e.pointerId) return;
+		removeEventListener("pointermove", mou);
+		for (const x of ["pointerup", "pointercancel"]) removeEventListener(x, fi);
+		desaNevera();
+	};
+	addEventListener("pointermove", mou);
+	for (const x of ["pointerup", "pointercancel"]) addEventListener(x, fi);
+});
+$("nevera").addEventListener("click", (e) => {
+	const lloc = llocDe(e.target);
+	if (!lloc || segell === "goma" && e.detail) return;
+	if (!hiVaSegell(lloc[0])) return triaPerNevera(...lloc);
+	if (e.detail) return;   // (ja s'ha posat en tocar-lo; amb el teclat, ara)
+	segellTreu = null;
+	estampa(lloc);
+	desaNevera();
+});
+// es veu de seguida i es desa a part, d'un en un i amb tot el que hagi canviat mentrestant; si no es pot, torna com estava.
+// Fins que és desat, el que digui el servidor no la trepitja (neveraPerDesar)
+let neveraPerDesar = false, desantNevera = false, neveraAbans = null;
+function mouNevera(canvi) {
+	if (!neveraPerDesar) { neveraAbans = neveraMeva; neveraPerDesar = true; }
+	const nova = structuredClone(neveraMeva || neveraBuida());
+	canvi(nova);
+	neveraMeva = nova;
+	repinta();
+}
+async function desaNevera() {
+	if (desantNevera || !neveraPerDesar) return;
+	desantNevera = true;
+	error();
+	try {
+		for (let enviada = null; enviada !== neveraMeva;) {
+			enviada = neveraMeva;
+			await api("api/timers/fridge", enviada);
+			neveraAbans = enviada;
+		}
+	} catch (err) { neveraMeva = neveraAbans; diuError(err); }
+	desantNevera = neveraPerDesar = false;
+	repinta();
+}
+// un plat de la zona per a aquest lloc, o treure el que hi ha
+function triaPerNevera(z, i) {
+	const ara = neveraMeva && neveraMeva[z][i], posa = (id) => { mouNevera((n) => { n[z][i] = id; }); desaNevera(); };
+	const l = MENJARS.filter((m) => m.id in rebostMeu && zonaDe(m) === z && m.id !== ara);
+	triaPlat("què hi poses?", l.map((m) => ({ m })), (m) => posa(m.id), "", ara ? () => posa(null) : null);
+}
+
+// ---- un plat: quan va ser el primer cop i quants n'hi ha hagut ----
+async function obrePlatRebost(m, de) {
+	const d = $("plat-rebost"), quan = de.dades[m.id], es = m.id in de.dades;
 	$("titol-rebost").textContent = es ? m.nom : "???";
 	$("dibuix-rebost").replaceChildren(dibuixRebost(m, es));
 	// (dels bloquejats no se'n diu res més: ni si són de temporada)
 	const total = el("p", { hidden: true }), linies = !es ? [de.qui ? de.qui + " encara no ha desbloquejat aquest plat." : "encara no has desbloquejat aquest plat."]
 		: [...(quan ? ["escalfat per primer cop " + quanPrimer(quan) + "."] : []), total, ...(m.temporada ? ["aliment de temporada: " + (nomTemporada(m) || "—") + "."] : [])];
 	$("text-rebost").replaceChildren(...linies.map((l) => (l === total ? l : el("p", {}, l))));
-	const fes = (text, f) => { const b = el("button", { type: "button" }, text); b.onclick = () => { d.close(); f(); }; return b; }, botons = [];
-	if (es && !de.qui && connexio && !provisional) {
-		if (posat) {
-			if (lloc) botons.push(fes("canvia'l", () => triaPerNevera(lloc.z, lloc.i)));
-			botons.push(fes("torna'l al calaix", () => mouNevera((n) => { n[posat][n[posat].indexOf(m.id)] = null; })));
-		} else if (nevera[zona].includes(null)) botons.push(fes("posa'l " + ON_ES[zona], () => mouNevera((n) => { n[zona][n[zona].indexOf(null)] = m.id; })));
-		else $("text-rebost").append(el("p", { className: "gris" }, "no hi ha cap lloc lliure " + ON_ES[zona] + "."));
-	}
-	$("botons-rebost").replaceChildren(...botons);
 	d.dataset.plat = m.id;
 	if (!d.open) d.showModal();
 	if (!es) return;
@@ -187,35 +291,13 @@ function revela(m) {
 	$("titol-rebost").textContent = "has desbloquejat " + plat + "!";
 	$("dibuix-rebost").replaceChildren(dibuixRebost(m, true));
 	$("text-rebost").replaceChildren(el("p", {}, "ja " + pronom + " tens al calaix del rebost. " + pronom + " pots escalfar quan vulguis."));
-	$("botons-rebost").replaceChildren();
 	d.dataset.plat = "";
 	if (!d.open) d.showModal();
 }
 $("plat-rebost").onclick = (e) => { if (e.target === $("plat-rebost")) $("plat-rebost").close(); };
-// es veu de seguida, i es desa; si no es pot desar, torna com estava
-async function mouNevera(canvi) {
-	const abans = neveraMeva, nova = structuredClone(neveraMeva || neveraBuida());
-	canvi(nova);
-	neveraMeva = nova;
-	repinta();
-	error();
-	try { const r = await api("api/timers/fridge", nova); if (neveraMeva === nova) neveraMeva = r.nevera; }
-	catch (err) { if (neveraMeva === nova) neveraMeva = abans; diuError(err); }
-	repinta();
-}
-// un plat de la zona per a aquest lloc. El que hi havia torna al calaix o, si el nou ja era a la nevera, es canvien el lloc
-function triaPerNevera(z, i) {
-	const ara = neveraMeva && neveraMeva[z][i], l = MENJARS.filter((m) => m.id in rebostMeu && zonaDe(m) === z && m.id !== ara);
-	triaPlat("què hi poses?", l.map((m) => ({ m, nota: posatA(neveraMeva || neveraBuida(), m.id) ? "es mou" : "" })), (m) => mouNevera((n) => {
-		const j = n[z].indexOf(m.id);
-		if (j >= 0) n[z][j] = n[z][i];
-		n[z][i] = m.id;
-	}), "no tens cap altre plat que hi vagi.");
-}
-
 // ---- triar un plat d'una llista, en un pop-up ----
-// llista: [{ m, nota }]
-function triaPlat(titol, llista, fet, buit) {
+// llista: [{ m, nota }]; treu: què es fa amb "treu-lo", si hi ha de sortir
+function triaPlat(titol, llista, fet, buit, treu) {
 	const d = $("tria-plat");
 	$("titol-tria-plat").textContent = titol;
 	$("llista-plats").replaceChildren(...llista.map(({ m, nota }) => {
@@ -223,23 +305,47 @@ function triaPlat(titol, llista, fet, buit) {
 		b.onclick = () => { d.close(); fet(m); };
 		return b;
 	}));
+	if (treu) {
+		const b = el("button", { type: "button" }, el("span", { className: "goma", innerHTML: GOMA }), el("span", {}, "treu-lo"));
+		b.onclick = () => { d.close(); treu(); };
+		$("llista-plats").append(b);
+	}
 	$("tria-plat-buit").textContent = llista.length ? "" : buit;
 	if (!d.open) d.showModal();
 }
 $("tria-plat").onclick = (e) => { if (e.target === $("tria-plat")) $("tria-plat").close(); };
 // "triar del rebost", al selector de la pàgina principal: s'obre la nevera i es clica el plat (amb el dit, primer la
-// zona), o el calaix si és allà (si a la
-// nevera no hi ha res, ja s'obre el calaix)
+// zona), o el calaix si és allà (si a la nevera no hi ha res, ja s'obre el calaix).
+// Enrere (el del navegador o el del mòbil) torna de la zona a tota la nevera i, d'allà, tanca el pop-up: history.state.tria
+// diu a quin pas és (1, obert; 2, acostat a una zona). En tancar-lo d'una altra manera, es desfan els passos.
 let vistaTria = null;
+const pasTria = () => (history.state && history.state.tria) || 0;
 function triaDelRebost() {
 	vistaTria = neveraMeva && Object.values(neveraMeva).flat().some(Boolean) ? "oberta" : "calaix";
 	$("nota-tria-nevera").textContent = "";
 	pintaTriaNevera();
 	$("tria-nevera").showModal();
+	if (!pasTria()) history.pushState({ tria: 1 }, "");
 }
+function vesTria(vista, substitueix) {
+	if (!substitueix && pasTria() === 1 && vista !== "oberta") history.pushState({ tria: 2 }, "");
+	vistaTria = vista;
+	$("nota-tria-nevera").textContent = "";
+	pintaTriaNevera();
+}
+const triaEnrere = () => (pasTria() === 2 ? history.back() : vesTria("oberta", true));
+// (des de popstate) si el pop-up és obert, l'enrere és seu
+function enrereTria() {
+	if (!$("tria-nevera").open) return;
+	if (!pasTria()) $("tria-nevera").close(); else if (pasTria() === 1) vesTria("oberta", true);
+}
+$("tria-nevera").addEventListener("close", () => { if (pasTria()) history.go(-pasTria()); });
+// (Esc, o l'enrere d'Android quan el navegador el fa servir per tancar els pop-ups)
+$("tria-nevera").addEventListener("cancel", (e) => { if (pasTria() === 2) { e.preventDefault(); triaEnrere(); } });
+if (pasTria()) history.replaceState(null, "");   // (s'ha tornat a carregar la pàgina amb el pop-up obert)
 function pintaTriaNevera() {
-	const d = $("tria-nevera"), ves = (v) => { vistaTria = v; $("nota-tria-nevera").textContent = ""; pintaTriaNevera(); };
-	pintaNevera({ lloc: $("nevera-tria"), titol: $("titol-tria-nevera"), enrere: $("enrere-tria-nevera"), buida: $("buida-tria-nevera"), vitrina: $("vitrina-tria"), nom: "què vols escalfar?", surt: null, vista: vistaTria, ves },
+	const d = $("tria-nevera");
+	pintaNevera({ lloc: $("nevera-tria"), titol: $("titol-tria-nevera"), enrere: $("enrere-tria-nevera"), buida: $("buida-tria-nevera"), vitrina: $("vitrina-tria"), nom: "què vols escalfar?", surt: null, vista: vistaTria, ves: vesTria },
 		{ dades: rebostMeu, nevera: neveraMeva, qui: null, tria: (m) => {
 			if (!(m.id in rebostMeu) || !disponible(m)) return $("nota-tria-nevera").textContent = m.id in rebostMeu ? "ara no es pot escalfar." : "encara no has desbloquejat aquest plat.";
 			d.close();
@@ -247,6 +353,6 @@ function pintaTriaNevera() {
 			$("menjar").focus();
 			gatMode();
 		} });
-	$("enrere-tria-nevera").onclick = () => ves("oberta");
+	$("enrere-tria-nevera").onclick = triaEnrere;
 }
 $("tria-nevera").onclick = (e) => { if (e.target === $("tria-nevera")) $("tria-nevera").close(); };

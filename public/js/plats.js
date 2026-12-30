@@ -310,8 +310,7 @@ function mostraLlista(timers, total, totalMs) {
 	// amb filtres: quants plats hi passen i quant temps sumen
 	$("compte-filtres").textContent = n ? "filtres (" + n + ")" : "filtres";
 	marcaDrecera();
-	$("avis-filtres").hidden = !n;
-	$("text-avis-filtres").textContent = "gràfiques amb " + (n === 1 ? "1 filtre" : n + " filtres");
+	pintaFiltresDesats();
 	$("resum-filtres").hidden = !n || !total;
 	$("resum-filtres").textContent = total + (total === 1 ? " plat" : " plats") + " | " + hm(totalMs || 0) + " en total";
 }
@@ -332,20 +331,22 @@ async function carrega(suau = false) {
 	const demanaLlista = (o, f) => api("api/timers?limit=" + (quants && Math.max(quants, 50)) + "&sort=" + o.col + "&dir=" + o.dir + "&" + f);
 	const demana = () => Promise.all([demanaLlista(ordre, filtre), api("api/timers/all"),
 		filtre.size ? api("api/timers/all?" + filtre) : null,
-		connexio && (filtre.size || ordre.col !== PER_DATA.col || ordre.dir !== PER_DATA.dir) ? demanaLlista(PER_DATA, "") : null]);
+		connexio && (filtre.size || ordre.col !== PER_DATA.col || ordre.dir !== PER_DATA.dir) ? demanaLlista(PER_DATA, "") : null,
+		// (amb el filtre d'estrelles, "quantes de cada" es fa amb els altres filtres)
+		filtre.has("estrelles") ? api("api/timers/all?" + new URLSearchParams([...filtre].filter(([k]) => k !== "estrelles"))) : null]);
 	let rebut;
 	try { rebut = await demana(); }
 	catch (err) { if (!(err instanceof SenseXarxa) || !filtre.size) throw err; filtre = parametresFiltres(); rebut = await demana(); }
-	let [estat, tots, filtrats, perData] = rebut;
+	let [estat, tots, filtrats, perData, senseEstrelles] = rebut;
 	if (!connexio) ({ dades: estat, tots } = ForaLinia.aplica(estat, tots, await ForaLinia.accions(soc.id), Date.now()));
 	// (una resposta que arriba tard no trepitja una de més nova)
 	if (torn < carregaPintada || !soc) return;
 	carregaPintada = torn;
 	if (connexio) versions.plats = estat.versio;
-	pintaDades({ estat, tots, filtrats, perData }, suau);
+	pintaDades({ estat, tots, filtrats, perData, senseEstrelles }, suau);
 }
 // pinta el que ha dit el servidor o, en obrir l'app (provisional) i sense connexió, el que hi ha desat
-function pintaDades({ estat, tots, filtrats, perData }, suau) {
+function pintaDades({ estat, tots, filtrats, perData, senseEstrelles }, suau) {
 	const deCopia = provisional && nCarrega === 0;
 	if (!connexio || deCopia) {
 		// (la còpia són els més nous: l'ordre de "tots els plats" es fa aquí)
@@ -356,6 +357,7 @@ function pintaDades({ estat, tots, filtrats, perData }, suau) {
 	const { running, pomodoro: serie, last, total, totalMs, unlocked } = estat, nous = perData || estat;
 	const recent = quants ? estat.recent.slice(0, quants) : estat.recent;
 	cronosFiltrats = filtrats;
+	senseFiltreEstrelles = senseEstrelles || null;
 	const eraCopia = provisional && !deCopia;
 	if (eraCopia) { provisional = false; }
 	const abans = enMarxa, descansAbans = pomodoro;
@@ -366,7 +368,7 @@ function pintaDades({ estat, tots, filtrats, perData }, suau) {
 	if (nou) revela(plat);
 	// (una còpia desada per una versió d'abans no diu quan)
 	rebostMeu = estat.rebost || Object.fromEntries((unlocked || []).map((f) => [f, 0]));
-	neveraMeva = estat.nevera || null;
+	if (!neveraPerDesar) neveraMeva = estat.nevera || null;
 	if (apartat === "rebost") pintaMeuRebost();
 	pintaAvisGeneral(estat.avis);
 	if (connexio && !deCopia && estat.temporada) desaTemporada(estat.temporada);

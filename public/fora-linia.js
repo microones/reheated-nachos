@@ -145,6 +145,7 @@ const ForaLinia = (() => {
 				totalMs += t.ms - abans;
 			}
 			if (m[3] === "edit") for (const t of llista) if (delPlat(t)) { Object.assign(t, cos); fiDe(t); }
+			if (m[3] === "rating") for (const t of llista) if (delPlat(t)) t.rating = cos.rating;
 			if (e.running && !sessio && String(e.running.id) === id) Object.assign(e.running, cos);
 			// el comentari d'un pomodoro en marxa és de tota la sessió
 			if (m[3] === "comment" && e.pomodoro && clauDe(e) === (nou ? id : "s" + id) && (nou || sessio)) for (const x of [e.running, e.pomodoro]) if (x) Object.assign(x, cos);

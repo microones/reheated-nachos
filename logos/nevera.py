@@ -1,10 +1,10 @@
 # Dels tres dibuixos a llapis de la nevera (tancada, mig oberta i oberta) treu les imatges del rebost:
-#   public/nevera-tancada.webp, public/nevera-mig-oberta.webp i public/nevera-oberta.webp
+#   public/nevera-oberta.webp   la del rebost
+#   public/nevera-petita-{tancada,mig-oberta}.png   les de la caixa del perfil d'un amic
 # Només el traç, tal com és (el gris i el gruix del llapis), sobre transparent (en mode fosc, el CSS l'inverteix), i totes tres
 # de la mateixa mida i amb el
 # cos de la nevera al mateix lloc: posades l'una a sobre de l'altra, encaixen. Primer es posen els quatre cantons al mateix
 # lloc i, després, es ressegueixen els dos costats del cos fila per fila i es porten a la mitjana de tots tres.
-#   public/nevera-petita-{tancada,mig-oberta}.png   les mateixes, petites
 #   public/nevera-zona-<nom>.png   on és cada part que es pinta (la llum de la mig oberta, el calaix, el que hi ha a dins i el
 #   prestatge de les begudes): una màscara, i el color el posa el CSS
 # Ús: python3 -I logos/nevera.py   (des de l'arrel del repo). Els originals, a logos/nevera-<nom>-original.jpg, sense metadades.
@@ -201,12 +201,13 @@ if __name__ == "__main__":
     costats = {nom: (costat(a, 184, 214), costat(a, 575, 606)) for nom, a in traços.items()}
     for nom, a in traços.items():
         alfa = encaixa(a, costats[nom], list(costats.values()))
-        fi = encaixa(llapis(nom, a), costats[nom], list(costats.values()), fi=FI)
-        im = Image.new("RGBA", fi.size, 0)
-        im.putalpha(fi)
-        im.save(f"public/nevera-{nom}.webp", quality=60, alpha_quality=70, method=6)
-        if nom != "oberta":
-            # les petites de la caixa del perfil d'un amic: el traç, més gruixut perquè es vegi
+        if nom == "oberta":
+            fi = encaixa(llapis(nom, a), costats[nom], list(costats.values()), fi=FI)
+            im = Image.new("RGBA", fi.size, 0)
+            im.putalpha(fi)
+            im.save("public/nevera-oberta.webp", quality=60, alpha_quality=70, method=6)
+        else:
+            # el traç, més gruixut perquè es vegi
             petita = alfa.crop((0, 8, 606, 922)).point(lambda v: min(255, int(v * 1.6))).filter(ImageFilter.MaxFilter(7)).resize((153, 231), Image.LANCZOS)
             im = Image.new("LA", petita.size, 0)
             im.putalpha(petita)

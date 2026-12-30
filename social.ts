@@ -85,7 +85,7 @@ if (!hasColumn("settings", "hideEmail")) {
   db.exec("ALTER TABLE settings ADD COLUMN hideEmail INTEGER NOT NULL DEFAULT 0; UPDATE settings SET shareLabels = 1");
 }
 // the charts of the stats one doesn't want to see (only for oneself): a comma-separated list of CHARTS
-export const CHARTS = ["temps", "plats", "etiquetes", "calendari"] as const;
+export const CHARTS = ["temps", "plats", "etiquetes", "calendari", "valoracions"] as const;
 if (!hasColumn("settings", "hiddenCharts")) db.exec("ALTER TABLE settings ADD COLUMN hiddenCharts TEXT NOT NULL DEFAULT ''");
 // chosenCharts: whether they have chosen them; until then, the two pies are hidden. (When it was added, who had
 // hidden some had chosen; who had them all had never touched it)
@@ -93,6 +93,10 @@ const HIDDEN_BY_DEFAULT = ["plats", "etiquetes"];
 if (!hasColumn("settings", "chosenCharts")) {
   db.exec("ALTER TABLE settings ADD COLUMN chosenCharts INTEGER NOT NULL DEFAULT 0; UPDATE settings SET chosenCharts = 1 WHERE hiddenCharts != ''");
 }
+// the advanced ones are the other way round: only those that somebody has added. They come from the ratings, which nobody
+// else ever sees: friends aren't told
+const ADVANCED_CHARTS = ["mitjanes", "evolucio"] as const;
+if (!hasColumn("settings", "advancedCharts")) db.exec("ALTER TABLE settings ADD COLUMN advancedCharts TEXT NOT NULL DEFAULT ''");
 // heatRanges: the cuts of the year's calendar, in minutes ("15,30,60"): 3 for the usual four colours, up to 7 for eight;
 // '' = the default ones, which the page
 // works out from the days of each person
@@ -169,8 +173,8 @@ const q = {
   deleteAvatar: db.query<null, [string]>("DELETE FROM avatar WHERE userId = ?"),
   settings: db.query<{ shareStats: number; shareLabels: number; shareLive: number; shareRebost: number; hideName: number }, [string]>(
     "SELECT shareStats, shareLabels, shareLive, shareRebost, hideName FROM settings WHERE userId = ?"),
-  theme: db.query<{ theme: string; themeDark: string | null; appearance: string | null; appearanceDark: string | null; welcomed: number; keepIcon: number; hiddenCharts: string; chosenCharts: number }, [string]>("SELECT theme, themeDark, appearance, appearanceDark, welcomed, keepIcon, hiddenCharts, chosenCharts FROM settings WHERE userId = ?"),
-  saveTheme: db.query<null, [string, string, number, string, number, string | null, string | null, string | null, number]>("UPDATE settings SET theme = ?2, keepIcon = ?3, hiddenCharts = ?4, chosenCharts = ?5, themeDark = ?6, appearance = ?7, appearanceDark = ?8, welcomed = ?9 WHERE userId = ?1"),
+  theme: db.query<{ theme: string; themeDark: string | null; appearance: string | null; appearanceDark: string | null; welcomed: number; keepIcon: number; hiddenCharts: string; chosenCharts: number; advancedCharts: string }, [string]>("SELECT theme, themeDark, appearance, appearanceDark, welcomed, keepIcon, hiddenCharts, chosenCharts, advancedCharts FROM settings WHERE userId = ?"),
+  saveTheme: db.query<null, [string, string, number, string, number, string | null, string | null, string | null, number, string]>("UPDATE settings SET theme = ?2, keepIcon = ?3, hiddenCharts = ?4, chosenCharts = ?5, themeDark = ?6, appearance = ?7, appearanceDark = ?8, welcomed = ?9, advancedCharts = ?10 WHERE userId = ?1"),
   saveSettings: db.query<null, [string, number, number, number, number, number]>(
     `INSERT INTO settings (userId, shareStats, shareLabels, shareLive, hideName, shareRebost) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
      ON CONFLICT (userId) DO UPDATE SET shareStats = ?2, shareLabels = ?3, shareLive = ?4, hideName = ?5, shareRebost = ?6`),
@@ -264,7 +268,8 @@ const RECENT_MS = 8 * 86_400_000;
 function themeOf(userId: string) {
   const t = q.theme.get(userId);
   return { theme: t && isThemeColour(t.theme) ? t.theme : DEFAULT_THEME, themeDark: t?.themeDark ?? null, appearance: t?.appearance ?? null, appearanceDark: t?.appearanceDark ?? null, welcomed: !!t?.welcomed, keepIcon: !!t?.keepIcon,
-    hiddenCharts: t?.chosenCharts ? t.hiddenCharts.split(",").filter((c) => (CHARTS as readonly string[]).includes(c)) : HIDDEN_BY_DEFAULT };
+    hiddenCharts: t?.chosenCharts ? t.hiddenCharts.split(",").filter((c) => (CHARTS as readonly string[]).includes(c)) : HIDDEN_BY_DEFAULT,
+    advancedCharts: ADVANCED_CHARTS.filter((c) => t?.advancedCharts.split(",").includes(c)) };
 }
 
 function heatRangesOf(userId: string): number[] | null {
@@ -426,6 +431,8 @@ export async function settingsApi(req: Request, who?: Me): Promise<Response> {
   if (body.keepIcon !== undefined && typeof body.keepIcon !== "boolean") return json({ error: "Valor no vàlid" }, 400);
   if (body.hiddenCharts !== undefined && !(Array.isArray(body.hiddenCharts) && body.hiddenCharts.every((c) => (CHARTS as readonly unknown[]).includes(c))))
     return json({ error: "Gràfiques no vàlides" }, 400);
+  if (body.advancedCharts !== undefined && !(Array.isArray(body.advancedCharts) && body.advancedCharts.every((c) => (ADVANCED_CHARTS as readonly unknown[]).includes(c))))
+    return json({ error: "Gràfiques no vàlides" }, 400);
   // (null = back to the default ones)
   if (body.heatRanges !== undefined && body.heatRanges !== null && !isHeatRanges(body.heatRanges))
     return json({ error: "Els rangs han de ser minuts, de menys a més (com a molt, 1440)." }, 400);
@@ -458,9 +465,10 @@ export async function settingsApi(req: Request, who?: Me): Promise<Response> {
   if (body.welcomed === true) t.welcomed = true;
   if (typeof body.keepIcon === "boolean") t.keepIcon = body.keepIcon;
   if (Array.isArray(body.hiddenCharts)) t.hiddenCharts = CHARTS.filter((c) => (body.hiddenCharts as unknown[]).includes(c));
+  if (Array.isArray(body.advancedCharts)) t.advancedCharts = ADVANCED_CHARTS.filter((c) => (body.advancedCharts as unknown[]).includes(c));
   // the page sends the charts with everything else: the same as before is not a choice
   const chosen = !!q.theme.get(u.id)?.chosenCharts || t.hiddenCharts.join() !== HIDDEN_BY_DEFAULT.join();
-  q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","), +chosen, t.themeDark, t.appearance, t.appearanceDark, +t.welcomed);
+  q.saveTheme.run(u.id, t.theme, +t.keepIcon, t.hiddenCharts.join(","), +chosen, t.themeDark, t.appearance, t.appearanceDark, +t.welcomed, t.advancedCharts.join(","));
   const now = q.userById.get(u.id);
   // (dnd and drawingPopup come with the friends)
   canvia(u.id, "compte");

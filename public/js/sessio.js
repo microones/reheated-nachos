@@ -185,12 +185,12 @@ async function iniciaSessio() {
 		const pintada = provisional;
 		mostraVista(apartat || "app");
 		// tot alhora: cap consulta n'espera una altra
-		const altres = esDemo() ? [] : [carregaReceptes().catch(diuError), carregaAmics().catch(diuError)];
+		const altres = esDemo() ? [] : [carregaReceptes().catch(diuError), carregaFiltres().catch(diuError), carregaAmics().catch(diuError)];
 		await carrega(true);
 		if (!pintada) vesAlsPlats();
 		// el tema desat al compte (el demo, que és de tothom, sempre té el de sempre)
 		if (esDemo()) { if (temaActual.tema !== VERMELL || temaActual.mantenir || temaActual.temaFosc) aplicaTema(VERMELL, false); }
-		else if (apartat !== "configuracio") api("api/account/settings").then((c) => { recordaRangs(c.heatRanges); recordaGrafiques(c.hiddenCharts); posaAspecte(c); }).catch(() => {});
+		else if (apartat !== "configuracio") api("api/account/settings").then((c) => { recordaRangs(c.heatRanges); recordaGrafiques(c); posaAspecte(c); }).catch(() => {});
 		if (apartat === "configuracio") altres.push(carregaConfiguracio().catch(diuError));
 		if (apartat === "admin") altres.push(carregaAdmin().catch(diuError));
 		await Promise.all(altres);

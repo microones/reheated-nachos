@@ -69,6 +69,7 @@ const COMENTARI_PLE = svg('<path d="M2.5 3h11v8H7.5l-3 2.5V11h-2z"/><path d="M5 
 const ESTRELLA_D = '<path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/>';
 const ESTRELLA = svg(ESTRELLA_D);
 const ESTRELLA_PLENA = svg(ESTRELLA_D.replace("<path", '<path fill="currentColor"'));
+const GOMA = svg('<path d="M5.6 13.4L2.2 10 9 3.2l4.3 4.3-5.9 5.9zM5.4 6.8l4.3 4.3M6 13.4h7.5"/>');
 const LLAPIS = svg('<path d="M11 2.5l2.5 2.5L5.5 13H3v-2.5z"/><path d="M9.5 4l2.5 2.5"/>');
 // sense connexió: un wifi fet amb quadrats, ratllat
 const SENSE_WIFI = svg('<path d="M1.5 7V3.5h13V7M4.5 10.5V7.5h7v3"/><path d="M6.8 11h2.4v2.4H6.8z" fill="currentColor" stroke="none"/><path d="M1 1l14 14" stroke="var(--fons)" stroke-width="3.6"/><path d="M1.5 1.5l13 13"/>');

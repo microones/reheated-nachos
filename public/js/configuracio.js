@@ -71,10 +71,10 @@ function desaOpcio(fila, camps) {
 			if (amics) amics.drawingPopup = c.drawingPopup;
 			recordaTema(c.theme, c.keepIcon, c.themeDark);
 			aspecteCompte = c;
-			recordaGrafiques(c.hiddenCharts);
+			recordaGrafiques(c);
 			opcionsDesades = c;
 			await ForaLinia.desa("api/account/settings", { de: soc.id, dades: c });
-		} else if (!opcionsPendents && opcionsDesades) posaOpcions(opcionsDesades);
+		} else if (!opcionsPendents) { posaAvancades(); if (opcionsDesades) posaOpcions(opcionsDesades); }
 		diuDesat(fila, falla);
 	}).catch(() => {});
 }
@@ -119,18 +119,27 @@ $("tria-foto").onchange = async () => {
 };
 
 const INFO = svg('<circle cx="8" cy="8" r="6.4"/><path d="M8 7.2v4M8 4.6v.6"/>');
-$("tria-grafiques").replaceChildren(...GRAFIQUES.map(([id, nom, dibuix]) => {
-	const b = el("input", { type: "checkbox", id: "grafica-" + id });
+// un interruptor per gràfica, amb el botó (i) que ensenya com és. on: a quina llista és
+function filaGrafica([id, nom, dibuix], on, camp, canviaTria) {
+	const b = el("input", { type: "checkbox", id: on + "-" + id });
 	b.setAttribute("role", "switch");
-	b.dataset.grafica = id;
+	b.dataset[camp] = id;
 	const text = el("label", { className: "text-op", htmlFor: b.id }, nom);
 	const fila = el("div", { className: "op", innerHTML: '<svg class="icona-op" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' + dibuix + "</svg>" });
 	const info = icona(INFO, "com és: " + nom, () => mostraGrafica(id));
 	info.classList.add("info");
 	fila.append(text, info, b);
-	b.onchange = () => desaOpcio(fila, { hiddenCharts: [...document.querySelectorAll("#tria-grafiques input")].filter((x) => !x.checked).map((x) => x.dataset.grafica) });
+	b.onchange = () => canviaTria(fila);
 	return fila;
-}));
+}
+$("tria-grafiques").replaceChildren(...GRAFIQUES.map((g) => filaGrafica(g, "grafica", "grafica", (fila) =>
+	desaOpcio(fila, { hiddenCharts: [...document.querySelectorAll("#tria-grafiques input")].filter((x) => !x.checked).map((x) => x.dataset.grafica) }))));
+// les avançades són aquí i a baix de tot de les gràfiques
+for (const lloc of ["tria-avancades", "llista-avancades"]) $(lloc).replaceChildren(...AVANCADES.map((g) => filaGrafica(g, lloc, "avancada", (fila) =>
+	desaOpcio(fila, { advancedCharts: [...$(lloc).querySelectorAll("input")].filter((x) => x.checked).map((x) => x.dataset.avancada) }))));
+// (mentre se'n desa una altra, no es toquen)
+function posaAvancades() { if (!opcionsPendents) for (const b of document.querySelectorAll("input[data-avancada]")) b.checked = grafiquesAvancades.has(b.dataset.avancada); }
+posaAvancades();
 // com és cada gràfica: un exemple inventat, amb els colors del tema d'ara, i què diu
 const EXEMPLES = {
 	temps: ["cada barra és un dia (o una hora, o un mes) i fa el temps que has escalfat, repartit per etiquetes. la ratlleta marca fins on vas arribar el període anterior.", (T) => {
@@ -146,6 +155,17 @@ const EXEMPLES = {
 		let r = "";
 		for (let s = 0; s < 19; s++) for (let d = 0; d < 7; d++) { const n = (s * 37 + d * 61 + s * d * 13) % 11; r += `<rect x="${6 + s * 13}" y="${8 + d * 13}" width="11" height="11" fill="${CALOR[n < 5 ? 0 : 1 + n % 4]}"/>`; }
 		return r;
+	}],
+	valoracions: ["quants plats tens de cada valoració, i la mitjana. clicant una fila, a la llista només surten els plats d'aquelles estrelles. surt quan has valorat algun plat, i només la veus tu.", (T) => [12, 18, 7, 3, 1].map((n, i) =>
+		`<text x="52" y="${22 + i * 19}" text-anchor="end">${5 - i}★</text><rect x="62" y="${11 + i * 19}" width="${n * 8}" height="13" fill="${T[0]}"/><text x="${68 + n * 8}" y="${22 + i * 19}">${n}</text>`).join("")],
+	mitjanes: ["quina valoració mitjana té cada etiqueta, o cada plat, si en tens com a mínim tres de valorats. només la veus tu.", (T) => [["guitarra", 4.6], ["llegir", 4.1], ["física", 3.2], ["feina", 2.4]].map(([nom, m], i) => {
+		const y = 17 + i * 20, x = 74 + (m - 1) / 4 * 140;
+		return `<text x="64" y="${y + 4}" text-anchor="end">${nom}</text><path d="M74 ${y}h140" stroke="${COLOR_GRAELLA}"/><path d="M74 ${y}H${x}" stroke="${T[0]}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="5" fill="${T[0]}"/><text x="224" y="${y + 4}">${ambComa(m)}</text>`;
+	}).join("") + [1, 2, 3, 4, 5].map((n) => `<text x="${74 + (n - 1) * 35}" y="104" text-anchor="middle">${n}★</text>`).join("")],
+	evolucio: ["la mitjana de les valoracions de cada mes: així es veu si van a millor. només la veus tu.", (T) => {
+		const x = (i) => 40 + i * 38, y = (r) => 10 + (5 - r) * 19, m = [2.8, 3.4, 3.1, 3.9, 4.2, 4.5];
+		return [1, 2, 3, 4, 5].map((r) => `<path d="M30 ${y(r)}h210" stroke="${COLOR_GRAELLA}"/><text x="24" y="${y(r) + 4}" text-anchor="end">${r}★</text>`).join("") + `<path d="M${m.map((r, i) => x(i) + " " + y(r)).join("L")}" fill="none" stroke="${T[0]}" stroke-width="2"/>` +
+			m.map((r, i) => `<circle cx="${x(i)}" cy="${y(r)}" r="4" fill="${T[0]}"/><text x="${x(i)}" y="105" text-anchor="middle">${MESOS[i]}</text>`).join("");
 	}],
 };
 function formatgetExemple(T, parts) {
@@ -166,7 +186,7 @@ function mostraInfo(titol, text, ...exemple) {
 	if (typeof exemple[0] === "string") $("mostra-grafica").innerHTML = exemple[0]; else $("mostra-grafica").replaceChildren(...exemple);
 	$("info-grafica").showModal();
 }
-const mostraGrafica = (id) => mostraInfo(GRAFIQUES.find((g) => g[0] === id)[1], EXEMPLES[id][0], svgExemple(id));
+const mostraGrafica = (id) => mostraInfo([...GRAFIQUES, ...AVANCADES].find((g) => g[0] === id)[1], EXEMPLES[id][0], svgExemple(id));
 // i què veuen els amics de cada cosa que es comparteix
 const filaExemple = (...que) => el("div", { className: "fila-exemple" }, ...que);
 const COM_ES_VEU = {
@@ -296,7 +316,7 @@ function posaOpcions(c) {
 	$("icona-so").innerHTML = soActiu() ? SO_ENCES : SO_APAGAT;
 	for (const b of document.querySelectorAll("#tria-grafiques input")) b.checked = !c.hiddenCharts.includes(b.dataset.grafica);
 	recordaRangs(c.heatRanges);
-	recordaGrafiques(c.hiddenCharts);
+	recordaGrafiques(c);
 }
 // (sense trepitjar el que s'està escrivint ni el que s'està desant)
 function posaDesat(c) {

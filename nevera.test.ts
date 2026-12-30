@@ -1,4 +1,4 @@
-// bun test: la nevera del rebost. Qui la mira només veu plats desbloquejats, cadascun al seu lloc i un sol cop.
+// bun test: la nevera del rebost. Qui la mira només veu plats desbloquejats, cadascun a la seva zona, i tants cops com es vulgui.
 import { expect, test } from "bun:test";
 process.env.DB_PATH = ":memory:";
 process.env.PORT = "0";
@@ -30,12 +30,18 @@ test("la nevera", async () => {
   anna.te("natxos", "monster");
   expect(await anna.nevera()).toEqual(N());
 
-  // només els desbloquejats, a la seva zona, un sol cop i amb els llocs que hi ha
+  // només els desbloquejats, a la seva zona i amb els llocs que hi ha
   const bona = N([null, "natxos"]);
-  for (const mal of [{}, { ...bona, porta: undefined }, { ...bona, prestatges: ["natxos"] }, { ...bona, prestatges: [...sis("natxos"), null] }, { ...bona, prestatges: "natxos" }, N(["crispetes"]), N(["natxos", "natxos"]), N([], ["natxos"]), N(["monster"]), N(["constructor"]), { ...bona, porta: sis(3 as any) }, { ...bona, porta: sis({} as any) }])
+  for (const mal of [{}, { ...bona, porta: undefined }, { ...bona, prestatges: ["natxos"] }, { ...bona, prestatges: [...sis("natxos"), null] }, { ...bona, prestatges: "natxos" }, N(["crispetes"]), N([], ["natxos"]), N(["monster"]), N(["constructor"]), { ...bona, porta: sis(3 as any) }, { ...bona, porta: sis({} as any) }])
     expect((await anna.api("/api/timers/fridge", mal)).status).toBe(400);
   expect(await anna.nevera()).toEqual(N());
   expect(await anna.api("/api/timers/fridge", { ...bona, altra: ["x"] })).toEqual({ status: 200, dades: { nevera: bona } });
+
+  // un mateix plat, tants cops com es vulgui
+  const plena = N(Array(6).fill("natxos"), ["monster", null, "monster"]);
+  expect(await anna.api("/api/timers/fridge", plena)).toEqual({ status: 200, dades: { nevera: plena } });
+  expect(await anna.nevera()).toEqual(plena);
+  await anna.api("/api/timers/fridge", bona);
 
   // un cop tocada, els nous també van al calaix
   anna.te("crispetes");

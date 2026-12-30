@@ -79,7 +79,8 @@ addEventListener("popstate", () => {
 	const abans = apartat, amicAbans = amicObert;
 	llegeixAdreca();
 	if (abans === apartat && amicAbans === amicObert) {
-		// (la nevera: oberta, tancada o acostada)
+		// (la nevera: sencera o acostada; també la del pop-up per triar què s'escalfa)
+		enrereTria();
 		for (const d of ["plat-rebost", "tria-plat"]) if ($(d).open) $(d).close();
 		return repinta();
 	}
@@ -94,7 +95,7 @@ addEventListener("popstate", () => {
 
 // desplegables: cada dispositiu recorda quins tens oberts i quins tancats
 // (sense res desat, com venen: "potser coneixes" obert, la resta tancats)
-for (const nom of ["dades-grafica", "filtres", "tots-amics", "enviades", "suggerits"]) {
+for (const nom of ["dades-grafica", "avancades", "filtres", "tots-amics", "enviades", "suggerits"]) {
 	const d = $(nom);
 	const desat = localStorage.getItem("obert-" + nom);
 	if (desat !== null) d.open = desat === "1";

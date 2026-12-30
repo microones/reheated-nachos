@@ -87,9 +87,10 @@ function haCanviat(que, versio) {
 		else {
 			versions.compte = darreres.compte;
 			carregaReceptes().catch(() => {});
+			carregaFiltres().catch(() => {});
 			if (apartat === "configuracio") carregaConfiguracio().catch(() => {});
 			else api("api/account/settings").then((c) => {
-				recordaRangs(c.heatRanges); recordaGrafiques(c.hiddenCharts); posaAspecte(c);
+				recordaRangs(c.heatRanges); recordaGrafiques(c); posaAspecte(c);
 			}).catch(() => {});
 		}
 	}, 300);

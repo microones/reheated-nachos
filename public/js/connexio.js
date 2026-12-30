@@ -18,7 +18,7 @@ function posaConnexio(si) {
 	if (si) { a.href = "amics"; a.removeAttribute("aria-disabled"); } else { a.removeAttribute("href"); a.ariaDisabled = "true"; }
 	pintaConnexio();
 	// en tornar: el que no es podia veure (el plat i els canvis pendents ja els porta qui l'ha notat)
-	if (si && soc && !esDemo()) setTimeout(() => { carregaAmics().catch(() => {}); carregaReceptes().catch(() => {}); if (apartat === "configuracio" && !desat) carregaConfiguracio().catch(() => {}); });
+	if (si && soc && !esDemo()) setTimeout(() => { carregaAmics().catch(() => {}); carregaReceptes().catch(() => {}); carregaFiltres().catch(() => {}); if (apartat === "configuracio" && !desat) carregaConfiguracio().catch(() => {}); });
 }
 async function pintaConnexio() {
 	const n = soc ? (await ForaLinia.accions(soc.id)).length : 0;

@@ -362,14 +362,24 @@ function pintaResum(ini, fi, nomTriada) {
 // gràfiques que no es volen veure (es trien a la configuració; es recorda aquí per pintar bé de seguida)
 const FORMATGET = '<circle cx="12" cy="12" r="8.5"/><path d="M12 12V3.5M12 12l7.4 4.2"/>';
 const GRAFIQUES = [["temps", "barres amb el temps", '<path d="M3.5 20.5h17M6 20.5v-7M12 20.5v-14M18 20.5v-10" />'], ["plats", "formatget dels plats", FORMATGET],
-	["etiquetes", "formatget de les etiquetes", FORMATGET], ["calendari", "calendari de l'any", '<path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2"/>']];
+	["etiquetes", "formatget de les etiquetes", FORMATGET], ["calendari", "calendari de l'any", '<path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17.5h2"/>'],
+	["valoracions", "les teves valoracions", '<path d="M12 3.2l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>']];
+// les avançades: només surten si s'afegeixen (settings.advancedCharts), i només les veu qui les ha afegides
+const AVANCADES = [["mitjanes", "valoració mitjana de cada etiqueta o plat", '<path d="M3.5 6.5h11M3.5 12h7M3.5 17.5h13"/><circle cx="17" cy="6.5" r="2"/><circle cx="13" cy="12" r="2"/><circle cx="19" cy="17.5" r="2"/>'],
+	["evolucio", "com van canviant les valoracions", '<path d="M3.5 3.5v17h17M6.5 15.5l4-5 3.5 3 5.5-7"/>']];
+let grafiquesAvancades = new Set();
+try { grafiquesAvancades = new Set(JSON.parse(localStorage.getItem("grafiques-avancades"))); } catch {}
 let grafiquesAmagades = new Set(["plats", "etiquetes"]);   // si no s'han triat mai, sense els formatgets
 try { grafiquesAmagades = new Set(JSON.parse(localStorage.getItem("grafiques-amagades")) || grafiquesAmagades); } catch {}
-function recordaGrafiques(llista) {
-	const noves = new Set(llista || []);
-	if (noves.size === grafiquesAmagades.size && [...noves].every((g) => grafiquesAmagades.has(g))) return;
+function recordaGrafiques({ hiddenCharts, advancedCharts }) {
+	const noves = new Set(hiddenCharts || []), avancades = new Set(advancedCharts || []);
+	const igual = (a, b) => a.size === b.size && [...a].every((g) => b.has(g)), res = igual(noves, grafiquesAmagades) && igual(avancades, grafiquesAvancades);
 	grafiquesAmagades = noves;
+	grafiquesAvancades = avancades;
+	posaAvancades();
+	if (res) return;
 	localStorage.setItem("grafiques-amagades", JSON.stringify([...noves]));
+	localStorage.setItem("grafiques-avancades", JSON.stringify([...avancades]));
 	if (veuGrafiques()) mostraEstadistiques();
 }
 
