@@ -75,6 +75,22 @@ const enTemporada = (m) => !!m.temporada && temporada.plats.includes(m.id) && Da
 // (un cop desbloquejat, es pot escalfar tot l'any)
 const disponible = (m) => !m.temporada || enTemporada(m) || (!esSecret(m) && !(temporada.amagats || []).includes(m.id));
 const nomTemporada = (m) => (temporada.noms || {})[m.id] || "";
+// el puntet del selector: hi ha un plat de temporada que encara és un secret i que en aquest dispositiu no s'ha vist (es veuen
+// en obrir la llista). Mentre s'escalfa no surt, perquè el botó està desactivat, i tampoc no compta com a vist
+let temporadaVista = [];
+try { const v = JSON.parse(localStorage.getItem("temporada-vista")); if (Array.isArray(v)) temporadaVista = v; } catch {}
+function desaTemporadaVista(llista) {
+	if (llista.length === temporadaVista.length && llista.every((x) => temporadaVista.includes(x))) return;
+	temporadaVista = llista;
+	localStorage.setItem("temporada-vista", JSON.stringify(llista));
+}
+function pintaNovetat() {
+	const ara = enMarxa || pomodoro ? [] : MENJARS.filter(enTemporada);
+	if (!$("menjars").hidden) desaTemporadaVista([...new Set([...temporadaVista, ...ara.map((m) => m.id)])]);
+	const nou = ara.some((m) => esSecret(m) && !temporadaVista.includes(m.id));
+	$("menjar").querySelector(".punt-novetat").hidden = !nou;
+	$("menjar").ariaLabel = nou ? "menjar, hi ha novetats" : "menjar";   // (sense dir quin: és un secret)
+}
 function desaTemporada({ plats, queden, noms, formes, llocs, amagats }) {
 	const quins = () => MENJARS.filter((m) => enTemporada(m) || disponible(m)).map((m) => m.id + enTemporada(m)).join(), abans = quins();
 	temporada = { plats, expira: Date.now() + queden + 60_000, noms, formes, llocs, amagats };   // (un minut de marge, per preguntar-ho)
@@ -82,7 +98,10 @@ function desaTemporada({ plats, queden, noms, formes, llocs, amagats }) {
 	// a mitjanit pot canviar (no tothom alhora)
 	clearTimeout(avisTemporada);
 	avisTemporada = setTimeout(() => carrega(true).catch(() => {}), queden + 1000 + Math.random() * 20_000);
+	// (els que ja no hi són tornaran a ser nous la temporada que ve)
+	desaTemporadaVista(temporadaVista.filter((id) => plats.includes(id)));
 	if (quins() !== abans) triaMenjar(menjar);
+	pintaNovetat();
 }
 document.addEventListener("visibilitychange", () => {
 	if (document.visibilityState === "visible" && soc && !soc.mustChangePassword && Date.now() >= temporada.expira) carrega(true).catch(() => {});
@@ -127,6 +146,7 @@ function triaMenjar(id, recorda) {
 		li.onclick = () => { triaMenjar(x.id, true); tancaMenjars(); $("menjar").focus(); gatMode(); };
 		return li;
 	}), rebost);
+	pintaNovetat();
 	pintaPreferit();
 	pintaRellotgeParat();
 }
@@ -204,6 +224,7 @@ $("menjar").onclick = () => {
 	const obre = $("menjars").hidden;
 	$("menjars").hidden = !obre;
 	$("menjar").ariaExpanded = String(obre);
+	pintaNovetat();
 };
 document.addEventListener("click", (e) => { if (!e.target.closest(".desplegable")) tancaMenjars(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") tancaMenjars(); });
