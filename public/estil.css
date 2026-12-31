@@ -92,13 +92,15 @@ button.quadrat { justify-content: center; }
 	padding: 0.25em 0.5em;
 	line-height: 1.3;
 }
-#menjar { position: relative; background: var(--fons); }
+#menjar { background: var(--fons); }
 #menjar:hover:not(:disabled), .caixa:hover { background: var(--gris-fons); }
 #menjar:disabled { cursor: default; color: var(--gris); border-color: var(--gris-mig); }
 #menjar .fletxa, .caixa .fletxa { margin-left: auto; }
 #menjar img, #menjars :is(img, svg), .caixa svg { width: 24px; height: 24px; flex: none; }
-/* hi ha un plat de temporada que encara no s'ha vist: un puntet a la cantonada, que no mou res */
-.punt-novetat { position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--tema); box-shadow: 0 0 0 2px var(--fons); pointer-events: none; }
+/* hi ha un plat de temporada que encara no s'ha vist: un puntet a l'esquerra de la fletxa, que no mou res */
+#menjar .fletxa { position: relative; }
+.punt-novetat { position: absolute; right: calc(100% + 6px); top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--tema); }
+:root:not(.molt-estret) #menjar .marca-temporada:has(+ .fletxa > .punt-novetat:not([hidden])) { margin-right: 12px; }
 /* els plats de temporada, amb "aliment de temporada!"; mentre s'escalfa, no hi surt */
 .marca-temporada { margin-left: auto; min-width: 0; color: var(--tema); font-size: 0.85em; line-height: 1.2; text-align: right; }
 .marca-temporada[hidden] { display: none; }
