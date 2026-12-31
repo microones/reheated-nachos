@@ -152,7 +152,14 @@ public class Principal extends Activity implements Pagina.Escolta {
 		if (Intent.ACTION_VIEW.equals(i.getAction())) pagina.web.loadUrl(adreca(i));
 	}
 
-	private void enrere() { if (pagina.web.canGoBack()) pagina.web.goBack(); else moveTaskToBack(true); }
+	/** Primer, la pàgina: si hi ha un pop-up obert, el tanca (enrereApp, a public/js/avisos.js). Si no, la pàgina d'abans. */
+	private void enrere() {
+		WebView w = pagina.web;
+		w.evaluateJavascript("typeof enrereApp === 'function' && enrereApp()", (fet) -> {
+			if ("true".equals(fet) || w != pagina.web) return;
+			if (w.canGoBack()) w.goBack(); else moveTaskToBack(true);
+		});
+	}
 	@Override public void onBackPressed() { enrere(); }   // Android 12 i anteriors
 
 	@Override protected void onResume() { super.onResume(); esVeu = true; pagina.web.onResume(); pagina.permisos(); }

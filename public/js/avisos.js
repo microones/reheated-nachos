@@ -44,6 +44,15 @@ function pintaAjustosApp() {
 	$("ajustos-app").hidden = !falten.length;
 	$("ajustos-app").replaceChildren(...falten.map(([que, text]) => boto(text, () => enviaApp({ tipus: "demana", que }))));
 }
+// l'enrere del mòbil: l'app ho pregunta aquí abans de tornar a la pàgina d'abans. Si hi ha un pop-up, el tanca, com Esc (que
+// no tanca un comentari a mig escriure), i diu que ja està fet
+function enrereApp() {
+	const d = document.activeElement?.closest("dialog[open]") || [...document.querySelectorAll("dialog[open]")].at(-1);
+	if (!d || d.id === "tria-nevera") return false;   // (el de la nevera ja va amb l'historial)
+	if (d.dispatchEvent(new Event("cancel", { cancelable: true }))) d.close();
+	else if (d.id === "benvinguda") return false;   // (no es pot tancar, però de l'app se n'ha de poder sortir)
+	return true;
+}
 async function missatgeApp(m) {
 	if (m.tipus === "permisos") {
 		const abans = notificacionsActives();
