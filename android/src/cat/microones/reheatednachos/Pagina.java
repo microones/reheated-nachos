@@ -41,6 +41,9 @@ class Pagina {
 		s.setAllowFileAccess(false);
 		s.setAllowContentAccess(false);
 		s.setMediaPlaybackRequiresUserGesture(false);
+		// ampliar amb els dits, com al navegador (per defecte el WebView ho ignora), sense els botons + i - antics
+		s.setBuiltInZoomControls(true);
+		s.setDisplayZoomControls(false);
 		s.setUserAgentString(s.getUserAgentString() + " ReheatedNachosAndroid/" + VERSIO);
 	}
 
